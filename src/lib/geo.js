@@ -58,9 +58,15 @@ export const ENGINES = [
   { id: "grok", label: "Grok", host: "grok.com", available: true },
   // Google AI Mode (1.0.5): turned on in Settings, which asks Chrome for google.com.
   { id: "aimode", label: "AI Mode", host: "google.com", available: true, beta: true },
+  // Google AI Overviews (1.0.8): the box on an ordinary results page. Off
+  // until a campaign ticks it (owner's decision, 28 Nov 2026), so campaigns
+  // made before it don't change.
+  { id: "aio", label: "AI Overviews", host: "google.com", available: true, beta: true, defaultOff: true },
 ];
 
 export const availableEngines = () => ENGINES.filter((e) => e.available);
+/** The engines a new campaign starts with: every one, except those off until ticked. */
+export const defaultEngines = () => availableEngines().filter((e) => !e.defaultOff);
 
 /* ---------------- normalisation helpers ---------------- */
 
@@ -121,7 +127,7 @@ export function makeProfile(base = {}) {
       : [],
     engines: Array.isArray(base.engines) && base.engines.length
       ? base.engines.filter((id) => availableEngines().some((e) => e.id === id))
-      : availableEngines().map((e) => e.id),
+      : defaultEngines().map((e) => e.id),
     // Locking freezes the measurement definition. Changing the brand set or
     // prompt list mid-stream makes a time series meaningless (yesterday's
     // Share of Voice was computed against a different denominator), so the UI

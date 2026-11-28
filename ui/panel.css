@@ -7658,3 +7658,9 @@ body.tab .app-content { min-height: calc(100vh - 80px); }
 
 /* "beta" beside a setting's name (1.0.7: Language). */
 .ab-beta { display: inline-block; margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; vertical-align: middle; background: var(--accent-subtle); color: var(--accent); }
+
+/* 1.0.8: full product names in grey after a brand (Analyze, campaign board),
+   AI Overviews' "no overview" cell, and the "beta" tag on engine tiles. */
+.brand-fullnames, .cv-fullnames { color: var(--muted, #6b7280); font-size: 12px; font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+.cv-pc.cv-pc-none { font-size: 11px; white-space: nowrap; cursor: pointer; border: 0; font: inherit; font-size: 11px; }
+.cs-engine-beta { font-weight: 500; font-size: 11px; }

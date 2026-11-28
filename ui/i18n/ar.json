@@ -1439,5 +1439,11 @@
  "Not a name": "ليس اسمًا",
  "Brands read the way you would.": "العلامات تُقرأ كما تقرأها أنت.",
  "Ordinary words such as sugar or oats are no longer brands, list items and product headings are, and Chrome's built-in AI can now finish its check on a slow computer and correct the list.": "لم تعد الكلمات العادية مثل السكر أو الشوفان علامات، بل عناصر القوائم وعناوين المنتجات، ويمكن للذكاء الاصطناعي المدمج في Chrome الآن إنهاء فحصه على جهاز بطيء وتصحيح القائمة.",
- "Waiting for the other download": "بانتظار التنزيل الآخر"
+ "Waiting for the other download": "بانتظار التنزيل الآخر",
+ "Overview shown for {n} of {m} prompts.": "ظهرت النظرة العامة في {n} من {m} من الطلبات.",
+ "Searches without one count as answered, and are left out of visibility.": "تُحسب عمليات البحث بلا نظرة عامة كمُجابة، ولا تدخل في نسبة الظهور.",
+ "Google showed no AI Overview for this search · open it": "لم يعرض Google نظرة عامة بالذكاء الاصطناعي لهذا البحث · افتحه",
+ "no overview": "بلا نظرة عامة",
+ "No overview shown (AI Overviews)": "لم تظهر نظرة عامة (AI Overviews)",
+ "beta": "تجريبي"
 }

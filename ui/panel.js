@@ -4536,7 +4536,8 @@ function renderAnalyzeLegacy(rec, root) {
     "gemini": "Google Search Tool (Gemini)",
     "perplexity": "Perplexity Search Engine",
     "grok": "Grok X Search Engine",
-    "aimode": "Google AI Mode"
+    "aimode": "Google AI Mode",
+    "aio": "Google AI Overviews"
   };
   addTechKv("Tool Name", rec.searched ? (tools[rec.platform] || "Web Search Tool") : "—");
   
@@ -4661,6 +4662,9 @@ function renderAnalyzeLegacy(rec, root) {
         brandTitle.append(" ", el("span", { className: "tag fetched", title: "Tracked competitor" }, "COMP"));
       }
       head.append(brandTitle);
+      // Full product names, in grey after the brand (1.0.8, approved mockup).
+      const fullNames = Array.isArray(b.names) ? b.names.slice(0, 4) : [];
+      if (fullNames.length) head.append(el("span", { className: "muted small brand-fullnames", title: b.names.map((n) => `${n.name} ×${n.count}`).join("\n") }, "— " + fullNames.map((n) => `${n.name} ×${n.count}`).join(", ")));
 
       // count=0 means "shown in a product/place card, but the model never named
       // it in prose" — a real, useful signal distinct from actual absence, so
@@ -4679,7 +4683,9 @@ function renderAnalyzeLegacy(rec, root) {
       const chips = el("div", { className: "brand-chips" });
       // The SKUs folded in by normalizeMentions are models by definition, and
       // are the most specific thing known about this brand in this answer.
-      const models = [...new Set([
+      // With the detector's full names shown beside the brand, the guessed
+      // model chips would say it twice.
+      const models = fullNames.length ? [] : [...new Set([
         ...(b.skus || []),
         ...extractBrandModels(b.brand, rec.products, rec.answerText || b.passages[0] || ""),
       ])];
@@ -5736,7 +5742,7 @@ const AK_GLYPH = { shopping: "cart", info: "book", local: "pin", images: "image"
 let dbQuery = "";
 let dbScope = { prompts: true, answers: true, fan: true };
 let dbFiltersOpen = false; // the full tab's Filters panel (0.78.0), closed by default
-let dbEngines = { chatgpt: true, gemini: true, perplexity: true, grok: true, aimode: true };
+let dbEngines = { chatgpt: true, gemini: true, perplexity: true, grok: true, aimode: true, aio: true };
 let dbPeriod = null;         // null until picked: the view's default, widened if that would show nothing
 let dbRange = null;          // { from, to } as "YYYY-MM-DD" when the period is "custom"
 let dbRepeat = false;
@@ -8205,7 +8211,7 @@ function renderCampaignSetup(profile, dis) {
     tile.append(
       el("span", { className: "cs-engine-mark" }, engineIconEl(e.id)),
       el("span", { className: "cs-engine-text" },
-        el("span", { className: "cs-engine-name" }, e.label),
+        el("span", { className: "cs-engine-name" }, e.label, ...(e.beta ? [" ", el("span", { className: "cs-engine-beta muted small" }, tr("beta"))] : [])),
         el("span", { className: "cs-engine-host" }, e.available ? e.host : (e.note || "coming soon"))),
       el("span", { className: "cs-engine-check" }, setupIcon("check", 12, 3.2)));
     if (!off) {
@@ -8493,9 +8499,13 @@ const ENGINE_ICON_SVG = {
   // Perplexity has), so it should track theme/text color rather than
   // carry a fixed hex that could go invisible in dark mode.
   grok: `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>`,
-  // Google AI Mode (1.0.5): a plain mark (a search glass with a spark), not
-  // Google's logo; currentColor, like Grok's.
-  aimode: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/><path d="M10 7.5v5M7.5 10h5" stroke-width="1.6"/></svg>`,
+  // Google AI Mode and AI Overviews (1.0.8, owner's pick "A" of 28 Nov
+  // 2026): our own marks in Google's four colours, not Google's logo, so
+  // the extension never looks like a Google product. AI Mode: a search
+  // glass with a spark; AI Overviews: an overview box with a spark. Fixed
+  // colours, readable in light and dark themes alike.
+  aimode: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M10 4a6 6 0 0 1 6 6" stroke="#4285F4" stroke-width="2.2"/><path d="M16 10a6 6 0 0 1-6 6" stroke="#34A853" stroke-width="2.2"/><path d="M10 16a6 6 0 0 1-6-6" stroke="#FBBC04" stroke-width="2.2"/><path d="M4 10a6 6 0 0 1 6-6" stroke="#EA4335" stroke-width="2.2"/><path d="M14.6 14.6L20 20" stroke="#4285F4" stroke-width="2.2"/><path d="M10 7l.9 2.1L13 10l-2.1.9L10 13l-.9-2.1L7 10l2.1-.9z" fill="#4285F4"/></svg>`,
+  aio: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" stroke="#4285F4" stroke-width="2"/><path d="M7 15h7" stroke="#34A853" stroke-width="2"/><path d="M12 6.5l1.1 2.6 2.6 1.1-2.6 1.1L12 13.9l-1.1-2.6-2.6-1.1 2.6-1.1z" fill="#EA4335"/></svg>`,
 };
 
 // Builds a fresh element each call — the same node can't be appended in two
@@ -9748,7 +9758,8 @@ $("#exportExcel")?.addEventListener("click", () => {
     gemini: "#fce7f3",
     perplexity: "#fef3c7",
     grok: "#d1fae5",
-    aimode: "#fef3c7"
+    aimode: "#fef3c7",
+    aio: "#e0e7ff"
   };
 
   currentFilteredRecs.forEach(r => {
@@ -10702,7 +10713,7 @@ const AB_POPUP_SUB = {
   data: "Housekeeping on what’s stored. None of it touches your campaigns.",
 };
 // Where each engine is asked — the first "Get started" step links to them.
-const AB_ENGINE_HOME = { aimode: "https://www.google.com/search?udm=50", chatgpt: "https://chatgpt.com/", gemini: "https://gemini.google.com/app", perplexity: "https://www.perplexity.ai/", grok: "https://grok.com/" };
+const AB_ENGINE_HOME = { aimode: "https://www.google.com/search?udm=50", aio: "https://www.google.com/", chatgpt: "https://chatgpt.com/", gemini: "https://gemini.google.com/app", perplexity: "https://www.perplexity.ai/", grok: "https://grok.com/" };
 const AB_ANALYZED_KEY = "cito-analyzed-real";
 
 let abSection = null;   // null until picked: the layout's own first page
@@ -10783,7 +10794,7 @@ function renderAbout() {
 
 // The capture check (0.73.1): one row per engine with what to do, and a
 // "Refresh" button for a tab cut off from the extension.
-const CAP_ENGINE = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+const CAP_ENGINE = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 let capReport = "";
 async function renderCaptureCheck() {
   const rows = $("#capCheckRows");
@@ -10876,7 +10887,8 @@ function renderAboutSubhead(sec) {
 }
 
 function abEngineChips(asLinks) {
-  return el("div", { className: "ab-engines" }, ...availableEngines().map((e) => (asLinks
+  // AI Overviews is read only in campaign runs: nothing to open and ask (1.0.8).
+  return el("div", { className: "ab-engines" }, ...availableEngines().filter((e) => e.id !== "aio").map((e) => (asLinks
     ? el("a", { className: "ab-engine", href: AB_ENGINE_HOME[e.id] || "#", target: "_blank", rel: "noreferrer" }, engineIconEl(e.id), e.label)
     : el("span", { className: "ab-engine" }, engineIconEl(e.id), e.label))));
 }
@@ -11976,7 +11988,7 @@ document.addEventListener("mouseover", (e) => {
  * person should know at once, with the two things that help: refreshing
  * that tab, and the capture report to send us. */
 {
-  const ENGINE_NAME = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+  const ENGINE_NAME = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
   const box = document.getElementById("missedBanner");
   const ago = (t) => { const m = Math.max(1, Math.round((Date.now() - t) / 60000)); return m === 1 ? "a minute ago" : `${m} minutes ago`; };
   const draw = (list) => {

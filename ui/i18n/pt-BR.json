@@ -1439,5 +1439,11 @@
  "Not a name": "Não é um nome",
  "Brands read the way you would.": "Marcas lidas como você leria.",
  "Ordinary words such as sugar or oats are no longer brands, list items and product headings are, and Chrome's built-in AI can now finish its check on a slow computer and correct the list.": "Palavras comuns como açúcar ou aveia não são mais marcas, itens de lista e títulos de produto são, e a IA integrada do Chrome agora termina sua verificação num computador lento e corrige a lista.",
- "Waiting for the other download": "Aguardando o outro download"
+ "Waiting for the other download": "Aguardando o outro download",
+ "Overview shown for {n} of {m} prompts.": "Visão geral exibida em {n} de {m} prompts.",
+ "Searches without one count as answered, and are left out of visibility.": "Buscas sem visão geral contam como respondidas e ficam fora da visibilidade.",
+ "Google showed no AI Overview for this search · open it": "O Google não mostrou uma Visão geral de IA para esta busca · abrir",
+ "no overview": "sem visão geral",
+ "No overview shown (AI Overviews)": "Sem visão geral (AI Overviews)",
+ "beta": "beta"
 }

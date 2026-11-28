@@ -53,6 +53,7 @@ import { adapt as adaptGemini } from "./adapters/gemini.js";
 import { adapt as adaptPerplexity } from "./adapters/perplexity.js";
 import { adapt as adaptGrok } from "./adapters/grok.js";
 import { adapt as adaptAiMode } from "./adapters/aimode.js";
+import { adapt as adaptAio } from "./adapters/aio.js";
 import { adaptPageCopy, isPageCopy } from "./adapters/pageCopy.js";
 import { cleanPrompt } from "./lib/promptText.js";
 import {
@@ -78,6 +79,7 @@ const ADAPTERS = {
   perplexity: adaptPerplexity,
   grok: adaptGrok,
   aimode: adaptAiMode,
+  aio: adaptAio,
 };
 
 const AI_TAB_MATCHES = [
@@ -265,9 +267,13 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   const url = info.url || (tab && tab.url) || "";
   if (!loader.running || !/^https:\/\/www\.google\.[a-z.]+\/sorry\//i.test(url)) return;
   const found = legForTab(tabId);
-  if (!found || found.plat !== "aimode") return;
-  logEvent("run:captcha:aimode", "turn", "Google asked to confirm you're not a robot", { platform: "aimode", runId: loader.runId });
-  pauseForLimit("aimode", "Google asked to confirm you're not a robot", { manual: true }).catch((e) => logErr("aimode:captcha", e));
+  if (!found || (found.plat !== "aimode" && found.plat !== "aio")) return;
+  // Both Google engines wait for the person: the check is for the whole of Google.
+  for (const plat of ["aimode", "aio"]) {
+    if (!loader.platforms || !loader.platforms[plat]) continue;
+    logEvent(`run:captcha:${plat}`, "turn", "Google asked to confirm you're not a robot", { platform: plat, runId: loader.runId });
+    pauseForLimit(plat, "Google asked to confirm you're not a robot", { manual: true }).catch((e) => logErr(`${plat}:captcha`, e));
+  }
 });
 
 // Whether a message from an engine page is dropped because capture is
@@ -506,7 +512,10 @@ function platformFromUrl(url) {
   if (/perplexity\.ai|\/api\/sse\/query|\/api\/thread|\/rest\/queries/i.test(u)) return "perplexity";
   if (/grok\.com|x\.com\/i\/grok|app-chat\/conversations/i.test(u)) return "grok";
   if (/chatgpt\.com|chat\.openai\.com|backend-api/i.test(u)) return "chatgpt";
-  // Google AI Mode (1.0.5): its page and its answer requests.
+  // Google AI Mode (1.0.5): its page and its answer requests. AI Overviews
+  // (1.0.8): an ordinary results page (no udm=50) and its /async/folsrch.
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/async\/folsrch/i.test(u)) return "aio";
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/search\b/i.test(u) && !/[?&]udm=50(?:&|$)/.test(u)) return "aio";
   if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/(?:search|async\/fol)/i.test(u)) return "aimode";
   return "chatgpt";
 }
@@ -2139,6 +2148,7 @@ function engineBaseUrl(plat) {
   if (plat === "perplexity") return "https://www.perplexity.ai/";
   if (plat === "grok") return "https://grok.com/";
   if (plat === "aimode") return "https://www.google.com/search?udm=50";
+  if (plat === "aio") return "https://www.google.com/search";
   return "https://chatgpt.com/";
 }
 
@@ -2151,6 +2161,7 @@ const ENGINE_HOSTS = {
   perplexity: ["perplexity.ai", "www.perplexity.ai"],
   grok: ["grok.com", "x.com"],
   aimode: ["www.google.com", "google.com"],
+  aio: ["www.google.com", "google.com"],
 };
 
 /**
@@ -2766,7 +2777,7 @@ async function loaderRunLeg(plat, leg) {
   const qKey = plat === "gemini" ? "lcfcq" : "q";
   const base = engineBaseUrl(plat);
   const url = `${base}${base.includes("?") ? "&" : "?"}${qKey}=${q}&lcfc=1&lcfctok=${leg.token}${search}`;
-  if (plat === "aimode") leg.sentTimes = [...(leg.sentTimes || []).filter((t) => Date.now() - t < 3600000), Date.now()];
+  if (plat === "aimode" || plat === "aio") leg.sentTimes = [...(leg.sentTimes || []).filter((t) => Date.now() - t < 3600000), Date.now()];
 
   // Marks how long to IGNORE this tab's own navigation events for — see the
   // chrome.tabs.onUpdated listener below for why this has to be time-based

@@ -22,7 +22,7 @@ const S = FRESH();
 export function resetCampaignViewState() { Object.assign(S, FRESH()); }
 export function campaignViewSection() { return S.section; }
 
-const ENG = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+const ENG = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 const pct = (x) => (x == null ? "—" : `${x >= 10 || x === 0 ? Math.round(x) : x.toFixed(1)}%`);
 const num = (x) => (x == null ? "—" : String(x));
 const ord = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
@@ -211,7 +211,10 @@ function overviewSec() {
     h("ul", { className: "cv-advice-list" }, ...advice.map((a) => h("li", {}, h("span", {}, fmt(a.template, a.vars, a.one || null)),
       a.go && SECTION_FN[a.go] ? h("button", { type: "button", className: "cv-link", onclick: () => goSection(a.go) }, "Show me ›") : "")))) : null;
   const notes = h("div", { className: "cv-notes" });
-  o.engines.filter((e) => e.sent && e.answered < e.sent).forEach((e) => notes.append(h("div", { className: "cv-note" }, engineMark(e.id, "s"),
+  // AI Overviews (1.0.8): how often Google showed one at all.
+  o.engines.filter((e) => e.id === "aio" && e.sent).forEach((e) => notes.append(h("div", { className: "cv-note" }, engineMark(e.id, "s"),
+    h("span", {}, h("b", {}, fmt("Overview shown for {n} of {m} prompts.", { n: e.answered, m: e.sent - (e.limited || 0) }) + " "), e.noOverviews ? tr("Searches without one count as answered, and are left out of visibility.") : ""))));
+  o.engines.filter((e) => e.sent && e.answered + (e.noOverviews || 0) < e.sent).forEach((e) => notes.append(h("div", { className: "cv-note" }, engineMark(e.id, "s"),
     h("span", {}, h("b", {}, `${e.label}: ${e.answered} of ${e.sent} answered. `), e.limited ? "It hit its usage limit; the numbers below leave it out." : "Prompts without an answer are left out of the numbers."))));
   const t = h("div", { className: "cv-table cv-eng-table", role: "table", "aria-label": "By engine" });
   t.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Engine", "Answered", "Share of voice", "Visibility", "Position", "Mentions", "Searches", "Pages read · cited", "Named first most"].map((x) => h("span", { role: "columnheader" }, x))));
@@ -220,7 +223,7 @@ function overviewSec() {
     t.append(h("div", { className: "cv-tr", role: "row" },
       h("span", { role: "cell", className: "cv-who" }, engineMark(e.id), e.label),
       h("span", { role: "cell", className: "cv-num" }, `${e.answered}/${e.sent}`),
-      ...(ok ? [pct(e.own.sov), pct(e.own.vis), num(e.own.pos), num(e.own.mentions), (e.id === "gemini" || e.id === "aimode") && !e.searches ? "not published" : `${e.searches} · ${(e.searches / e.answered).toFixed(1)}/answer`, `${e.read} · ${e.cited}`].map((x) => h("span", { role: "cell", className: "cv-num" }, x))
+      ...(ok ? [pct(e.own.sov), pct(e.own.vis), num(e.own.pos), num(e.own.mentions), (e.id === "gemini" || e.id === "aimode" || e.id === "aio") && !e.searches ? "not published" : `${e.searches} · ${(e.searches / e.answered).toFixed(1)}/answer`, `${e.read} · ${e.cited}`].map((x) => h("span", { role: "cell", className: "cv-num" }, x))
         : [h("span", { role: "cell", className: "cv-span cv-muted" }, e.limited ? "No answers: usage limit reached" : "No answers")]),
       ok ? h("span", { role: "cell", className: "cv-who" }, e.firstMost ? brandMark(e.firstMost.name, "s") : "", e.firstMost ? `${e.firstMost.name} · ${e.firstMost.n}` : "—") : ""));
   });
@@ -259,7 +262,9 @@ function brandsSec() {
     if (!r.isOwn) name.onclick = () => { if (!S.rivals.includes(r.name)) S.rivals = [...S.rivals, r.name].slice(-MAX_RIVALS); goSection("cv-compare"); };
     // A brand found in the answers rather than typed in setup says so, and
     // can be left out (geo-brand-exclude), as on the board before 0.64.0.
-    const who = h("span", { role: "cell", className: "cv-who" }, name, r.isOwn ? youBadge() : "",
+    // Full product names, in grey after the brand (1.0.8, approved mockup).
+    const full = (r.names || []).length ? h("span", { className: "cv-muted cv-fullnames", title: r.names.map((n) => `${n.name} ×${n.count}`).join("\n") }, "— " + r.names.map((n) => `${n.name} ×${n.count}`).join(", ")) : "";
+    const who = h("span", { role: "cell", className: "cv-who" }, name, full, r.isOwn ? youBadge() : "",
       r.auto ? h("span", { className: "cv-badge auto-tag", "data-term": "autoCompetitor" }, "found in answers") : "");
     // One click makes it a competitor (0.77.0), locked campaign or not.
     if (r.auto && D.addCompetitor) {
@@ -540,6 +545,7 @@ function promptsSec() {
     const open = S.propen === p.i;
     const cells = p.cells.map((c, i) => {
       if (!c) return h("span", { role: "cell", className: "cv-pc na" }, "—");
+      if (!c.answered && c.noOverview) return h("button", { type: "button", role: "cell", className: "cv-pc na cv-pc-none", title: tr("Google showed no AI Overview for this search · open it"), onclick: (ev) => { ev.stopPropagation(); D.openCapture(c.captureId); } }, tr("no overview"));
       if (!c.answered) return h("span", { role: "cell", className: "cv-pc na", title: c.limit ? "Usage limit reached" : "No answer" }, c.limit ? "limit" : "no answer");
       const b = h("button", { type: "button", role: "cell", className: `cv-pc ${c.pos === 1 ? "first" : c.pos ? (c.pos <= 3 ? "mid" : "low") : "out"}`, title: c.pos ? fmt("{place} · {brand} first · open the answer", { place: tr(ord(c.pos)), brand: c.first }) : c.first ? fmt("Not named · {brand} first · open the answer", { brand: c.first }) : fmt("Not named · no brand first · open the answer") }, c.pos ? String(c.pos) : "✕");
       b.onclick = (ev) => { ev.stopPropagation(); D.openCapture(c.captureId); };
@@ -557,7 +563,7 @@ function promptsSec() {
   });
   return section("cv-prompts", "Prompt rankings", fmt("{brand}'s place in each answer · {n} prompts", { brand: V.own, n: P.length }, "{brand}'s place in each answer · {n} prompt"),
     h("div", { className: "cv-tools" }, chips("Show", PF.map(([id, l, f]) => [id, l, P.filter(f).length]), S.prf, (id) => { S.prf = id; S.pg.prompts = 0; redo(); }), chips("Topic", [["All", "All topics"], ...topics.map((x) => [x, x])], S.prt, (id) => { S.prt = id; S.pg.prompts = 0; redo(); })),
-    card("", h("div", { className: "cv-scroll" }, t), ppg.pager, h("p", { className: "cv-legend cv-foot" }, h("span", { className: "cv-pc first" }, "1"), " named first ", h("span", { className: "cv-pc mid" }, "2"), " 2nd–3rd ", h("span", { className: "cv-pc low" }, "4"), " lower ", h("span", { className: "cv-pc out" }, "✕"), " not named")));
+    card("", h("div", { className: "cv-scroll" }, t), ppg.pager, h("p", { className: "cv-legend cv-foot" }, h("span", { className: "cv-pc first" }, "1"), " named first ", h("span", { className: "cv-pc mid" }, "2"), " 2nd–3rd ", h("span", { className: "cv-pc low" }, "4"), " lower ", h("span", { className: "cv-pc out" }, "✕"), " not named", ...(V.engines.includes("aio") ? [" ", h("span", { className: "cv-pc na cv-pc-none" }, tr("no overview")), " ", tr("No overview shown (AI Overviews)")] : []))));
 }
 
 /* ---------- 7. Products & topics ---------- */
@@ -616,7 +622,7 @@ function searchesSec() {
     h("div", { className: "cv-tiles" }, tile("site: searches", String(site.count), `of ${s.total}`), tile("Sites named", String(site.domains.length), site.domains.slice(0, 3).map((d) => d.domain).join(", ")),
       tile("Your site named", site.ownTargeted ? "Yes" : "0", site.ownTargeted ? "" : "never targeted")),
     site.rows.length ? sr : "", spg.pager,
-    h("div", { className: "cv-grid3" }, ...site.byEngine.filter((e) => !e.n).map((e) => empty((e.engine === "gemini" || e.engine === "aimode") && !e.of ? `${ENG[e.engine]} doesn't publish its searches.` : `${ENG[e.engine]} ran no site: searches in ${e.of}.`, engineMark(e.engine)))));
+    h("div", { className: "cv-grid3" }, ...site.byEngine.filter((e) => !e.n).map((e) => empty((e.engine === "gemini" || e.engine === "aimode" || e.engine === "aio") && !e.of ? `${ENG[e.engine]} doesn't publish its searches.` : `${ENG[e.engine]} ran no site: searches in ${e.of}.`, engineMark(e.engine)))));
   const a = V.ads;
   const adsCard = card("cv-ads", h("div", { className: "cv-who" }, h("span", { className: "cv-op ad" }, "AD"), h("span", { className: "cv-stack" }, h("b", {}, "Ads shown with the answers"), h("span", { className: "cv-muted" }, "ChatGPT can show a sponsored card after an answer. The other engines have no ad format."))),
     h("div", { className: "cv-tiles" }, tile("Answers with an ad", `${a.withAd}/${a.answers}`), tile("Advertisers", String(a.advertisers.length)), tile("Your brand advertising", String(a.own)), tile("Rivals advertising", String(a.rival)),

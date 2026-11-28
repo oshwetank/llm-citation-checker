@@ -403,7 +403,7 @@ function cleanCandidateText(raw) {
   if (/\.$/.test(s) && !/(?:^|\s)(?:Inc|Co|Ltd|Corp|Bros|Pvt|Jr|Sr|St|No|Mfg|Intl)\.$/.test(s) && !/(?:^|[\s.])\p{L}\.$/u.test(s)) s = s.slice(0, -1).trim();
   // Advice, not a name: "**Avoid HubSpot or Salesforce**" (Gemini, 1.0.7
   // live test) gave the brand "Avoid HubSpot". The verb goes; the names stay.
-  s = s.replace(/^(?:Avoid|Skip|Choose|Pick|Consider|Try|Use|Prefer|Go with|Opt for|Start with|Stick with|Look at|Shortlist)\s+(?=\p{Lu})/u, "");
+  s = s.replace(/^(?:Avoid|Skip|Choose|Pick|Consider|Try|Use|Prefer|Go with|Opt for|Start with|Stick with|Look at|Shortlist|Keep|Check|Go for|Book|Call|Visit|Contact)\s+(?=\p{Lu})/u, "");
   s = dropLeadDescriptor(s);
   // A qualifier in brackets after the name ("Britannia NutriChoice Digestive
   // (High Fibre or similar variants)") pushed the whole label over the length
@@ -2523,7 +2523,7 @@ export function detectBrands(answerText, plainText, ctx = {}) {
     // Names that are not brands of the answer, whatever pass found them
     // (AI Overviews, 28 Nov 2026), unless the user tracks them:
     const editorialStems = [...EDITORIAL_DOMAINS].map((d) => squeeze(d.split(".")[0])).filter((s) => s.length >= 4);
-    const TERM_ACRONYMS = /^(?:COD|RTO|EMI|GST|KYC|SIP|NAV|ROI|ERP|SAAS|API|SEO|SEM|CPC|CTR|CAC|LTV|AQI|CADR|HEPA|OLED|AMOLED|LCD|LED|RAM|ROM|SSD|HDD|GPU|CPU|UPI|NRI|ITR|FD|RD|PPF|NPS|ULIP|CSR|USP|FAQ|DIY|PDF|URL|D2C|B2B|B2C|SME|MSME|EV|ICE|ABS|SUV|MRP|COGS|SLA|KPI|OTT|NFC|USB|HDR|FPS|MP|GB|TB|AC|BEE|ISEER|EER|R32|R410A|R290|BTU|PM|WPC|WPI|BCAA|BCAAS|FSSAI|NABL|ISO|CRM|HRMS|POS)$/;
+    const TERM_ACRONYMS = /^(?:COD|RTO|EMI|GST|KYC|SIP|NAV|ROI|ERP|SAAS|API|SEO|SEM|CPC|CTR|CAC|LTV|AQI|CADR|HEPA|OLED|AMOLED|LCD|LED|RAM|ROM|SSD|HDD|GPU|CPU|UPI|NRI|ITR|FD|RD|PPF|NPS|ULIP|CSR|USP|FAQ|DIY|PDF|URL|D2C|B2B|B2C|SME|MSME|EV|ICE|ABS|SUV|MRP|COGS|SLA|KPI|OTT|NFC|USB|HDR|FPS|MP|GB|TB|AC|BEE|ISEER|EER|R32|R410A|R290|BTU|PM|WPC|WPI|BCAA|BCAAS|FSSAI|NABL|ISO|CRM|HRMS|POS|HR|ML|IT|UI|UX)$/;
     const RETAIL_BEFORE = /(?:\b(?:on|via|at|from|through|in|by)|sold by|available (?:on|at)|listed (?:on|at)|buy (?:on|from)|order (?:on|from))\s*(?:\*\*)?\s*$/i;
     for (let i = results.length - 1; i >= 0; i--) {
       const r = results[i];
@@ -2543,6 +2543,8 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       if (words.length && words.every((w) => LABEL_WORDS.has(w) || NOISE.has(w)) && !namedMidSentence(flat, r.brand)) { results.splice(i, 1); continue; }
       // A trade term written short ("COD", "RTO"), not a company.
       if (TERM_ACRONYMS.test(r.brand.replace(/[^A-Za-z0-9]/g, "").toUpperCase()) && r.brand === r.brand.toUpperCase()) { results.splice(i, 1); continue; }
+      // …and its plural ("SIPs", "EMIs", "APIs").
+      if (/^[A-Z0-9]{2,6}s$/.test(r.brand) && TERM_ACRONYMS.test(r.brand.slice(0, -1).toUpperCase())) { results.splice(i, 1); continue; }
       if (/^(?:RTO|COD)\b/.test(r.brand) && r.brand.split(/\s+/).every((w) => /^(?:&|[A-Z]{2,5}|terms?)$/i.test(w))) { results.splice(i, 1); continue; }
       // Label words with a term ("Best AC", "High BEE"): a label.
       const raw = r.brand.split(/[\s-]+/).filter((w) => !/^(?:&|and|of|for|the)$/i.test(w));
@@ -2554,10 +2556,22 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       // sentence. 1.0.8, all engines, live run of 28 Nov 2026.
       // One word needs more: never in bold either, as a pick is ("**Noise**"
       // is a brand however often "noise cancellation" is written).
-      const boldSomewhere = new RegExp(`\\*\\*[^*\\n]*(?<![\\p{L}\\p{N}])${escapeRegExp(r.brand)}(?![\\p{L}\\p{N}])[^*\\n]*\\*\\*`, "u").test(String(answerText || "")) ||
-        // …or opening a table's cell ("| Noise Airwave Max XR |").
-        new RegExp(`\\|\\s*(?:\\*\\*)?${escapeRegExp(r.brand)}(?![\\p{L}\\p{N}])`, "u").test(String(answerText || ""));
-      if (r.brand !== r.brand.toLowerCase() && wordRe(r.brand.toLowerCase(), "u").test(flat) && !namedMidSentence(flat, r.brand) && (/\s/.test(r.brand) || !boldSomewhere)) { results.splice(i, 1); continue; }
+      // A web address is not the word in lowercase ("hubspot.com").
+      const plainText = flat.replace(/\b(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)*\.(?:com|in|io|ai|co|net|org|app|uk|de|fr)\b\S*/gi, " ");
+      const esc = escapeRegExp(r.brand);
+      // As a name: bold as a whole name, not a "**Label:**" ("**Noise**",
+      // "**Noise Airwave**"), a table's name cell, a card, a cited site.
+      // Bold that fills its line is a heading ("**Interior Painting**"), not a name.
+      const asName = new RegExp(`\\*\\*${esc}(?:\\s[^*:\\n]*)?\\*\\*(?!\\s*[:：])(?![ \\t]*(?:\\n|$))`, "u").test(String(answerText || "")) ||
+        // a table's FIRST cell only: "| Interior Walls |" in a Surface column is a use.
+        new RegExp(`(?:^|\\n)[ \\t]*\\|\\s*(?:\\*\\*)?${esc}(?![\\p{L}\\p{N}])`, "u").test(String(answerText || "")) ||
+        (ctx.products || []).some((p) => wordRe(r.brand, "u").test(String((p && p.name) || ""))) ||
+        siteKeys.has(squeeze(r.brand));
+      if (r.brand !== r.brand.toLowerCase() && wordRe(r.brand.toLowerCase(), "u").test(plainText) && !namedMidSentence(flat, r.brand) && (/\s/.test(r.brand) || !asName)) { results.splice(i, 1); continue; }
+      // A place on its own ("India", "Mumbai", "Pune" in a cost-by-city
+      // answer) is where, not who: kept only when tracked or part of a name.
+      if (!/\s/.test(r.brand) && PLACE_WORD_RE.test(r.brand)) { results.splice(i, 1); continue; }
+      if (/-(?:specific|based|wide|only|made)$/i.test(r.brand)) { results.splice(i, 1); continue; }
     }
     // A single word that several results end with ("Life" of HDFC Life,
     // Kotak Life, SBI Life) is their shared word, not a brand; one that a
@@ -2588,12 +2602,17 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       const words = side.split(/\s+/);
       for (let k = Math.min(words.length, 3); k >= 1; k--) {
         const cand = words.slice(0, k).join(" ");
-        if (cand.length < 3 || CATEGORY_PLURAL_NOUNS.has(cand.toLowerCase()) || GENERIC_SPEC_NOUNS.has(cand.toLowerCase()) || TRADE_TAIL_RE.test(cand) || (k === 1 && PROMPT_STOPWORDS.has(cand.toLowerCase()))) continue;
+        if (cand.length < 3 || CATEGORY_PLURAL_NOUNS.has(cand.toLowerCase()) || GENERIC_SPEC_NOUNS.has(cand.toLowerCase()) || TRADE_TAIL_RE.test(cand) || (k === 1 && PROMPT_STOPWORDS.has(cand.toLowerCase())) ||
+          // Label and trade words ("brand painting service"): the question's category.
+          cand.toLowerCase().split(/\s+/).every((w) => LABEL_WORDS.has(w) || PROMPT_STOPWORDS.has(w))) continue;
         const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(cand)}(?![\\p{L}\\p{N}])`, "giu");
         // Written as a name: every word capitalised ("Berger Paints", never "Berger Paints for").
         const hits = [...flat.matchAll(re)].filter((m) => m[0].split(/\s+/).every((w) => /^[\p{Lu}\d]/u.test(w)));
         if (!hits.length) continue;
         const written = hits[0][0];
+        // A phrase the answer also writes in lowercase is the question's
+        // category ("Painting contractor vs brand painting service").
+        if (k >= 2 && wordRe(cand.toLowerCase(), "u").test(flat)) continue;
         const lowK = written.toLowerCase();
         // The question's own name wins over a longer or shorter form found
         // ("Asian Paints Apex", a bare "Berger"): that result takes it, and
@@ -2815,6 +2834,9 @@ export function comparedNames(prompt) {
   return [left.join(" "), m[2].trim()].filter((s) => s.length >= 2);
 }
 
+// Countries, states and big cities, alone (1.0.8 audit of 3,267 answers).
+const PLACE_WORD_RE = /^(?:india|bharat|usa|america|uk|britain|england|canada|australia|dubai|uae|singapore|germany|france|japan|china|delhi|mumbai|bombay|bengaluru|bangalore|chennai|kolkata|hyderabad|pune|ahmedabad|jaipur|surat|lucknow|kanpur|nagpur|indore|bhopal|patna|vadodara|ludhiana|agra|nashik|coimbatore|kochi|cochin|guwahati|bhubaneswar|chandigarh|mysuru|mysore|visakhapatnam|vizag|noida|gurgaon|gurugram|thane|goa|kerala|karnataka|maharashtra|gujarat|rajasthan|punjab|telangana|london|sydney|melbourne|canberra|toronto|paris|tokyo|bangkok)$/i;
+
 // A plan or edition after a product's maker ("HubSpot Starter", "Zoho CRM").
 const PLAN_WORD_RE = /^(?:free|starter|basic|standard|pro|plus|premium|professional|business|enterprise|growth|essentials|team|teams|personal|lite|advanced|ultimate|crm|suite|hub|cloud|one|max)$/i;
 
@@ -2830,7 +2852,10 @@ const LABEL_WORDS = new Set(("location origins origin population history climate
   "why how what when where who which most many some type types note notes important caution warning alternative alternatives other others more less " +
   "speed coverage network delivery shipping tracking integrations integration setup ease adoption scale growth security privacy " +
   "mechanical chemical natural household commercial manual professional general basic advanced quick simple " +
-  "protection flexibility efficiency reliability inverter copper compressor plant whey isolate concentrate").split(/\s+/));
+  "protection flexibility efficiency reliability inverter copper compressor plant whey isolate concentrate " +
+  // Trades and surfaces (1.0.8 audit: "Wall Painting", "Local Contractor", "Interior").
+  "painting paint paints contractor contractors wall walls home homes local brand brands interior exterior waterproofing wallpaper renovation " +
+  "stick peel floral textured matt matte gloss glossy satin emulsion primer putty finish shades shade colour colours color colors").split(/\s+/));
 
 // The trade a company is named for ("Berger Paints", "Tata Motors", "Kotak
 // Bank"): the answer often drops it ("Berger generally delivers…").

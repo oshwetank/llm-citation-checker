@@ -169,7 +169,7 @@ try {
   const compCard = await rect(page, ".cs-card-comps");
   check("six competitors fit in a compact block", compCard && compCard.height < 260, compCard && compCard.height);
   const engRow = await page.evaluate(() => [...document.querySelectorAll(".cs-engine")].map((n) => Math.round(n.getBoundingClientRect().top)));
-  check("the AI engines are chips in neat rows (five since AI Mode, 1.0.5)", engRow.length === 5 && new Set(engRow).size <= 2, JSON.stringify(engRow));
+  check("the AI engines are chips in neat rows (six since AI Overviews, 1.0.8)", engRow.length === 6 && new Set(engRow).size <= 2, JSON.stringify(engRow));
   await page.click('.cs-comp-chip:has-text("Litware") .cs-comp-remove');
   await page.waitForTimeout(80);
   check("a competitor can be removed", (await page.$$(".cs-comp-chip")).length === 5);
