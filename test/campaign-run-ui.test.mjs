@@ -67,7 +67,7 @@ try {
   page.on("dialog", (d) => d.accept());
   await page.setViewportSize({ width: 1400, height: 1000 });
   await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
-  await page.evaluate(() => localStorage.setItem("cito-tour-seen", "1"));
+  await page.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
   await page.waitForTimeout(800);
 
   const ask = (msg) => page.evaluate((m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(r))), msg);

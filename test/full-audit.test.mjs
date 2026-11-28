@@ -97,6 +97,7 @@ try {
   await page.setViewportSize({ width: 1500, height: 1000 });
   await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
   await page.waitForTimeout(1000);
+  await page.evaluate(() => localStorage.setItem("cito-board-mode", "classic")); // this audit walks the classic board
 
   const drain = () => { const e = [...pageErrors]; pageErrors.length = 0; return e; };
   const ask = (msg) => page.evaluate(

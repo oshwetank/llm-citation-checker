@@ -7243,7 +7243,6 @@ async function renderCampaignBoard(box, profile) {
     el("label", { className: "cb-ctl" }, el("span", { className: "muted small" }, "Brand"), picker),
     el("div", { className: "cb-ctl" }, el("span", { className: "muted small" }, "Engines"), engine));
   if (!wb.isConnected) controls.append(wb);
-  if (!inPopup()) head.append(boardModeSwitch());
   head.append(controls);
   if (geoEngineFilter.length) head.append(el("span", { className: "scope-note muted small" }, `${geoEngineFilter.map((id) => (availableEngines().find((e) => e.id === id) || {}).label || id).join(" and ")} only`));
   if (r.tags.length) {
@@ -7373,6 +7372,8 @@ async function renderCampaignBoard(box, profile) {
   if ((r.runs || []).some((x) => x.hasAnswers)) gsMark("results"); // Get started (1.0.0)
   renderCampaignView(box, r.view, {
     el, engineIcon: engineIconEl, openCapture, realOwn: r.ownBrand,
+    // On the tab row, so the board still starts right under the header.
+    tabsEnd: inPopup() ? null : () => Object.assign(boardModeSwitch(), { style: "margin:0 0 0 auto;flex:0 0 auto;align-self:center" }),
     runs: runsForCompare,
     compareRuns: async (a, c) => {
       const res = await send({ type: "campaign-run-compare", profileId: profile.id, runA: a, runB: c, engines: geoEngineFilter, tags: cbTags, tagMode: cbTagMode, viewAs: cbViewAs || undefined });

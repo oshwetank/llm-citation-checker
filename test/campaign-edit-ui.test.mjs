@@ -62,7 +62,7 @@ try {
   page.on("dialog", (d) => d.accept());
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
-  await page.evaluate(() => localStorage.setItem("cito-tour-seen", "1"));
+  await page.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
   await page.waitForTimeout(1000);
   const msg = (m) => page.evaluate((m) => new Promise((r) => chrome.runtime.sendMessage(m, r)), m);
   const profile = async () => ((await msg({ type: "geo-profile-list" })).profiles || [])[0];

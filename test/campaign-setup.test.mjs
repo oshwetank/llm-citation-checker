@@ -49,7 +49,7 @@ const context = await chromium.launchPersistentContext(PROFILE_BASE, {
 });
 // A returning user: no first-run tour, whose backdrop swallows clicks.
 await context.addInitScript(() => {
-  try { localStorage.setItem("cito-tour-seen", "1"); } catch (_) { /* private mode */ }
+  try { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); } catch (_) { /* private mode */ }
 });
 
 // In page coordinates: filling a field can scroll the page, which is not the
