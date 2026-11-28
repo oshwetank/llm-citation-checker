@@ -229,7 +229,7 @@ const SEPARATOR_CELL = /^:?-+:?$/;
 // already cover most comparison tables regardless of topic) — a much
 // stronger signal than guessing from position when it's present, and
 // harmless when it isn't (falls straight back to the old rule below).
-const NAME_HEADER_RE = /^(phones?|products?|items?|models?|devices?|names?|brands?|picks?|winners?|recommendations?|options?|choices?|hotels?|hostels?|resorts?|homestays?|stays?|propert(?:y|ies)|accommodations?|lodg(?:e|es|ings?)|places?|restaurants?|cafes?|venues?|stores?|shops?|showrooms?|dealers?|sellers?|retailers?|merchants?|compan(?:y|ies)|providers?|vendors?|apps?|tools?|services?|platforms?|software|schools?|colleges?|universit(?:y|ies)|institutes?|courses?|clinics?|hospitals?|doctors?|banks?|cards?|brokers?|funds?|insurers?|plans?|policies|cars?|bikes?|scooters?|laptops?|airlines?|operators?|agenc(?:y|ies)|websites?|sites?|lenders?|institutions?|programs?|programmes?|insurance companies|product lines?)$/i;
+const NAME_HEADER_RE = /^(phones?|products?|items?|models?|devices?|names?|brands?|picks?|winners?|recommendations?|options?|choices?|hotels?|hostels?|resorts?|homestays?|stays?|propert(?:y|ies)|accommodations?|lodg(?:e|es|ings?)|places?|restaurants?|cafes?|venues?|stores?|shops?|showrooms?|dealers?|sellers?|retailers?|merchants?|compan(?:y|ies)|providers?|vendors?|apps?|tools?|services?|platforms?|software|schools?|colleges?|universit(?:y|ies)|institutes?|courses?|clinics?|hospitals?|doctors?|banks?|cards?|brokers?|funds?|insurers?|plans?|policies|cars?|bikes?|scooters?|laptops?|airlines?|operators?|agenc(?:y|ies)|websites?|sites?|lenders?|institutions?|programs?|programmes?|insurance companies|product lines?|better fit|best fit|best pick|top pick|go with|pick this|choose|what to (?:buy|pick|choose))$/i;
 const cleanHeaderCell = (s) => String(s || "").replace(/[*_`]/g, "").trim();
 // "Hotel / Stay", "Hotel name", "Property (area)": the header names its
 // column when any one of its words does.
@@ -242,7 +242,7 @@ const headerNamesColumn = (h) => {
 // a hotel table: with no header the code knew, the AREA column (the town's
 // neighbourhoods and its main road) won the prose vote over the hotel names
 // and every neighbourhood was reported as a brand. Such a column is never the names.
-const NOT_NAME_HEADER_RE = /\b(areas?|locations?|localit(?:y|ies)|neighbou?rhoods?|address(?:es)?|cit(?:y|ies)|regions?|distance|near|price|prices|pricing|rates?|cost|costs|fees?|tariff|budget|ratings?|reviews?|stars?|why|reason|notes?|highlights?|amenities|features?|pros|cons|best for|good for|ideal for|verdict|type|kind|category|specs?|size|duration|timings?|hours|contact|phone|website|link|book(?:ing)?|nutrients?|nutrition|ingredients?|factors?|criteria|criterion|aspects?|parameters?|metrics?|attributes?|tips?|steps?|benefits?|risks?|signs?|symptoms?|uses?|purpose|goals?|what to)\b/i;
+const NOT_NAME_HEADER_RE = /\b(areas?|locations?|localit(?:y|ies)|neighbou?rhoods?|address(?:es)?|cit(?:y|ies)|regions?|distance|near|price|prices|pricing|rates?|cost|costs|fees?|tariff|budget|ratings?|reviews?|stars?|why|reason|notes?|highlights?|amenities|features?|pros|cons|best for|good for|ideal for|verdict|type|kind|category|specs?|size|duration|timings?|hours|contact|phone|website|link|book(?:ing)?|nutrients?|nutrition|ingredients?|factors?|criteria|criterion|aspects?|parameters?|metrics?|attributes?|tips?|steps?|benefits?|risks?|signs?|symptoms?|uses?|purpose|goals?|what to|priorit(?:y|ies)|needs?|scenarios?|situations?|use cases?|if you|your)\b/i;
 
 // A table cell's name: ChatGPT writes some names as entity markers
 // (entity["turn0business4","Hotel Pinecrest"]), whose name is what the
@@ -384,12 +384,17 @@ function cleanCandidateText(raw) {
   // (live run, 23 Nov 2026: TaxDome, HubSpot CRM, Zoho CRM missed). Only a
   // name-shaped label counts: "**Key features:**" is still a label.
   else if (/^[^:]+:\s*$/.test(s)) {
-    const before = s.replace(/:\s*$/, "").trim();
+    // "**HDFC Life (Click 2 Protect Supreme Plus):**" names the maker and,
+    // in brackets, its plan (AI Overviews, 28 Nov 2026: no name was read).
+    // A model's own short brackets stay: "Phone (3a)".
+    const before = s.replace(/:\s*$/, "").trim().replace(/\s*\((?=[^)]*\s)[^)]+\)\s*$/, "").trim();
     const halves = before.split(/\s+(?:&|and)\s+/);
     const named = looksLikeProperName(before) || (halves.length === 2 && halves.every((h) => h.split(/\s+/).length >= 2 && looksLikeProperName(h)));
     s = named && !isNoise(before) && !isNoise(before.split(/\s+/)[0]) ? before : "";
   }
-  else if (s.includes(":")) s = s.split(":").pop().trim();
+  // "**Best Overall & Durability: Daikin:**" (AI Mode, 28 Nov 2026): the
+  // closing colon ends the label, the name is after the one before it.
+  else if (s.includes(":")) s = s.replace(/:\s*$/, "").split(":").pop().trim();
   // Strip leading list numbering left over from heading matches ("1. Vivo V70").
   s = s.replace(/^\d+[.)]\s*/, "").trim();
   // A label's closing full stop is not part of the name (1.0.7: AI Mode's
@@ -507,6 +512,18 @@ export function structuralCandidates(answerText) {
         const ws = s.split(/\s+/).filter((w) => !/^(?:&|and|of|for|the)$/i.test(w));
         const low = answerText.toLowerCase() !== answerText ? answerText : "";
         if (ws.length && ws.every((w) => new RegExp(`(^|[^\\p{L}])${escapeRegExp(w.toLowerCase())}(?![\\p{L}])`, "u").test(low))) continue;
+        // 1.0.8 (AI Overviews, 28 Nov 2026): "**Location:**", "**Room
+        // Size:**", "**Active Rewards Users:**", "**Dry Immediately:**" were
+        // brands. A label that opens on a label word, or on a word the answer
+        // also writes in lowercase, and whose words are mostly such words, is
+        // a label. A name opens on a name ("Apple Watch", "HubSpot CRM").
+        const plainWord = (w) => {
+          const parts = w.toLowerCase().replace(/[^\p{L}\p{N}-]/gu, "").split("-").filter(Boolean);
+          return parts.length > 0 && parts.every((p) => LABEL_WORDS.has(p) || GENERIC_SPEC_NOUNS.has(p) || CATEGORY_PLURAL_NOUNS.has(p) ||
+            new RegExp(`(^|[^\\p{L}])${escapeRegExp(p)}(?![\\p{L}])`, "u").test(low));
+        };
+        const capsOrDigits = (w) => /\d/.test(w) || /^\p{Lu}{2,}$/u.test(w) || /\p{Ll}\p{Lu}/u.test(w);
+        if (colonLabel && ws.length && !capsOrDigits(ws[0]) && plainWord(ws[0]) && ws.filter(plainWord).length * 2 >= ws.length) continue;
       }
       const at = m.index + (m[0].startsWith("\n") ? 1 : 0);
       const group = source === "section" || /#/.test(lead) ? groupOf(at) : null;
@@ -683,6 +700,10 @@ export function boldProductNames(answerText) {
     // Inside a sentence only: structuralCandidates reads a line's first bold.
     const before = answerText.slice(answerText.lastIndexOf("\n", bm.index) + 1, bm.index);
     if (!/[A-Za-z0-9]/.test(before.replace(/^[ \t]*#{0,6}[ \t]*(?:\d+[.)][ \t]*)?[-*•]?[ \t]*/, ""))) continue;
+    // A table's cells are read by the table pass, which knows the name
+    // column: "**All-round D2C & COD**" in a "Best For" column is a use,
+    // not a model "D2C" by "All-round" (AI Mode, 28 Nov 2026).
+    if (/^\s*\|/.test(before)) continue;
     // "Galaxy M34 / F15 5G": alternatives, the second without its maker.
     if (/\//.test(it)) continue;
     const words = it.split(/\s+/);
@@ -752,6 +773,8 @@ export const EDITORIAL_DOMAINS = new Set([
   "sohu.com", "163.com", "chosun.com", "aljazeera.com", "alarabiya.net", "scmp.com", "straitstimes.com",
   "smh.com.au", "abc.net.au", "cbc.ca", "news.com.au", "ndtv.com", "thehindu.com", "economictimes.indiatimes.com",
   "gizmodo.com", "security.org", "tomsguide.com", "theverge.com", "lifehacker.com", "pcgamer.com",
+  // Car and bike review sites (1.0.8: ZigWheels and BikeWale were brands in a scooter answer).
+  "zigwheels.com", "bikewale.com", "carwale.com", "cardekho.com", "bikedekho.com", "autocarindia.com", "overdrive.in", "team-bhp.com", "autox.com",
 ]);
 
 function isMarketplaceDomain(domain) {
@@ -802,14 +825,16 @@ const ATTRIB_POSSESSIVE_RE = /^['’]s\s+(review|report|test|testing|analysis|ro
 // …and the second of two after "per": "per CNET and The Kitchn".
 // "Rated highly by RunRepeat" (AI Mode, 1.0.7 live test): a review site
 // quoted after the verb is the source too.
-const ATTRIB_BEFORE_RE = /\b(?:according to|per|via|source:?|(?:rated|reviewed|tested|ranked|scored)(?:\s+\w+){0,2}\s+by)\s+(?:(?:The\s+)?\p{Lu}[\p{L}’'.]*(?:\s+\p{Lu}[\p{L}’'.]*){0,3}\s+(?:and|&)\s+)?$/iu;
+// 1.0.8: "Named the top overall pick by RunRepeat", "Featured by Run Weekly",
+// "Highlighted by both RunRepeat and Run Weekly" (AI Overviews, 28 Nov 2026).
+const ATTRIB_BEFORE_RE = /\b(?:according to|per|via|source:?|(?:rated|reviewed|tested|ranked|scored|named|featured|noted|highlighted|recommended|picked|chosen|listed|praised|cited|mentioned|endorsed)(?:\s+[\w-]+){0,4}\s+by(?:\s+both)?)\s+(?:(?:The\s+)?\p{Lu}[\p{L}’'.]*(?:\s+\p{Lu}[\p{L}’'.]*){0,3}\s+(?:and|&)\s+)?$/iu;
 
 // True when EVERY occurrence of this name reads as an attribution.
 function alwaysAttributed(text, hits) {
   if (!hits.length) return false;
   return hits.every((h) => {
     const after = text.slice(h.end, h.end + 60);
-    const before = text.slice(Math.max(0, h.start - 20), h.start);
+    const before = text.slice(Math.max(0, h.start - 70), h.start);
     return ATTRIB_AFTER_RE.test(after) || ATTRIB_POSSESSIVE_RE.test(after) || ATTRIB_BEFORE_RE.test(before);
   });
 }
@@ -1604,7 +1629,11 @@ function describesIn(text, word) {
 export function trimDescriptors(text, phrase, shared = null) {
   const words = String(phrase || "").trim().split(/\s+/);
   const isShared = (w) => !!shared && shared.has(w.toLowerCase().replace(/[^\p{L}\p{N}'’-]/gu, ""));
-  while (words.length > 1 && (describesIn(text, words[words.length - 1]) || isShared(words[words.length - 1]))) words.pop();
+  // A company's trade ("Asian Paints", "Berger Paints") is part of its name,
+  // shared or not: both were cut to "Asian" and "Berger" (AI Overviews,
+  // 28 Nov 2026).
+  const trade = (w) => words.length >= 2 && words.length <= 4 && TRADE_TAIL_RE.test(w.replace(/[^\p{L}]/gu, ""));
+  while (words.length > 1 && !trade(words[words.length - 1]) && (describesIn(text, words[words.length - 1]) || isShared(words[words.length - 1]))) words.pop();
   return words.join(" ");
 }
 // Words that two or more of the answer's item names share after their first
@@ -1651,6 +1680,7 @@ export function detectBrands(answerText, plainText, ctx = {}) {
   // answer to it: "Camera Phone" for "best camera phone under 30000". A brand
   // the prompt happens to name ("best Motorola phone" -> "Motorola") carries no
   // generic word and is never caught by this.
+  const promptWords = new Set(String(ctx.prompt || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 2));
   const isPromptEcho = (name) => {
     if (!promptTokens.size) return false;
     // A word written in capitals is an acronym, not the plural noun it
@@ -1660,6 +1690,9 @@ export function detectBrands(answerText, plainText, ctx = {}) {
     const words = String(name).toLowerCase().split(/\s+/)
       .map((w) => w.replace(/[^a-z0-9]/g, "")).filter(Boolean);
     if (!words.length) return false;
+    // Words all from the question, and the answer also writes the phrase in
+    // lowercase ("a gaming phone needs…"): the category, never a name.
+    if (words.length >= 2 && words.every((w) => promptWords.has(w)) && wordRe(words.join(" "), "u").test(text)) return true;
     let sawGeneric = false;
     for (const w of words) {
       const generic = GENERIC_SPEC_NOUNS.has(w) || CATEGORY_PLURAL_NOUNS.has(w);
@@ -2227,7 +2260,14 @@ export function detectBrands(answerText, plainText, ctx = {}) {
         .map((m) => m[1].trim().replace(/[.,;]+$/, ""));
       const names = [...new Set(bolds.filter(nameish))];
       // Two with one already found among them, or three or more.
-      if (names.length < 2 || (names.length < 3 && !names.some(have))) continue;
+      // …or two the question itself names: "Asian Paints vs Berger Paints"
+      // answered "choose **Asian Paints** if…, while **Berger Paints**…"
+      // (AI Mode, live test of 28 Nov 2026: neither was found).
+      const promptLow = String(ctx.prompt || "").toLowerCase();
+      const inPrompt = (n) => !!ctx.prompt && (wordRe(n.toLowerCase(), "u").test(promptLow) ||
+        // "hdfc vs icici" answered with **HDFC Bank** and **ICICI Bank**.
+        (/\s/.test(n) && n.split(/\s+/)[0].length >= 3 && wordRe(n.split(/\s+/)[0].toLowerCase(), "u").test(promptLow)));
+      if (names.length < 2 || (names.length < 3 && !names.some(have) && !names.every(inPrompt))) continue;
       for (const n of names) {
         // Bolded whole while the list holds only its start ("Asit" for
         // "**Asit Mehta & Associates**"): the bold is the name.
@@ -2458,6 +2498,261 @@ export function detectBrands(answerText, plainText, ctx = {}) {
     }
   }
 
+  // 1.0.8 (live tests of 28 Nov 2026) ------------------------------------
+  {
+    const flat = text.replace(/\*\*/g, "");
+    const isTracked = (n) => (ctx.tracked || []).some((t) => String(t.name || "").trim().toLowerCase() === n.toLowerCase());
+    const squeeze = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    // A cited site the answer only ever quotes ("Explore Depots and NoBroker
+    // note that…", "According to NoBroker") is where the claim came from,
+    // whatever pass found it: before, only the cited-domain pass checked.
+    const siteKeys = new Set();
+    for (const s of ctx.sources || []) {
+      const d = String(s.domain || "").replace(/^www\./, "");
+      if (d) { siteKeys.add(squeeze(d.split(".")[0])); siteKeys.add(squeeze(brandFromDomain(d))); }
+      const site = s.platformSpecific && s.platformSpecific.site;
+      if (site) siteKeys.add(squeeze(site));
+    }
+    siteKeys.delete("");
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      if (isTracked(r.brand) || !siteKeys.has(squeeze(r.brand))) continue;
+      const hits = [...flat.matchAll(wordRe(r.brand, "gu"))].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+      if (alwaysAttributed(flat, hits)) results.splice(i, 1);
+    }
+    // Names that are not brands of the answer, whatever pass found them
+    // (AI Overviews, 28 Nov 2026), unless the user tracks them:
+    const editorialStems = [...EDITORIAL_DOMAINS].map((d) => squeeze(d.split(".")[0])).filter((s) => s.length >= 4);
+    const TERM_ACRONYMS = /^(?:COD|RTO|EMI|GST|KYC|SIP|NAV|ROI|ERP|SAAS|API|SEO|SEM|CPC|CTR|CAC|LTV|AQI|CADR|HEPA|OLED|AMOLED|LCD|LED|RAM|ROM|SSD|HDD|GPU|CPU|UPI|NRI|ITR|FD|RD|PPF|NPS|ULIP|CSR|USP|FAQ|DIY|PDF|URL|D2C|B2B|B2C|SME|MSME|EV|ICE|ABS|SUV|MRP|COGS|SLA|KPI|OTT|NFC|USB|HDR|FPS|MP|GB|TB|AC|BEE|ISEER|EER|R32|R410A|R290|BTU|PM|WPC|WPI|BCAA|BCAAS|FSSAI|NABL|ISO|CRM|HRMS|POS)$/;
+    const RETAIL_BEFORE = /(?:\b(?:on|via|at|from|through|in|by)|sold by|available (?:on|at)|listed (?:on|at)|buy (?:on|from)|order (?:on|from))\s*(?:\*\*)?\s*$/i;
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      if (isTracked(r.brand)) continue;
+      const key = squeeze(r.brand);
+      const hits = [...flat.matchAll(wordRe(r.brand, "gu"))];
+      // A review or news site sent to for more ("check out 91mobiles,
+      // Gadgets360…", "PCMag", "Forbes Advisor", "Healthline").
+      if (key.length >= 4 && editorialStems.some((s) => key === s || (s.length >= 5 && key.startsWith(s)))) { results.splice(i, 1); continue; }
+      // A shop, named only as where to buy: "₹17,835 on Amazon.in", "via EW Shopping".
+      if (hits.length && (isMarketplaceName(r.brand) || hits.length <= 3) &&
+          hits.every((m) => RETAIL_BEFORE.test(flat.slice(Math.max(0, m.index - 24), m.index))) &&
+          (isMarketplaceName(r.brand) || /[₹$€£¥]\s?\d/.test(flat.slice(Math.max(0, hits[0].index - 40), hits[0].index)))) { results.splice(i, 1); continue; }
+      // Only label words ("Location", "Room Size", "Most").
+      const words = r.brand.toLowerCase().split(/[\s-]+/).filter((w) => !/^(?:&|and|of|for|the)$/.test(w));
+      // A brand that is also a word is written as a name mid-sentence ("from Noise and boAt").
+      if (words.length && words.every((w) => LABEL_WORDS.has(w) || NOISE.has(w)) && !namedMidSentence(flat, r.brand)) { results.splice(i, 1); continue; }
+      // A trade term written short ("COD", "RTO"), not a company.
+      if (TERM_ACRONYMS.test(r.brand.replace(/[^A-Za-z0-9]/g, "").toUpperCase()) && r.brand === r.brand.toUpperCase()) { results.splice(i, 1); continue; }
+      if (/^(?:RTO|COD)\b/.test(r.brand) && r.brand.split(/\s+/).every((w) => /^(?:&|[A-Z]{2,5}|terms?)$/i.test(w))) { results.splice(i, 1); continue; }
+      // Label words with a term ("Best AC", "High BEE"): a label.
+      const raw = r.brand.split(/[\s-]+/).filter((w) => !/^(?:&|and|of|for|the)$/i.test(w));
+      if (raw.length >= 2 && raw.every((w) => LABEL_WORDS.has(w.toLowerCase()) || TERM_ACRONYMS.test(w.toUpperCase()))) { results.splice(i, 1); continue; }
+      // Two sentences run together ("ZigWheels. Final", "Labdoor. This").
+      if (/[.!?]\s+\p{Lu}/u.test(r.brand)) { results.splice(i, 1); continue; }
+      // A common phrase, not a name: the answer also writes it in lowercase
+      // ("plant protein", "inverter", "copper") and never as a name inside a
+      // sentence. 1.0.8, all engines, live run of 28 Nov 2026.
+      // One word needs more: never in bold either, as a pick is ("**Noise**"
+      // is a brand however often "noise cancellation" is written).
+      const boldSomewhere = new RegExp(`\\*\\*[^*\\n]*(?<![\\p{L}\\p{N}])${escapeRegExp(r.brand)}(?![\\p{L}\\p{N}])[^*\\n]*\\*\\*`, "u").test(String(answerText || "")) ||
+        // …or opening a table's cell ("| Noise Airwave Max XR |").
+        new RegExp(`\\|\\s*(?:\\*\\*)?${escapeRegExp(r.brand)}(?![\\p{L}\\p{N}])`, "u").test(String(answerText || ""));
+      if (r.brand !== r.brand.toLowerCase() && wordRe(r.brand.toLowerCase(), "u").test(flat) && !namedMidSentence(flat, r.brand) && (/\s/.test(r.brand) || !boldSomewhere)) { results.splice(i, 1); continue; }
+    }
+    // A single word that several results end with ("Life" of HDFC Life,
+    // Kotak Life, SBI Life) is their shared word, not a brand; one that a
+    // result starts with ("Tata" of Tata AIA, "HDFC" of HDFC Life) is that
+    // result written short: its mentions count there.
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      if (/\s/.test(r.brand) || isTracked(r.brand)) continue;
+      const k = r.brand.toLowerCase();
+      const endWith = results.filter((o) => o !== r && o.brand.toLowerCase().endsWith(" " + k));
+      const startWith = results.filter((o) => o !== r && o.brand.toLowerCase().startsWith(k + " "));
+      if (endWith.length >= 2 && !startWith.length) { results.splice(i, 1); continue; }
+      // Only when the longer one's added word is the company's ("Tata AIA",
+      // "HDFC Life"): "Zoho" and "Zoho CRM" are the maker and its product,
+      // folded the other way below.
+      if (startWith.length === 1 && !endWith.length && !PLAN_WORD_RE.test(startWith[0].brand.split(/\s+/).slice(-1)[0])) {
+        const longer = startWith[0];
+        const alone = [...flat.matchAll(wordRe(r.brand, "gu"))].filter((m) => !flat.slice(m.index).toLowerCase().startsWith(longer.brand.toLowerCase())).length;
+        longer.count += alone;
+        longer.firstIndex = Math.min(longer.firstIndex, r.firstIndex);
+        results.splice(i, 1);
+      }
+    }
+    // The two an "X vs Y" question compares are the answer's subject,
+    // however it writes them ("Asian Paints’ **Apex** range and Berger’s
+    // **WeatherCoat**": Perplexity, live run of 28 Nov 2026, found neither).
+    for (const side of comparedNames(ctx.prompt)) {
+      const words = side.split(/\s+/);
+      for (let k = Math.min(words.length, 3); k >= 1; k--) {
+        const cand = words.slice(0, k).join(" ");
+        if (cand.length < 3 || CATEGORY_PLURAL_NOUNS.has(cand.toLowerCase()) || GENERIC_SPEC_NOUNS.has(cand.toLowerCase()) || TRADE_TAIL_RE.test(cand) || (k === 1 && PROMPT_STOPWORDS.has(cand.toLowerCase()))) continue;
+        const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(cand)}(?![\\p{L}\\p{N}])`, "giu");
+        // Written as a name: every word capitalised ("Berger Paints", never "Berger Paints for").
+        const hits = [...flat.matchAll(re)].filter((m) => m[0].split(/\s+/).every((w) => /^[\p{Lu}\d]/u.test(w)));
+        if (!hits.length) continue;
+        const written = hits[0][0];
+        const lowK = written.toLowerCase();
+        // The question's own name wins over a longer or shorter form found
+        // ("Asian Paints Apex", a bare "Berger"): that result takes it, and
+        // its own name becomes a full name.
+        const near = results.find((r) => !isTracked(r.brand) && r.brand.toLowerCase() !== lowK && (r.brand.toLowerCase().startsWith(lowK + " ") || lowK.startsWith(r.brand.toLowerCase() + " ")));
+        // A bare "Berger" for a question about "Berger Paints": the
+        // question's company name, with the answer's spelling of its head.
+        const tail = words[k];
+        const same = results.find((r) => r.brand.toLowerCase() === lowK);
+        if (same && k === 1 && tail && TRADE_TAIL_RE.test(tail) && !isTracked(same.brand)) {
+          same.brand = `${written} ${tail.charAt(0).toUpperCase()}${tail.slice(1)}`;
+          break;
+        }
+        if (near && k >= 2) {
+          if (near.brand.toLowerCase().startsWith(lowK + " ")) near.extraNames = [...(near.extraNames || []), { name: near.brand, count: near.count }];
+          near.brand = written;
+          near.count = Math.max(near.count, [...flat.matchAll(wordRe(written, "giu"))].length);
+          break;
+        }
+        if (!results.some((r) => r.brand.toLowerCase() === lowK || r.brand.toLowerCase().startsWith(lowK + " ") || lowK.startsWith(r.brand.toLowerCase() + " "))) {
+          results.push({ brand: written, count: hits.length, firstIndex: hits[0].index, category: null, description: null, passages: [flat.slice(Math.max(0, hits[0].index - 110), hits[0].index + 110).replace(/\s+/g, " ").trim()], relation: null });
+        }
+        break;
+      }
+    }
+    // "Asian" whose answer writes "Asian Paints" most of the time: the
+    // company is "Asian Paints" (Gemini, 28 Nov 2026: "Asian"×11).
+    for (const r of results) {
+      if (/\s/.test(r.brand) || isTracked(r.brand)) continue;
+      const tails = new Map();
+      for (const m of flat.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(r.brand)}\\s+(\\p{Lu}[\\p{L}]+)`, "gu"))) {
+        if (TRADE_TAIL_RE.test(m[1])) tails.set(m[1], (tails.get(m[1]) || 0) + 1);
+      }
+      const best = [...tails].sort((a, b) => b[1] - a[1])[0];
+      const total = [...flat.matchAll(wordRe(r.brand, "gu"))].length;
+      const full = best ? `${r.brand} ${best[0]}` : null;
+      // Most mentions, or the question itself names it so ("Berger Paints").
+      const asked = full && wordRe(full.toLowerCase(), "u").test(String(ctx.prompt || "").toLowerCase());
+      if (best && (best[1] * 2 >= total || asked) && !results.some((o) => o !== r && o.brand.toLowerCase() === full.toLowerCase())) r.brand = full;
+    }
+    // "Berger Paints" once, "Berger" four times: one brand, five mentions.
+    // Only when the name's last word is its trade ("Paints", "Motors") and
+    // the shorter form is no other result.
+    for (const r of results) {
+      const w = r.brand.split(/\s+/);
+      if (w.length < 2) continue;
+      const tail = w[w.length - 1].toLowerCase();
+      // The trade word is one the answer also writes plainly ("exterior paints").
+      if (!(CATEGORY_PLURAL_NOUNS.has(tail) || GENERIC_SPEC_NOUNS.has(tail) || TRADE_TAIL_RE.test(tail) || wordRe(tail, "u").test(flat))) continue;
+      const head = w.slice(0, -1).join(" ");
+      if (head.length < 4 || isNoise(head) || results.some((o) => o !== r && o.brand.toLowerCase() === head.toLowerCase())) continue;
+      const alone = [...flat.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(head)}(?![\\p{L}\\p{N}])(?!\\s+${escapeRegExp(w[w.length - 1])})`, "gu"))].length;
+      if (alone) { r.count += alone; r.shortName = head; }
+    }
+    // Complete names (owner's request, 28 Nov 2026): what the answer calls
+    // each pick in full ("ASICS Gel-Kayano 32", "Zoho CRM", "Berger
+    // WeatherCoat LongLife"), next to the brand that makes it.
+    for (const r of results) {
+      const names = fullNamesFor(flat, r.brand, ctx.products || []);
+      if (r.shortName) for (const n of fullNamesFor(flat, r.shortName, ctx.products || [])) if (!names.some((x) => x.name === n.name) && !n.name.startsWith(r.brand)) names.push(n);
+      delete r.shortName;
+      for (const n of r.extraNames || []) if (!names.some((x) => x.name.toLowerCase() === n.name.toLowerCase())) names.push(n);
+      delete r.extraNames;
+      if (names.length) r.names = names;
+    }
+    // "Zoho CRM" whose names hold other Zoho products ("Zoho Books", "Zoho
+    // Projects"): the maker is "Zoho", the CRM one of its names.
+    for (const r of results) {
+      const w = r.brand.split(/\s+/);
+      if (w.length !== 2 || isTracked(r.brand) || TRADE_TAIL_RE.test(w[1]) || !r.names) continue;
+      const head = w[0];
+      const others = r.names.filter((n) => n.name.toLowerCase().startsWith(head.toLowerCase() + " ") && !n.name.toLowerCase().startsWith(r.brand.toLowerCase()));
+      if (!others.length || results.some((o) => o !== r && o.brand.toLowerCase() === head.toLowerCase())) continue;
+      if (!r.names.some((n) => n.name.toLowerCase() === r.brand.toLowerCase())) r.names.unshift({ name: r.brand, count: r.count });
+      r.brand = head;
+      r.count = Math.max(r.count, [...flat.matchAll(wordRe(head, "gu"))].length);
+    }
+    // Results that share a first word with no result of that word alone
+    // ("HubSpot Free", "HubSpot Starter", "HubSpot CRM": Gemini, 28 Nov
+    // 2026) are one maker's plans: the maker is the brand, they its names.
+    {
+      const groups = new Map();
+      for (const r of results) {
+        const w = r.brand.split(/\s+/);
+        // Only plans and editions ("Free", "Starter", "CRM"): "Hotel
+        // Pinecrest" and "Hotel Summit 9", "EvoFox Blaze Ultra" and "EvoFox
+        // Phantom Air" are names of their own.
+        if (w.length !== 2 || isTracked(r.brand) || !PLAN_WORD_RE.test(w[1])) continue;
+        const k = w[0].toLowerCase();
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(r);
+      }
+      for (const [k, list] of groups) {
+        if (list.length < 2 || k.length < 3 || isNoise(k) || results.some((r) => r.brand.toLowerCase() === k)) continue;
+        const head = list[0].brand.split(/\s+/)[0];
+        const count = [...flat.matchAll(wordRe(head, "gu"))].length;
+        const names = [];
+        for (const r of list) for (const n of (r.names && r.names.length ? r.names : [{ name: r.brand, count: r.count }])) if (!names.some((x) => x.name === n.name)) names.push(n);
+        const first = list.reduce((a, b) => (a.firstIndex <= b.firstIndex ? a : b));
+        for (const r of list) results.splice(results.indexOf(r), 1);
+        results.push({ ...first, brand: head, count: Math.max(count, ...list.map((r) => r.count)), names });
+      }
+    }
+    // A product line found as a brand of its own ("Apex", "Ultima",
+    // "WeatherCoat", "HubSpot Starter", "Bigin by Zoho", "Moto"): the answer
+    // writes it right after its maker somewhere ("Asian Paints Apex
+    // Ultima", "Berger WeatherCoat Long Life"), or it is the maker's name
+    // with a plan after it, or a shortening of the maker's. It becomes one
+    // of the maker's full names. Repeated, so "Long" follows "WeatherCoat".
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let i = results.length - 1; i >= 0; i--) {
+        const r = results[i];
+        if (isTracked(r.brand)) continue;
+        const rl = r.brand.toLowerCase();
+        // A firm named with "&" ("Johnson & Johnson", "Asit Mehta &
+        // Associates") is one name: its first half written alone is it.
+        // So is a company's head without its trade ("Nippon" of "Nippon Paint").
+        const firm = results.find((b) => b !== r && (b.brand.toLowerCase().startsWith(rl + " & ") ||
+          (b.brand.toLowerCase().startsWith(rl + " ") && b.brand.split(/\s+/).length === r.brand.split(/\s+/).length + 1 && TRADE_TAIL_RE.test(b.brand.split(/\s+/).pop()))));
+        if (firm) { firm.count = Math.max(firm.count, r.count); firm.firstIndex = Math.min(firm.firstIndex, r.firstIndex); results.splice(i, 1); changed = true; continue; }
+        if (/\s&\s/.test(r.brand) && results.some((b) => b !== r && rl.startsWith(b.brand.toLowerCase() + " & "))) continue;
+        const maker = results.find((b) => {
+          if (b === r) return false;
+          const bl = b.brand.toLowerCase();
+          // The maker without its trade word: "Berger" of "Berger Paints".
+          const bw = b.brand.split(/\s+/);
+          const head = bw.length >= 2 && TRADE_TAIL_RE.test(bw[bw.length - 1]) ? bw.slice(0, -1).join(" ") : null;
+          if (rl.startsWith(bl + " ") || (head && rl.startsWith(head.toLowerCase() + " "))) return true; // "HubSpot Starter", "Berger WeatherCoat"
+          // Inside one of the maker's full names: "Ultima" of "Apex Ultima Stretch".
+          if (!/\s/.test(r.brand) && (b.names || []).some((n) => n.name.toLowerCase() !== rl && wordRe(r.brand, "iu").test(n.name))) return true;
+          if (head && new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(head)}(?:['’]s)?[ \\t]+${escapeRegExp(r.brand)}(?![\\p{L}\\p{N}])`, "iu").test(flat)) return true;
+          if (new RegExp(`\\bby\\s+${escapeRegExp(bl)}$`, "i").test(rl)) return true; // "Bigin by Zoho"
+          // "Moto" → "Motorola": the maker's name goes on in lowercase. Not
+          // "Noise" → "NoiseFit" (a product of its own) nor "Zomato's".
+          if (!/\s/.test(r.brand) && r.brand.length >= 4 && b.brand.toLowerCase().startsWith(rl) && /^\p{Ll}{2,}$/u.test(b.brand.slice(r.brand.length))) return true;
+          const lead = [b.brand, ...((b.names || []).map((n) => n.name))].filter(Boolean);
+          // Possessive too: "Berger Paints’ WeatherCoat", "Asian Paints’ Apex".
+          // On one line: a card's name over the next card's is no maker.
+          return lead.some((l) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(l)}(?:['’]s?)?[ \\t]+${escapeRegExp(r.brand)}(?![\\p{L}\\p{N}])`, "iu").test(flat));
+        });
+        if (!maker) continue;
+        const names = maker.names || (maker.names = []);
+        const own = r.names && r.names.length ? r.names : [{ name: r.brand, count: r.count }];
+        for (const n of own) {
+          // "Whey Protein" folded under AS-IT-IS: written after the maker, it is the maker's.
+          const writtenAfter = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(maker.brand)}(?:['’]s?)?[ \\t]+${escapeRegExp(n.name)}`, "iu").test(flat);
+          const full = !n.name.toLowerCase().startsWith(maker.brand.toLowerCase()) && writtenAfter ? `${maker.brand} ${n.name}` : n.name;
+          const prev = names.find((x) => x.name.toLowerCase() === full.toLowerCase() || x.name.toLowerCase().endsWith(" " + full.toLowerCase()));
+          if (prev) prev.count = Math.max(prev.count, n.count); else names.push({ name: full, count: n.count });
+        }
+        maker.firstIndex = Math.min(maker.firstIndex, r.firstIndex);
+        results.splice(i, 1);
+        changed = true;
+      }
+    }
+    for (const r of results) if (r.names) r.names.sort((x, y) => y.count - x.count || x.name.localeCompare(y.name)).splice(12);
+  }
+
   // Label against the user's tracked list (own / competitor) — presentation only.
   const tracked = (ctx.tracked || []).map((t) => ({
     ...t,
@@ -2489,6 +2784,148 @@ export function detectBrands(answerText, plainText, ctx = {}) {
   results.filter((r) => !r.category || r.category === "cited_domain").forEach((r) => pushE(r.brand, "Brand"));
 
   return { brands: results, entities };
+}
+
+/*
+ * Complete names for one brand (1.0.8): the brand followed by the words that
+ * name a product or plan ("ASICS Gel-Kayano 32", "Zoho CRM", "Asian Paints
+ * Apex Ultima"), with how often each is written. A following word ends the
+ * name when it is lowercase, a possessive ("Men's"), a word the answer also
+ * writes in lowercase ("Running" — "running shoes"), or a category noun.
+ * Product cards of the brand count too. The name without its maker ("the
+ * Gel-Kayano 32 is…") adds to the count of the full name.
+ */
+// Sizes, colours and places after a name are the listing, not the name
+// ("Asian Paints Ace 20 L White", "ASICS India").
+const NAME_STOP_RE = /^(?:\d+(?:\.\d+)?(?:l|ltr|ml|kg|g|gb|tb|mm|cm|w|mah)|l|ltr|litres?|ml|kg|gm?|gb|tb|mm|cm|inch(?:es)?|white|black|grey|gray|blue|red|green|silver|gold|pink|india|usa|uk|us|uae|global|official|store|online|pvt|ltd|inc|llc|credit|debit|cards?|loans?|accounts?|tons?|star|stars)$/i;
+/** The two sides of an "X vs Y" (or "compare X and Y", "X or Y which is
+ * better") question, as words: ["Asian Paints", "Berger Paints for
+ * exterior walls"]. The caller keeps the leading words the answer writes. */
+export function comparedNames(prompt) {
+  const p = String(prompt || "").replace(/[?!.]+$/, "").trim();
+  let m = p.match(/^(?:compare\s+)?(.+?)\s+(?:vs\.?|versus|v\/s)\s+(.+)$/i)
+    || p.match(/^compare\s+(.+?)\s+(?:and|with|to)\s+(.+)$/i)
+    || p.match(/^(?:should i (?:choose|pick|buy|use)\s+|is\s+)?(.+?)\s+or\s+(.+?)\s+(?:which|what|better|for)\b.*$/i);
+  if (!m) return [];
+  // The left side's last words name it ("best paint brand Asian Paints vs …"
+  // is rare; most questions open on it): keep at most its last 3 words.
+  const left = m[1].trim().split(/\s+/).slice(-3);
+  // Not the stop-word list: "asian" is on it, and "Asian Paints" is a name.
+  while (left.length > 1 && /^(?:best|top|which|is|should|compare|the|a|an|between)$/i.test(left[0])) left.shift();
+  return [left.join(" "), m[2].trim()].filter((s) => s.length >= 2);
+}
+
+// A plan or edition after a product's maker ("HubSpot Starter", "Zoho CRM").
+const PLAN_WORD_RE = /^(?:free|starter|basic|standard|pro|plus|premium|professional|business|enterprise|growth|essentials|team|teams|personal|lite|advanced|ultimate|crm|suite|hub|cloud|one|max)$/i;
+
+// Words a bullet's label is made of ("**Location:**", "**Build &
+// Experience:**", "**Mid-to-High Tier Value:**"), not a name's (1.0.8).
+const LABEL_WORDS = new Set(("location origins origin population history climate economy culture overview summary background " +
+  "pricing price prices cost costs value budget tier tiers mid high low top entry premium level range " +
+  "features feature pros cons benefits benefit risks risk safety dosage effects side availability warranty support service " +
+  "performance design display battery camera build experience quality comfort durability fit size sizes room sleep mode " +
+  "usage use uses users user active rewards reward maintenance travel cashback fees fee interest returns eligibility " +
+  "dealer dealers check choose compare consider look avoid match prioritize prefer pick ask verify confirm review read keep start stop dry rinse " +
+  "step steps method methods tip tips option options key main core best ideal good great overall final bottom line verdict " +
+  "why how what when where who which most many some type types note notes important caution warning alternative alternatives other others more less " +
+  "speed coverage network delivery shipping tracking integrations integration setup ease adoption scale growth security privacy " +
+  "mechanical chemical natural household commercial manual professional general basic advanced quick simple " +
+  "protection flexibility efficiency reliability inverter copper compressor plant whey isolate concentrate").split(/\s+/));
+
+// The trade a company is named for ("Berger Paints", "Tata Motors", "Kotak
+// Bank"): the answer often drops it ("Berger generally delivers…").
+const TRADE_TAIL_RE = /^(?:paints?|motors?|bank|insurance|logistics|foods?|pharma|pharmaceuticals|labs?|electronics|appliances|cements?|steels?|airways|airlines|finance|capital|securities|technologies|tech|systems|software|solutions|industries|enterprises|group|holdings|retail|couriers?|express|healthcare|hospitals?|realty|homes|builders|developers|cosmetics|beverages|tyres|tires|life|general|assurance|prudential|lombard|ergo|allianz|mutual|amc|aia)$/i;
+// "and" and "for" join two names, not one ("ASUS ProArt P16 and ASUS ROG").
+// A spaced "+" joins names too ("Zaveri Bazaar + Manubhai + Antara").
+const NAME_CONNECTORS = new Set(["&", "of", "de"]);
+export function fullNamesFor(text, brand, products = [], context = "") {
+  const flat = String(text || "");
+  // Lowercase evidence comes from the whole answer when reading a card's title.
+  const evidence = String(context || flat);
+  const b = String(brand || "").trim();
+  if (!flat || !b) return [];
+  const found = new Map(); // name -> written count
+  const tok = /^(?:[\p{Lu}\d][\p{L}\p{N}’'.+-]*|[\p{Ll}]+[\p{Lu}\d][\p{L}\p{N}-]*|\p{Lu}+|[&+])$/u;
+  const endWord = (w) => {
+    const bare = w.replace(/[.,;:!?)]+$/, "");
+    if (!bare || /['’]s$/.test(bare)) return true;
+    if (NAME_STOP_RE.test(bare)) return true;
+    if (!tok.test(bare)) return true;
+    const low = bare.toLowerCase();
+    if (CATEGORY_PLURAL_NOUNS.has(low) || GENERIC_SPEC_NOUNS.has(low)) return true;
+    if (/^\p{Lu}[\p{Ll}]+$/u.test(bare) && wordRe(low, "u").test(evidence)) return true;
+    return /^(?:The|A|An|If|Is|Are|Was|With|While|And|Or|But|For|In|On|At|To|By|vs)$/.test(bare);
+  };
+  const re = wordRe(b, "gu");
+  let m;
+  while ((m = re.exec(flat))) {
+    const rest = flat.slice(m.index + m[0].length, m.index + m[0].length + 80);
+    if (!/^[ \t]/.test(rest)) continue;
+    const words = rest.trim().split(/[ \t]+/);
+    const take = [];
+    for (const w of words.slice(0, 5)) {
+      const bare = w.replace(/[.,;:!?)]+$/, "");
+      if (bare.toLowerCase() === b.toLowerCase().split(/\s+/)[0]) break; // the brand again: a second name
+      // "&" joins two names ("DTDC & Delhivery") unless a firm's word follows ("& Associates").
+      if (bare === "+" || bare === "/" || bare === "|") break;
+      if (bare === "&" && !/^(?:Associates|Sons|Co\.?|Company|Partners|Brothers|Bros\.?)$/.test((words[words.indexOf(w) + 1] || "").replace(/[.,;:!?)]+$/, ""))) break;
+      if (NAME_CONNECTORS.has(bare) && take.length) { take.push(bare); continue; }
+      const next = (words[words.indexOf(w) + 1] || "").replace(/[.,;:!?)]+$/, "");
+      if (/^\d+(?:\.\d+)?$/.test(bare) && NAME_STOP_RE.test(next)) break;
+      if (endWord(w)) break;
+      take.push(bare);
+      if (bare !== w) break; // punctuation ends the name
+    }
+    while (take.length && NAME_CONNECTORS.has(take[take.length - 1])) take.pop();
+    if (!take.length) continue;
+    const name = `${m[0]} ${take.join(" ")}`;
+    found.set(name, (found.get(name) || 0) + 1);
+  }
+  for (const p of products || []) {
+    const n = String((p && p.name) || "").trim();
+    if (!n || !wordRe(b, "u").test(n)) continue;
+    // A card's title runs on ("… Running Shoes", "… White Liquid Form 4 L"):
+    // read it the same way, from the brand.
+    // The answer's own words say where it ends ("air purifier" is written
+    // in lowercase there, so "Levoit Core Mini Air Purifier" is "Levoit
+    // Core Mini").
+    const sub = fullNamesFor(n, b, [], context || flat);
+    // A card is shown once even when the text never repeats it.
+    for (const s of sub) if (!found.has(s.name)) found.set(s.name, 1);
+  }
+  const out = [];
+  for (const [name, count] of found) {
+    const model = name.slice(b.length).trim();
+    // "the Gel-Kayano 32 is…": the model on its own, not after its maker.
+    let alone = 0;
+    // Only a real model name ("Gel-Kayano 32", "Apex Ultima"): "CRM" alone
+    // is every CRM.
+    if (model.length >= 3 && (/\d/.test(model) || /\s/.test(model)) && !CATEGORY_PLURAL_NOUNS.has(model.toLowerCase())) {
+      for (const x of flat.matchAll(wordRe(model, "gu"))) {
+        const before = flat.slice(Math.max(0, x.index - b.length - 1), x.index).trim();
+        if (!before.toLowerCase().endsWith(b.toLowerCase())) alone++;
+      }
+    }
+    out.push({ name, count: count + alone });
+  }
+  // A name that a longer one only adds a model number to ("ASICS Gel-Kayano"
+  // → "ASICS Gel-Kayano 33") is that model written short: its mentions count
+  // there, those already inside the longer name once. A longer one that adds
+  // words is another product ("Zoho CRM" and "Zoho CRM Plus"): both stay.
+  out.sort((x, y) => x.name.length - y.name.length);
+  for (let i = 0; i < out.length; i++) {
+    const s = out[i];
+    const longer = out.filter((o) => o !== s && o.name.startsWith(s.name + " ") && /\d/.test(o.name.slice(s.name.length)));
+    if (!longer.length) continue;
+    const to = longer.sort((x, y) => y.count - x.count || y.name.length - x.name.length)[0];
+    const tail = to.name.slice(s.name.length).trim();
+    const sModel = s.name.slice(b.length).trim();
+    const inside = sModel ? [...flat.matchAll(wordRe(`${sModel} ${tail}`, "gu"))].length : 0;
+    to.count += Math.max(0, s.count - inside);
+    out.splice(i, 1); i--;
+  }
+  return out.filter((n) => n.count > 0)
+    .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name)).slice(0, 12);
 }
 
 export function hostOf(url) {

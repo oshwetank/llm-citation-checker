@@ -108,6 +108,23 @@ export function stripHidden(html) {
   return out;
 }
 
+/**
+ * Tables as markdown tables (| a | b | with a --- row under the header), the
+ * shape the brand reader knows. Before (live, 28 Nov 2026) the cells ran
+ * together ("Best ForKey AdvantageStarting Price"), so a table of five CRMs
+ * gave no names at all.
+ */
+export function tablesToMarkdown(html) {
+  return String(html || "").replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (whole, body) => {
+    const rows = [...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((r) =>
+      [...r[1].matchAll(/<t([hd])\b[^>]*>([\s\S]*?)<\/t\1>/gi)].map((c) => c[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")));
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    if (width < 2 || rows.length < 2) return whole;
+    const line = (cells) => `| ${Array.from({ length: width }, (_, i) => cells[i] || "").join(" | ")} |`;
+    return `\n${line(rows[0])}\n|${" --- |".repeat(width)}\n${rows.slice(1).map(line).join("\n")}\n\n`;
+  });
+}
+
 /** The answer as light markdown, and the refine questions. */
 export function answerOf(html, prompt = "") {
   // Blocks the page hides (a product card's details inside its link, in the
@@ -118,7 +135,16 @@ export function answerOf(html, prompt = "") {
   h = h.replace(/<h3[^>]*data-ignore-copy[^>]*>[\s\S]*?<\/h3>/g, "\n\u0001\n");
   const fb = h.search(/<[^>]+data-snt[^>]*>/);
   if (fb > 0) h = h.slice(0, fb);
-  h = h.replace(/<strong[^>]*>([^<]{1,80})<\/strong>/g, "**$1**").replace(/<b>([^<]{1,80})<\/b>/g, "**$1**");
+  // A name Google links to its own site (<a href="https://nimbuspost.com/">
+  // NimbusPost</a>, in prose, lists and tables) is a name: bold, so the
+  // brand reader sees it. Live test of 28 Nov 2026: Shiprocket, NimbusPost,
+  // HubSpot, Pipedrive were all linked and all missed. Google's own links
+  // and empty source chips are left alone.
+  h = h.replace(/<a\b[^>]*\bhref="(https?:\/\/[^"]+)"[^>]*>((?:<span[^>]*>)*)([^<]{2,60})((?:<\/span>)*)<\/a>/g,
+    (m, href, pre, name, post) => (/^https?:\/\/(?:[\w-]+\.)*(?:google\.[a-z.]+|gstatic\.com|googleusercontent\.com)\//i.test(href) || !/\p{L}/u.test(name) ? m : `${pre}**${name.trim()}**${post}`));
+  // Bold around a name already bolded is not bolded twice ("****X****").
+  h = h.replace(/<strong[^>]*>(?!\*\*)([^<]{1,80})<\/strong>/g, "**$1**").replace(/<b>(?!\*\*)([^<]{1,80})<\/b>/g, "**$1**");
+  h = tablesToMarkdown(h);
   h = h.replace(/(<a[^>]*data-pid="[^"]*"[^>]*>\s*<span[^>]*>)([^<]{2,80})/g, "$1**$2**");
   // The newer card link holds the name itself.
   h = h.replace(/(<a[^>]*data-pid="[^"]*"[^>]*>)\s*([^<*\s][^<*]{1,79}?)\s*(?=<)/g, "$1**$2**");
@@ -167,6 +193,14 @@ export function tidy(text, products = []) {
   t = t.replace(/(^|\n)[\s ]*[\p{L}\d][\p{L}\d .&'’ -]{1,40}?[\s ]*\+\d+[\s ]*(?=\n|$)/gu, "$1");
   // A bold name the markup put on its own line, mid-sentence.
   t = t.replace(/([\p{Ll},])[ \t]*\n[ \t]*(\*\*[^*\n]{1,80}\*\*[ \t]+\p{Ll})/gu, "$1 $2");
+  // A bullet's lead-in label ends in a full stop in AI Mode ("- **Durability
+  // & Finish.** Explore Depots…"): written with a colon, as the other
+  // engines write it, it reads as a label and not as a name (28 Nov 2026:
+  // "Waterproofing & Crack Protection" and "Tier-2 & Tier-3" were brands).
+  t = t.replace(/^((?:[-*•]|\d+[.)])?[ \t]*)\*\*([^*\n]{2,60}?)\.\*\*/gm, "$1**$2:**");
+  // Two bold runs that touch ("**a shipping aggregator like ****Shiprocket**")
+  // are two: kept apart so the name is its own bold.
+  t = t.replace(/\*\*\*\*/g, "** **");
   // "… prices. later." (a toast's tail joined on): gone.
   t = t.replace(/\s+later\.\s*$/, "");
   return t.trim();

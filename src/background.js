@@ -1179,7 +1179,23 @@ async function readCitedPages(captureId, { force = false, manual = false } = {})
  * under the earliest copy's id; the copies it absorbed are dropped from
  * "derived". Every raw copy stays, so a reprocess rebuilds the same merge,
  * and deleting or pruning the record removes them with it (dropCapture). */
-async function settleSameAnswer(record) {
+/* One at a time (1.0.8). Two copies of a ChatGPT answer stored 2 s apart
+ * (live run, 28 Nov 2026) each looked for the other before it was written,
+ * so both stayed. In turn, the second finds the first. A record an earlier
+ * settle already folded away comes back as the record that holds it. */
+let settleChain = Promise.resolve();
+function settleSameAnswer(record) {
+  const run = settleChain.then(async () => {
+    if (record && record.captureId && !(await db.get("derived", record.captureId))) {
+      const near = await db.getByTimeRange("derived", (record.capturedAt || 0) - SAME_ANSWER_WINDOW_MS, (record.capturedAt || 0) + SAME_ANSWER_WINDOW_MS);
+      return near.find((r) => (r.mergedFrom || []).includes(record.captureId)) || record;
+    }
+    return settleSameAnswerNow(record);
+  });
+  settleChain = run.catch(() => {});
+  return run;
+}
+async function settleSameAnswerNow(record) {
   const key = answerKey(record);
   if (!key || !record.capturedAt) return record;
   // A reply id joins copies however far apart (lib/sameAnswer.js).
@@ -3527,6 +3543,19 @@ function loaderOnCapture(tabId, record, end) {
   const gotPrompt = normPrompt(record && record.userPrompt);
   if (wantPrompt && gotPrompt) {
     if (!promptTextMatches(wantPrompt, gotPrompt)) {
+      // The answer to a question this leg already gave up on (a turn that
+      // timed out at 90 s and finished later): it is stored, so that turn is
+      // answered after all. A live run of 28 Nov 2026 counted 6 such turns
+      // on ChatGPT and Grok as failed while all 12 answers were saved.
+      const lateIdx = (leg.prompts || []).findIndex((p, i) => i < leg.idx && leg.outcomes && leg.outcomes[i] && leg.outcomes[i].status === "failed" && promptTextMatches(normPrompt(p), gotPrompt));
+      if (lateIdx >= 0) {
+        leg.outcomes[lateIdx] = { status: "ok", late: true, at: Date.now() };
+        leg.failed = Math.max(0, (leg.failed || 0) - 1);
+        loader.errors = Math.max(0, (loader.errors || 0) - 1);
+        logEvent(`run:late-answer:${plat}`, "turn", "an answer arrived after its turn timed out; counted as answered", { platform: plat, promptIndex: geoIdxOf(leg, lateIdx), runId: loader.runId });
+        persistLoaderState().catch(() => {});
+        return;
+      }
       logErr(`run:late-capture:${plat}`, "capture did not match the prompt in flight", {
         platform: plat,
         promptIndex: geoIdxOf(leg, leg.idx),

@@ -1162,6 +1162,11 @@
         // machine was short of memory). Gemini gets ~10 s to send its own.
         // Only when the question came in ?q=; from lcfcq Gemini never sends.
         if (plat === "gemini" && !viaLcfcq && ticks - composerSeenTick < GEMINI_OWN_SEND_TICKS) return;
+        // A tab's first question still went twice (live run of 28 Nov 2026:
+        // two conversations 2–4 s apart, on each fresh tab only): a cold page
+        // fills the box from ?q= and sends it later than 10 s. A box Gemini
+        // filled with the question is a send on its way: another 10 s.
+        if (plat === "gemini" && !viaLcfcq && prefilled && !injected && ticks - composerSeenTick < GEMINI_OWN_SEND_TICKS * 2) return;
         if (ticks - composerSeenTick < GRACE_AFTER_COMPOSER && !prefilled) return;
         // The page said it sent ("prepare") a moment ago: give that 8 s to
         // show before doing anything, so a real send is never doubled. After

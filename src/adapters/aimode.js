@@ -11,6 +11,7 @@
 import { makeRecord, makeSource } from "../schema.js";
 import { detectBrands, vendorFromProductName } from "../lib/brands.js";
 import { readAiMode } from "../lib/aiModeStream.js";
+import { cardTrailersOff } from "./aio.js";
 
 export const ADAPTER_VERSION = "aimode@0.1.0";
 export const AIMODE_FANOUT_NOTE = "fanout: AI Mode doesn't show the searches it runs.";
@@ -47,7 +48,8 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
   // Card names feed brand detection too: "Hoka Clifton 9" names Hoka even
   // when the text only says "this cushioned trainer".
   const cardText = products.map((p) => p.name).join("\n");
-  const brandRes = detectBrands(text, `${text}\n${cardText}`, { sources, tracked: options.tracked, prompt: r.prompt });
+  const forBrands = cardTrailersOff(text);
+  const brandRes = detectBrands(forBrands, `${forBrands}\n${cardText}`, { sources, tracked: options.tracked, prompt: r.prompt });
   const brandMentions = (brandRes && brandRes.brands) || [];
   // A product card's maker is named in the answer even when no sentence
   // says it in bold ("Hoka Arahi 8" on a card): counted where it appears.
