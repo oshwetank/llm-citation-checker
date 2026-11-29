@@ -155,7 +155,8 @@ try {
     // This capture carries none, as ChatGPT has sent none since 21 July 2026.
     check("Expert says which index served each page wasn't sent, and since when", ui.note && /not sent/.test(ui.note.text) && /21 July 2026/.test(ui.note.text) && ui.note.expert !== "none", JSON.stringify(ui.note));
     check("Simple doesn't show that line", ui.note && ui.note.simple === "none", JSON.stringify(ui.note));
-    check("grid rows say whether they come from page text or the snippet", ui.basis.includes("page text"), JSON.stringify(ui.basis));
+    // 1.0.8 (approved mockup): the sites × brands grid went from "Where it came from"; it repeated the table.
+    check("no second grid of sites against brands", !ui.basis.length, JSON.stringify(ui.basis));
   }
 
   console.log("\nKept, and not fetched again");

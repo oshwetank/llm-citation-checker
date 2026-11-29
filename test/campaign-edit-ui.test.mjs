@@ -60,8 +60,8 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("dialog", (d) => d.accept());
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
+  await page.setViewportSize({ width: 600, height: 900 }) /* 1.0.8: the classic board is the popup's */;
+  await page.goto(`chrome-extension://${extId}/ui/panel.html`);
   await page.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
   await page.waitForTimeout(1000);
   const msg = (m) => page.evaluate((m) => new Promise((r) => chrome.runtime.sendMessage(m, r)), m);
@@ -111,6 +111,12 @@ try {
   }
 
   console.log("\n4. prompts: primary and secondary tags");
+  // Setup is edited in the full tab (the popup sends you there).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
+  await page.waitForTimeout(1000);
+  await openBoard();
+  await page.waitForSelector("#cpHead .cp-more", { timeout: 20000 });
   await page.click("#cpHead .cp-more");
   await page.click('#cpHead button:has-text("Edit setup")');
   await page.waitForTimeout(800);

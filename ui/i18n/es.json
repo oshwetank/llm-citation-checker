@@ -1445,5 +1445,6 @@
  "Google showed no AI Overview for this search · open it": "Google no mostró un resumen de IA para esta búsqueda · abrirla",
  "no overview": "sin resumen",
  "No overview shown (AI Overviews)": "Sin resumen (AI Overviews)",
- "beta": "beta"
+ "beta": "beta",
+  "for “{name}”": "para “{name}”"
 }

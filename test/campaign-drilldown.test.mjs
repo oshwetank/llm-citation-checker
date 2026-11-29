@@ -180,8 +180,8 @@ try {
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
-  await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
+  await page.setViewportSize({ width: 600, height: 1000 }) /* 1.0.8: the classic board is the popup's */;
+  await page.goto(`chrome-extension://${extId}/ui/panel.html`);
   await page.waitForTimeout(1200);
 
   // The campaign's results: under the campaign in Campaigns. Since 0.50.0 they

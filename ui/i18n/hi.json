@@ -1445,5 +1445,6 @@
  "Google showed no AI Overview for this search · open it": "इस खोज पर Google ने AI ओवरव्यू नहीं दिखाया · खोलें",
  "no overview": "ओवरव्यू नहीं",
  "No overview shown (AI Overviews)": "ओवरव्यू नहीं दिखा (AI Overviews)",
- "beta": "बीटा"
+ "beta": "बीटा",
+  "for “{name}”": "“{name}” के लिए"
 }

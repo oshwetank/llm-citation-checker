@@ -435,8 +435,25 @@ async function importCampaignBundle(bundle, { from = "" } = {}) {
   return { ok: true, profileId: out.profile.id, name: out.profile.name, counts: { prompts: out.prompts.length, runs: out.runs.length, answers: out.records.length } };
 }
 
+/* AI Mode and AI Overviews join every campaign made before them (1.0.8,
+ * approved 29 Nov 2026: "I need the AI Mode and AIO to appear … I don't want
+ * to switch it on"). Once, from each campaign's next run; earlier runs keep
+ * the engines they had, and run-vs-run compares the engines both runs had. */
+const GOOGLE_ENGINES_KEY = "googleEnginesAdded108";
+async function addGoogleEnginesOnce() {
+  const got = await chrome.storage.local.get(GOOGLE_ENGINES_KEY);
+  if (got[GOOGLE_ENGINES_KEY]) return;
+  for (const p of await db.getAll("profiles")) {
+    const engines = Array.isArray(p.engines) ? p.engines : [];
+    const add = ["aimode", "aio"].filter((e) => !engines.includes(e));
+    if (add.length) await db.put("profiles", { ...p, engines: [...engines, ...add] });
+  }
+  await chrome.storage.local.set({ [GOOGLE_ENGINES_KEY]: Date.now() });
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
   if (details && details.reason === "update") repairOnce().catch((e) => logErr("repair", e));
+  if (details && details.reason === "update") addGoogleEnginesOnce().catch((e) => logErr("addGoogleEngines", e));
   // An update or reload of the extension is the same browser session: its
   // tabs keep their ids. Chrome clears session storage all the same, so the
   // run's session nonce no longer matched and a run in flight was restored
@@ -4510,7 +4527,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const brands = effectiveTrackedBrands(profile, all);
           const prompts = (await db.getAll("trackedPrompts")).filter((p) => p.profileId === msg.profileId)
             .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-          sendResponse({ ok: true, data: dashRecords(all, { brands, prompts, runs: runs.filter((r) => !live.has(r.id)), engines: profile.engines || [] }) });
+          const data = dashRecords(all, { brands, prompts, runs: runs.filter((r) => !live.has(r.id)), engines: profile.engines || [] });
+          // Brands the answers mention that aren't on the list, offered on the
+          // Competitive set page (1.0.8: the classic board's Brands tab had them).
+          const listed = new Set([profile.brand && profile.brand.name, ...(profile.competitors || []).map((c) => c && c.name)].filter(Boolean).map((n) => String(n).toLowerCase()));
+          data.suggested = autoCompetitorsFrom(all, profile).map((b) => b.name).filter((n) => !listed.has(String(n).toLowerCase())).slice(0, 12);
+          sendResponse({ ok: true, data });
           break;
         }
         // Answer search on the dashboard: the passages that say the phrase.

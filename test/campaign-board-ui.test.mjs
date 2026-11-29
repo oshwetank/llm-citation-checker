@@ -139,8 +139,9 @@ try {
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
+  // 1.0.8: the classic board is the popup's; the full tab has only the dashboard.
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto(`chrome-extension://${extId}/ui/panel.html`);
   await page.waitForTimeout(1200);
   await page.evaluate(() => document.querySelector('[data-tab="loader"]')?.click());
   await page.waitForTimeout(2500);
@@ -205,7 +206,8 @@ try {
     check("the page opens on the campaign's own header", h.first === "cpHead", h.cards.join(" > "));
     check("named, with what it covers", h.name === "Board Test" && /\d+ prompts × 2 engines/.test(h.sub) && /last run/.test(h.sub), `${h.name} — ${h.sub}`);
     // 0.80.0: one Run (signed out under its arrow), everything else under ⋯.
-    check("Run again, its arrow and ⋯ beside the name", h.btns.join("|") === "Run again|▾|⋯" && h.beside, `${h.btns.join("|")} beside=${h.beside}`);
+    // 1.0.8: tested at popup width, where they wrap under the name.
+    check("Run again, its arrow and ⋯", h.btns.join("|") === "Run again|▾|⋯", `${h.btns.join("|")} beside=${h.beside}`);
     const menu = await page.evaluate(() => [...document.querySelectorAll("#cpHead .cp-more-menu .cp-menu button")].map((b) => b.textContent));
     check("⋯ holds Edit setup, Export…, Share campaign… and Delete campaign", menu.join("|") === "Edit setup|Export…|Share campaign…|Delete campaign", menu.join("|"));
     check("the arrow holds Run signed out", await page.evaluate(() => /^Run signed out/.test(document.querySelector("#cpHead .cp-run-menu .cp-menu button")?.textContent || "")));
@@ -224,8 +226,8 @@ try {
     check("Pause, Resume and Stop only while a run is going", !h.btns.some((x) => /Pause|Resume|Stop/.test(x)), h.btns.join("|"));
     check("the run, brand and engine filters are in it", h.filters);
     check("no separate summary, run or results card", !h.oldCards);
-    check("the board starts right under it", h.kpisTop < 420, `${h.kpisTop}px down`);
-    check("the section tabs sit on the board, not in the app bar", h.headNav.length === 0 && h.tabsTop < 400, `${h.headNav.join(" | ")} tabs at ${h.tabsTop}px`);
+    check("the board starts right under it", h.kpisTop < 640, `${h.kpisTop}px down`);
+    check("the section tabs sit on the board, not in the app bar", h.headNav.length === 0 && h.tabsTop < 600, `${h.headNav.join(" | ")} tabs at ${h.tabsTop}px`);
     await tab("cv-signals");
     const history = await page.evaluate(() => document.querySelectorAll("#cv-signals .loader-history-row").length);
     check("run history sits with the signals and data quality", history === 2, `${history} rows`);

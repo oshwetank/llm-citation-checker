@@ -391,7 +391,7 @@ export function dashModel(data, S0, act) {
     vis: kp("Visibility", fp(me.vis), "mentioned in " + f0(nameN) + " of " + f0(n) + " answers · " + marg(nameN, n), noisy(dlt(me.vis, mp && mp.vis, "pts"), nameN, n, mp ? mp.present : null, MP ? MP.n : 0), "Share of answers that mentioned the brand at least once. ± is the 95% range for this many answers; a change smaller than the two ranges together is marked “within noise”."),
     sov: kp("Share of voice", fp(me.sov), f0(me.m) + " of " + f0(M.pool) + " tracked-brand mentions", dlt(me.sov, mp && mp.sov, "pts"), "The brand’s mentions ÷ mentions of every tracked brand in the same answers."),
     pos: kp("Avg position", f1(me.pos), "when mentioned · 1 = mentioned first", dlt(me.pos, mp && mp.pos, "pos"), "Order of first mention among tracked brands; only answers that name the brand in the text count."),
-    men: kp("Mentions", f0(me.m), f0(n - nameN) + " answers didn’t name it", dlt(me.m, mp && MP ? mp.m * (n / Math.max(1, MP.n)) : null, "n"), "Every written mention of the brand across the answers in view. Δ is scaled to the same number of answers."),
+    men: kp("Mentions", f0(me.m), f0(n - nameN) + " answers didn’t mention it", dlt(me.m, mp && MP ? mp.m * (n / Math.max(1, MP.n)) : null, "n"), "Every written mention of the brand across the answers in view. Δ is scaled to the same number of answers."),
     cit: kp("Citations", f0(me.cit), "answers linked " + (ownDom || "its site") + " · " + f0(n - me.cit) + " didn’t", dlt(me.cit, mp && MP ? mp.cit * (n / Math.max(1, MP.n)) : null, "n"), "Answers that linked the brand’s own website (cited, not just read). Δ is scaled to the same number of answers."),
     srcv: kp("Source visibility", fp(me.srcVis), (ownDom || "its site") + " cited or read · " + marg(Math.round(((me.srcVis || 0) * n) / 100), n), noisy(dlt(me.srcVis, mp && mp.srcVis, "pts"), Math.round(((me.srcVis || 0) * n) / 100), n, mp && MP ? Math.round(((mp.srcVis || 0) * MP.n) / 100) : null, MP ? MP.n : 0), "Share of answers where the brand’s own domain appeared as a source at all: cited or only read."),
   };
@@ -736,6 +736,9 @@ export function dashModel(data, S0, act) {
   }
 
   if (page === "compset") {
+    // One click adds a suggested brand to the competitors (1.0.8, owner's pick).
+    const sg = (data.suggested || []).filter((nm) => !BR.some((b) => normName(b.name) === normName(nm)));
+    R.sugg = { has: sg.length > 0, many: sg.length > 1, n: f0(sg.length), list: sg.map((name) => ({ name, add: () => act.addCompetitors && act.addCompetitors([name]) })), addAll: () => act.addCompetitors && act.addCompetitors(sg) };
     const DC = ["#f2c14e", "var(--accent)", "color-mix(in srgb, var(--accent) 60%, transparent)", "color-mix(in srgb, var(--accent) 30%, transparent)", "var(--line-soft)"], DL = ["Mentioned first", "Second", "Third", "Later, or a card only", "Not mentioned"];
     const dist = BR.map((b) => { const c = [0, 0, 0, 0, 0]; now.forEach((r) => { const x = r.brands.find((y) => y.id === b.id); if (!x) c[4]++; else if (x.rank == null) c[3]++; else c[Math.min(3, x.rank - 1)]++; }); return { b, c }; }).sort((x, y) => n - y.c[4] - (n - x.c[4]));
     const crcols = "minmax(110px,1fr) minmax(140px,1.5fr) 110px 90px";

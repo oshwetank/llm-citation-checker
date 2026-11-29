@@ -1445,5 +1445,6 @@
  "Google showed no AI Overview for this search · open it": "لم يعرض Google نظرة عامة بالذكاء الاصطناعي لهذا البحث · افتحه",
  "no overview": "بلا نظرة عامة",
  "No overview shown (AI Overviews)": "لم تظهر نظرة عامة (AI Overviews)",
- "beta": "تجريبي"
+ "beta": "تجريبي",
+  "for “{name}”": "لـ “{name}”"
 }

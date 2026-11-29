@@ -61,7 +61,7 @@ try {
   console.log("\nthe dashboard is the default");
   check("a campaign's results open as the dashboard", await page.evaluate(() => !!document.querySelector("#campaignResults .cdash .cd-navi")));
   // 1.0.8: 1.0.7 builds the page off-screen first, and the switch was lost from its header.
-  check("the Dashboard / Classic board switch is in the campaign's header", await page.evaluate(() => [...document.querySelectorAll("#cpFilters .cb-mode button")].map((x) => x.textContent).join("|") === "Dashboard|Classic board"));
+  check("no Dashboard / Classic board switch (1.0.8: the dashboard is the only results view)", await page.evaluate(() => !document.querySelector(".cb-mode")));
   const nav = await page.$$eval(".cd-navi", (bs) => bs.map((b) => b.getAttribute("aria-label")));
   check("its menu lists every page", nav.length === 21, nav.length);
 
@@ -119,15 +119,28 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".cd-hit").length > 0, null, { timeout: 5000 }).catch(() => {});
   check("finds a rival's name in the answers", (await page.$$eval(".cd-hit", (x) => x.length)) > 0);
 
-  console.log("\nthe classic board");
-  await page.evaluate(() => [...document.querySelectorAll("#campaignResults button, #cpFilters button")].find((b) => b.textContent.trim() === "Classic board")?.click());
-  await page.waitForFunction(() => document.querySelector("#campaignResults #cv-overview"), null, { timeout: 10000 }).catch(() => {});
-  check("the switch opens the classic board", await page.evaluate(() => !!document.querySelector("#campaignResults #cv-overview") && !document.querySelector("#campaignResults .cdash")));
-  check("and it is remembered", await page.evaluate(() => localStorage.getItem("cito-board-mode") === "classic"));
-  check("the classic board has the switch too, under its sections", await page.evaluate(() => !!document.querySelector("#campaignResults .cv-tabs .cb-mode")));
-  await page.evaluate(() => [...document.querySelectorAll("#campaignResults button, #cpFilters button")].find((b) => b.textContent.trim() === "Dashboard")?.click());
-  await page.waitForFunction(() => document.querySelector("#campaignResults .cdash"), null, { timeout: 10000 }).catch(() => {});
-  check("and back to the dashboard", await page.evaluate(() => !!document.querySelector("#campaignResults .cdash")));
+  // 1.0.8 (approved mockup https://claude.ai/artifact/TuYKCnmYRHXQjQAMw9bqNg):
+  // one compact campaign bar, results straight under it, no classic board.
+  console.log("\nthe campaign bar");
+  const bar = await page.evaluate(() => {
+    const head = document.getElementById("cpHead");
+    const res = document.getElementById("campaignResults");
+    return {
+      headH: head ? head.offsetHeight : 0,
+      gap: head && res ? Math.round(res.getBoundingClientRect().top - head.getBoundingClientRect().bottom) : -1,
+      chips: document.querySelectorAll("#loader .geo-switcher").length,
+      trash: /Recently deleted/.test(document.getElementById("loader").innerText),
+      classic: !!document.querySelector(".cb-mode") || [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Classic board"),
+    };
+  });
+  check("the bar is one row, and the results start right under it", bar.headH < 140 && bar.gap >= 0 && bar.gap < 40, JSON.stringify(bar));
+  check("no row of campaign chips and no Recently deleted card on the page", !bar.chips && !bar.trash, JSON.stringify(bar));
+  check("no classic board and no switch to it", !bar.classic);
+  await page.click("#cpPick");
+  const menu = await page.evaluate(() => (document.querySelector(".cp-pick-menu:not([hidden])") || {}).innerText || "");
+  check("the campaign's name opens a menu: campaigns, New, Import", /Your campaigns/i.test(menu) && /New campaign/.test(menu) && /Import/.test(menu), menu.slice(0, 200));
+  await page.keyboard.press("Escape");
+  check("Escape closes it", await page.evaluate(() => !document.querySelector(".cp-pick-menu:not([hidden])")));
 } finally {
   await context.close();
 }

@@ -6931,7 +6931,8 @@ function renderCampaignsInto(root) {
   if (profile && profile.locked) {
     // A brand's page against yours stands on its own, with a way back.
     const detail = cbDetail && cbProfileId === profile.id;
-    if (!detail && TRASHED_PROFILES.length) root.append(renderTrashedCampaigns());
+    // Recently deleted lives in the campaign menu in the full tab (1.0.8, approved mockup).
+    if (!detail && TRASHED_PROFILES.length && inPopup()) root.append(renderTrashedCampaigns());
     if (!detail) root.append(renderCampaignHead(profile));
     if (!detail && campaignManageOpen) root.append(inPopup() ? renderSetupInFullViewCard(profile) : renderCampaignSetup(profile, false));
     if (profile.lastRunAt || ALL_RECORDS.some((r) => r.geo && r.geo.profileId === profile.id)) root.append(renderCampaignResults(profile));
@@ -6949,7 +6950,7 @@ function renderCampaignsInto(root) {
     return;
   }
 
-  if (TRASHED_PROFILES.length) root.append(renderTrashedCampaigns());
+  if (TRASHED_PROFILES.length && inPopup()) root.append(renderTrashedCampaigns());
   if (!campaignOnboardDismissed) root.append(renderOnboardingBanner());
   // As on the canvas: a breadcrumb in the setup's own bar, with the other
   // campaigns beside it, instead of a chooser card above.
@@ -6963,9 +6964,85 @@ function renderCampaignsInto(root) {
   const setup = renderCampaignSetup(profile, false);
   setup.querySelector(".cs-bar-title")?.prepend(el("div", { className: "cs-crumb" },
     el("nav", { className: "cs-crumb-path", "aria-label": "Breadcrumb" }, el("span", {}, "Campaigns"), el("span", { "aria-hidden": "true" }, "/"), el("span", { "aria-current": "page" }, profile.createdAt && profile.lastRunAt ? "Edit campaign" : "New campaign")),
-    renderCampaignSwitcher()));
+    renderCampaignPicker(profile, { compact: true })));
   root.append(setup);
   if (profile.lastRunAt || ALL_RECORDS.some((r) => r.geo && r.geo.profileId === profile.id)) root.append(renderCampaignResults(profile));
+}
+
+/* The campaign menu (1.0.8, approved mockup
+ * https://claude.ai/artifact/TuYKCnmYRHXQjQAMw9bqNg). Reported: "the first
+ * view of the campaign is filled with recently deleted, and campaign run".
+ * The campaign's name opens one menu: switch to another campaign, start a
+ * new one or import one (the limit said there, not on the page), and
+ * Recently deleted with Restore and Delete forever. */
+function renderCampaignPicker(profile, { compact = false } = {}) {
+  const wrap = el("span", { className: `cp-pick${compact ? " compact" : ""}` });
+  const btn = el("button", { type: "button", className: "cp-pick-btn", id: "cpPick", "aria-haspopup": "menu", "aria-expanded": "false" },
+    compact ? el("span", { className: "cp-pick-label" }, `Campaigns · ${GEO_PROFILES.length} of ${MAX_PROFILES}`) : el("span", { className: "cp-pick-label" }, "Campaign"),
+    compact ? null : el("h1", { id: "cpName" }, (profile && profile.name) || "Campaign"),
+    el("span", { className: "cp-pick-caret", "aria-hidden": "true" }, "▾"));
+  const menu = el("div", { className: "cp-menu cp-pick-menu", role: "menu", hidden: true });
+  const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  const fill = (showDeleted) => {
+    menu.textContent = "";
+    menu.append(el("div", { className: "cp-pick-h" }, `Your campaigns · ${GEO_PROFILES.length} of ${MAX_PROFILES}`));
+    GEO_PROFILES.forEach((p) => {
+      const on = profile && p.id === profile.id;
+      const sub = [p.brand && p.brand.name ? fmt("Tracking {brand}", { brand: p.brand.name }) : "", p.lastRunAt ? fmt("last run {when}", { when: new Date(p.lastRunAt).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" }) }) : "not run yet"].filter(Boolean).join(" · ");
+      const b = el("button", { type: "button", role: "menuitemradio", "aria-checked": on ? "true" : "false", className: `cp-pick-item geo-chip${on ? " active" : ""}` },
+        el("span", { className: "cp-pick-name" }, p.name || "Untitled"), el("span", { className: "cp-pick-sub" }, sub), el("span", { className: "cp-pick-tick", "aria-hidden": "true" }, on ? "✓" : ""));
+      // Until the other campaign is drawn, this one can't be acted on: Run
+      // on the old page started the old campaign (1.0.8, live test).
+      b.onclick = () => { close(); if (on) return; document.getElementById("cpHead")?.classList.add("cp-switching"); geoActiveId = p.id; campaignManageOpen = false; loadGeo(); };
+      menu.append(b);
+    });
+    menu.append(el("div", { className: "cp-pick-sep", role: "separator" }));
+    const full = GEO_PROFILES.length >= MAX_PROFILES;
+    const why = `You can keep up to ${MAX_PROFILES} campaigns. To start another, delete one: it stays under Recently deleted for 7 days.`;
+    const add = el("button", { type: "button", role: "menuitem", className: "cp-pick-item", id: "cpNewFull", disabled: full, title: full ? why : "" },
+      el("span", { className: "cp-pick-name" }, "+ New campaign"), full ? el("span", { className: "cp-pick-sub" }, `${MAX_PROFILES} of ${MAX_PROFILES} used: delete one first`) : null);
+    add.onclick = async () => {
+      close();
+      const r = await send({ type: "geo-profile-save", profile: makeProfile({ name: `Campaign ${GEO_PROFILES.length + 1}` }) });
+      if (r.ok) { geoActiveId = r.profile.id; campaignManageOpen = false; loadGeo(); } else showToast(r.error, "error");
+    };
+    const imp = el("button", { type: "button", role: "menuitem", className: "cp-pick-item", id: "cpImport", disabled: full, title: full ? why : "Open a campaign someone shared with you" }, el("span", { className: "cp-pick-name" }, "Import…"));
+    imp.onclick = () => { close(); openImportDialog(); };
+    menu.append(add, imp);
+    if (full) menu.append(el("p", { className: "geo-limit-note cp-pick-note", id: "cpLimitNote" }, why));
+    if (TRASHED_PROFILES.length) {
+      const t = el("button", { type: "button", role: "menuitem", className: "cp-pick-item", id: "cpTrashToggle", "aria-expanded": showDeleted ? "true" : "false" },
+        el("span", { className: "cp-pick-name" }, `Recently deleted (${TRASHED_PROFILES.length})`), el("span", { className: "cp-pick-tick", "aria-hidden": "true" }, showDeleted ? "▾" : "▸"));
+      t.onclick = (ev) => { ev.stopPropagation(); fill(!showDeleted); };
+      menu.append(t);
+      if (showDeleted) {
+        TRASHED_PROFILES.forEach((p) => {
+          const daysLeft = Math.max(0, Math.ceil((p.deletedAt + TRASH_RETENTION_DAYS * 86400000 - Date.now()) / 86400000));
+          const restore = el("button", { type: "button", className: "linkbtn" }, "Restore");
+          restore.onclick = async (ev) => { ev.stopPropagation(); close(); const r = await send({ type: "geo-profile-restore", id: p.id }); if (r.ok) { geoActiveId = p.id; loadGeo(); } else showToast(r.error, "error"); };
+          const purge = el("button", { type: "button", className: "linkbtn danger" }, "Delete forever");
+          purge.onclick = async (ev) => {
+            ev.stopPropagation();
+            if (!confirm(`Permanently delete "${p.name || "this campaign"}"?\n\nThis cannot be undone — its prompts go with it (captured responses are kept).`)) return;
+            close(); const r = await send({ type: "geo-profile-delete", id: p.id }); if (r.ok) loadGeo(); else showToast(r.error, "error");
+          };
+          menu.append(el("div", { className: "cp-pick-trash" },
+            el("span", { className: "cp-pick-trash-name" }, p.name || "Untitled", el("span", { className: "cp-pick-sub" }, daysLeft > 0 ? `auto-deletes in ${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "auto-deleting soon")),
+            restore, purge));
+        });
+      }
+    }
+  };
+  btn.onclick = (ev) => {
+    ev.stopPropagation();
+    const open = menu.hidden;
+    if (open) { closeCpMenus(); fill(false); }
+    menu.hidden = !open; btn.setAttribute("aria-expanded", String(open));
+    if (open) cpMenuOpen = { wrap, close, btn };
+  };
+  menu.addEventListener("click", (ev) => ev.stopPropagation());
+  wrap.append(btn, menu);
+  return wrap;
 }
 
 function renderCampaignSwitcher() {
@@ -7020,9 +7097,9 @@ let cbTagMode = "any";       // with several tags: "any" or "all" of them (0.67.
 let cbPromptFilter = "all";
 let cbOpenPrompts = new Set();
 let cbDetail = null;         // brand whose detail is open
-// The campaign dashboard (1.0.6) is the results view in the full tab; the
-// classic board stays one click away and is what the popup shows.
-let cbBoardMode = (() => { try { return localStorage.getItem("cito-board-mode") === "classic" ? "classic" : "dash"; } catch (_) { return "dash"; } })();
+// The campaign dashboard (1.0.6) is the results view in the full tab, and
+// since 1.0.8 the only one there (owner: "remove the classic board"); the
+// popup, too small for it, keeps the compact board.
 let cbProfileId = null;      // the campaign the state above belongs to
 let cbHeaderNav = null;      // the board's section links, shown in the app bar
 
@@ -7075,7 +7152,7 @@ function renderCampaignResults(profile) {
   box.__ready = new Promise((done) => setTimeout(async () => {
     try {
       if (cbDetail) await renderCampaignBrandDetail(box, profile);
-      else if (cbBoardMode === "dash" && !inPopup()) await renderCampaignDashView(box, profile);
+      else if (!inPopup()) await renderCampaignDashView(box, profile);
       else await renderCampaignBoard(box, profile);
       // A run in progress isn't on the board yet (0.62.2, asked): say so.
       if (running) box.prepend(el("p", { className: "cb-run-wait", role: "status" }, "A run is in progress. Its answers appear here when it finishes or is stopped; the board below is the runs already finished."));
@@ -7098,34 +7175,24 @@ function cbSourceMix(k) {
   return cell;
 }
 
-/* Dashboard or classic board (1.0.6): the switch in the campaign header. */
-function boardModeSwitch() {
-  const seg = el("div", { className: "cv-seg cb-mode", role: "group", "aria-label": "Results view" });
-  [["dash", "Dashboard"], ["classic", "Classic board"]].forEach(([v, l]) => {
-    const b = el("button", { type: "button", className: cbBoardMode === v ? "on" : "", "aria-pressed": cbBoardMode === v ? "true" : "false" }, l);
-    b.onclick = () => {
-      if (cbBoardMode === v) return;
-      cbBoardMode = v;
-      try { localStorage.setItem("cito-board-mode", v); } catch (_) { /* private mode: this view only */ }
-      renderCampaigns();
-    };
-    seg.append(b);
-  });
-  return seg;
-}
-
 /* The campaign dashboard (1.0.6): ui/campaignDash.js draws it from the
    background's "campaign-dash" rows. Run, Export and Edit setup stay in the
    campaign header above it. */
 async function renderCampaignDashView(box, profile) {
-  // The page is built off-screen and swapped in (1.0.7), so look in the box's own tree.
-  const slot = cpFind(box, "cpFilters");
-  if (slot) { slot.textContent = ""; slot.append(boardModeSwitch()); }
   const host = el("div", { className: "cdash-wrap" });
   box.textContent = "";
-  if (!slot) box.append(el("div", { className: "card cb-head" }, boardModeSwitch()));
   box.append(host);
-  const r = await renderCampaignDash(host, profile, { send, openCapture, toast: showToast });
+  const r = await renderCampaignDash(host, profile, {
+    send, openCapture, toast: showToast,
+    // The Competitive set page's suggestions (1.0.8).
+    addCompetitors: async (names) => {
+      const res = await send({ type: "geo-competitor-add", profileId: profile.id, names });
+      if (!res || !res.ok) { showToast((res && res.error) || "Couldn't add that competitor", "error"); return; }
+      const n = (res.added || []).length;
+      showToast(n ? `Added ${n === 1 ? res.added[0] : `${n} competitors`} to ${profile.name || "this campaign"}` : "Already on the list");
+      loadGeo();
+    },
+  });
   if (!r || !r.ok) return;
   if (r.runs.length) gsMark("results"); // Get started (1.0.0)
   const runDate = (t) => new Date(t).toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short" });
@@ -7338,7 +7405,7 @@ async function renderCampaignBoard(box, profile) {
   renderCampaignView(box, r.view, {
     el, engineIcon: engineIconEl, openCapture, realOwn: r.ownBrand,
     // At the foot of the sections menu, so the board starts right under the header.
-    tabsEnd: inPopup() ? null : () => boardModeSwitch(),
+    tabsEnd: null,
     runs: runsForCompare,
     compareRuns: async (a, c) => {
       const res = await send({ type: "campaign-run-compare", profileId: profile.id, runA: a, runB: c, engines: geoEngineFilter, tags: cbTags, tagMode: cbTagMode, viewAs: cbViewAs || undefined });
@@ -8992,7 +9059,7 @@ function renderCampaignHead(profile) {
   // Pause and Stop for a run it wasn't running (live run, 23 Nov 2026).
   const holding = cpHolding(profile);
   const head = el("section", { className: `card cp-head${holding ? " live" : ""}${holding && cpLive.paused ? " paused" : ""}`, id: "cpHead", "data-profile-id": profile.id, "aria-labelledby": "cpName" });
-  head.append(el("div", { className: "cp-switch" }, el("span", { className: "muted small" }, `Campaigns · ${GEO_PROFILES.length} of ${MAX_PROFILES}`), renderCampaignSwitcher()));
+  if (inPopup()) head.append(el("div", { className: "cp-switch" }, el("span", { className: "muted small" }, `Campaigns · ${GEO_PROFILES.length} of ${MAX_PROFILES}`), renderCampaignSwitcher()));
 
   const vol = runVolume(GEO_PROMPTS, profile.engines || []);
   const due = runDue(profile);
@@ -9104,8 +9171,13 @@ function renderCampaignHead(profile) {
   items.push(del);
   const more = el("button", { className: "btn ghost cp-btn cp-more", type: "button", "aria-label": "More", title: "Edit setup, export, delete" }, "⋯");
   const actions = el("div", { className: "cp-actions" }, runSplit, pauseBtn, resumeBtn, stopBtn, menuOf(more, items, "cp-more-menu"));
+  // Answers missing from the last run sit in the bar, beside Run (1.0.8).
+  const missing = el("div", { className: "cp-missing", id: "cpMissing", hidden: true });
   head.append(el("div", { className: "cp-title" },
-    el("div", { className: "cp-name" }, el("h1", { id: "cpName" }, profile.name || "Campaign"), el("span", { className: "cp-sub" }, sub)),
+    inPopup()
+      ? el("div", { className: "cp-name" }, el("h1", { id: "cpName" }, profile.name || "Campaign"), el("span", { className: "cp-sub" }, sub))
+      : el("div", { className: "cp-name cp-name-pick" }, renderCampaignPicker(profile), el("span", { className: "cp-sub" }, sub)),
+    inPopup() ? null : missing,
     actions));
 
   const notes = [];
@@ -9115,8 +9187,7 @@ function renderCampaignHead(profile) {
   head.append(...notes);
   // Answers missing from the last finished run (0.78.1): asked again on
   // their engines only, and added to that same run.
-  const missing = el("div", { className: "cp-missing", id: "cpMissing", hidden: true });
-  head.append(missing);
+  if (inPopup()) head.append(missing);
   if (!cpLive.live) send({ type: "geo-run-missing", profileId: profile.id }).then((m) => {
     if (!m || !m.ok || !m.count || cpLive.live) return;
     const parts = Object.entries(m.byEngine || {}).filter(([, n]) => n).map(([e, n]) => `${n} on ${atEngineLabel(e)}`);
@@ -10179,6 +10250,8 @@ function renderLoaderStatus(s) {
   // "the box which shows the time is going up and down". It animates when it
   // first appears; a refresh of one already showing keeps it still.
   const hadCooldownBanner = !!box.querySelector(".cooldown-banner");
+  // The run's details, folded under one line in the full tab (1.0.8), stay open across polls.
+  const moreOpen = !!box.querySelector("details.loader-more[open]");
   box.textContent = "";
   const wasLive = cpLive.live;
   const wasProfile = cpLive.profileId;
@@ -10238,6 +10311,20 @@ function renderLoaderStatus(s) {
     s.activeMs ? el("span", { className: "muted loader-active" }, ` · running ${fmtDuration(s.activeMs)}`) : "",
     s.errors ? el("span", { className: "loader-errcount" }, ` · ${s.errors} failed`) : "",
     s.etaMs != null ? el("span", { className: "muted" }, ` · ~${fmtDuration(s.etaMs)} remaining`) : (s.paused ? "" : el("span", { className: "muted" }, " · estimating time remaining…")));
+  // Full tab (1.0.8, approved mockup): one line in the campaign bar, a bar
+  // and each engine's count; the rest under "Details".
+  const sink = inPopup() ? box : el("details", { className: "loader-more" }, el("summary", {}, "Details: each engine's prompts"));
+  if (!inPopup()) {
+    sink.open = moreOpen;
+    const pct = s.total ? Math.round(((s.done || 0) + (s.errors || 0)) * 100 / s.total) : 0;
+    summary.prepend(el("span", { className: "loader-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": "Run progress" }, el("span", { style: `width:${pct}%` })));
+    summary.append(el("span", { className: "loader-engines" }, ...Object.entries(s.platStats || {}).map(([plat, ps]) =>
+      el("span", { className: `loader-eng${ps.paused ? " paused" : ""}` }, `${ENGINES.find((e) => e.id === plat)?.label || plat} ${ps.done}/${ps.total}`))));
+    summary.classList.add("loader-line");
+    // Another campaign's run, seen from this one's page: say whose.
+    const runP = s.profileId && GEO_PROFILES.find((x) => x.id === s.profileId);
+    if (runP && geoActive() && runP.id !== geoActive().id) summary.append(el("span", { className: "loader-whose" }, fmt("for “{name}”", { name: runP.name || "another campaign" })));
+  }
   box.append(summary);
 
   /* When to come back.
@@ -10261,7 +10348,7 @@ function renderLoaderStatus(s) {
     const when = sameDay ? clock
       : tomorrow ? `${clock} tomorrow`
       : `${clock} on ${finish.toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short" })}`;
-    box.append(el("div", { className: "loader-finish" },
+    box.append(el("div", { className: "loader-finish" }, // in view: "when do I come back" (1.0.8)
       el("span", { className: "loader-finish-icon" }, "🕒"),
       el("span", {}, "Expected to finish around "), el("b", {}, when),
       el("div", { className: "muted small" },
@@ -10368,7 +10455,7 @@ function renderLoaderStatus(s) {
       el("div", { className: "k-value" }, `${ps.done}/${ps.total}`),
       el("div", { className: "k-sub muted" }, sub.join(" · "))));
   }
-  box.append(kpis);
+  sink.append(kpis);
 
   // Per-prompt breakdown, one list per engine, so "which prompt ran on
   // which LLM, and which is still pending" is directly visible instead of
@@ -10391,7 +10478,8 @@ function renderLoaderStatus(s) {
     list.append(rows);
     lists.append(list);
   }
-  box.append(lists);
+  sink.append(lists);
+  if (sink !== box) box.append(sink);
   for (const r of lists.querySelectorAll(".loader-prompt-rows[data-plat]")) {
     const y = listScroll[r.dataset.plat];
     if (y) r.scrollTop = y;
