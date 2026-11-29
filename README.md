@@ -2,7 +2,7 @@
 
 _Formerly listed on the Chrome Web Store as "LLM Citation & Fan-Out Checker."_
 
-A Chrome (MV3) extension that **passively** captures what ChatGPT, Gemini, Perplexity, Grok and Google AI Mode actually do
+A Chrome (MV3) extension that **passively** captures what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews actually do
 behind an answer — the hidden search queries they fire, every source they read, which of
 those they *cite* versus merely *fetch*, and which brands they name — then measures your
 brand's visibility against competitors over time.
@@ -14,16 +14,20 @@ Hugging Face; and, once accounts are switched on, when you sign in, share a camp
 code, open a code, or leave an email for updates. Nothing you capture ever leaves your
 device unless you choose to share that campaign: the AI runs on your computer.
 
-> **v1.0.7** — ChatGPT, Gemini, Perplexity, Grok and Google AI Mode. See
+> **v1.0.8** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
 > [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [RESEARCH.md](RESEARCH.md)
 > for the original feasibility research. Taking over development? Start with
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
-> - **1.0.8** (29 November 2026): **the campaign dashboard.**
->   - **A campaign's results open as a dashboard** in the full tab: 21 pages in a side menu that folds away (overview, prompt rankings, gaps, tags, citations, sources, community, impact, products, searches, answer search, head to head, changes, competitive set, stability, funnel, content, surfaces, search intent, social vs web, engine-only sites), with engine logos, filters by run, engine, tag and answer type, and the change since the run before.
->   - **Sections that need more runs are greyed out**, and say how many more runs open them (2, 3 or 5).
->   - **The classic board is one click away** (Dashboard / Classic board, remembered), and the popup keeps it.
+> - **1.0.8** (29 November 2026): **the campaign dashboard, and Google AI Overviews.**
+>   - **Google AI Overviews, the sixth engine (beta).** Campaigns read the overview box Google shows above its results. A search where Google showed no overview says "no overview", and isn't counted as missing. New campaigns, and campaigns made before, include it and AI Mode from their next run.
+>   - **A campaign's results open as a dashboard** in the full tab: 22 pages in a side menu that folds away (overview, prompt rankings, gaps, tags, citations, sources, community, impact, products, searches, answer search, head to head, run vs run, runs & setup changes, competitive set, stability, funnel, content, surfaces, search intent, social vs web, engine-only sites), with engine logos, filters by run, engine, tag and answer type, and the change since the run before. Sections that need more runs are greyed out and say how many more runs open them. The popup keeps the compact board.
+>   - **A cleaner campaign page.** One bar: the campaign's name opens a menu to switch, start, import or restore a deleted campaign; a run shows as one progress line; results start right under it. "24 of 25 captured ›" opens the run history.
+>   - **Full product names** in grey after each brand ("ASICS — ASICS Gel-Kayano 33 ×2").
+>   - **Analyze, simpler.** Brands are "mentioned"; AI Mode and AI Overviews show the sites they searched; cited pages are split by platform (video, forum, review site, company blog…) and by kind of page (best-of list, comparison, review…); "Where it came from" is one table; the AI check is gone.
+>   - **Brand lists cleaner on every engine.** Shops on product cards, section labels, page buttons, foams, review sites, banks named only for card offers and model names are no longer brands; checked on 3,267 stored answers. Answers stored before the update are read again with the new rules, a little each minute.
+>   - **Faster and steadier.** Campaigns open in about 4 s instead of 6, filter menus work with a mouse, and switching tabs no longer jerks the page.
 > - **1.0.7** (25 November 2026): **fixes from a full go-live test** (25 November 2026: all five engines asked live, a new campaign created, run, paused, resumed and retried, every board section, export and Ask question checked against the data).
 >   - **Big campaigns open faster.** An 800-answer campaign's numbers are worked out in about 6 s instead of 10; every number is the same as before, checked board by board.
 >   - **Ask answers in a second or two.** It gives the answer worked out from your data, exact and at once (it took 35 seconds or more, once over five minutes), and finds the campaign you name by its short name ("R2", "the Go-live test campaign").
@@ -692,6 +696,7 @@ visible gap — so the UI reports it as "not measured" and says why.
 | **Perplexity** | Fan-out, query plan, sources, brands, answer text (network + DOM-harvest capture) |
 | **Grok** | Fan-out, sources, brands, answer text (network + DOM-harvest capture) |
 | **Google AI Mode** | Sources, brands, product cards, answer text (google.com/search with AI Mode; its searches aren't published) |
+| **Google AI Overviews** (beta) | Sources, brands, product cards, places, answer text: the overview box above an ordinary results page, read on campaign runs only (its searches aren't published; "no overview" when Google shows none) |
 
 ## Install (unpacked)
 
