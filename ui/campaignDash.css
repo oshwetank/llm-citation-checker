@@ -225,3 +225,8 @@
 .cb-mode{margin:0 0 8px}
 .cv-tabs .cb-mode{display:flex;flex-wrap:nowrap;margin:8px 0 0;flex:0 0 auto}
 .cv-tabs .cb-mode button{flex:1 1 auto;justify-content:center;padding:0 6px;font-size:12px;white-space:nowrap}
+/* 1.0.8: a menu sits above its click-away layer (z 30). The sticky filter bar
+   is its own stacking layer at 19, so its menus (z 40 inside it) were under
+   that layer, and every click on an option only closed the menu
+   (reported: "campaign filter is not working at all"). */
+.cdash .cd-fbar:has(.cd-pop),.cdash .cd-side:has(.cd-pop){z-index:41}

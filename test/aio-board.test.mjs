@@ -17,7 +17,7 @@ const check = (label, cond, detail = "") => {
 
 console.log("the engine");
 check("AI Overviews is registered, beta", ENGINES.some((e) => e.id === "aio" && e.available && e.beta && e.label === "AI Overviews"));
-check("off until ticked", !defaultEngines().some((e) => e.id === "aio") && defaultEngines().some((e) => e.id === "aimode"));
+check("on by default, like AI Mode", defaultEngines().some((e) => e.id === "aio") && defaultEngines().some((e) => e.id === "aimode"));
 check("a campaign that ticks it keeps it", makeProfile({ name: "x", ownBrand: "Zento", engines: ["aio"] }).engines.join() === "aio");
 
 const T = 1_800_000_000_000;

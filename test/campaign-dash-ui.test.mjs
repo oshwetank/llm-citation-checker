@@ -79,6 +79,23 @@ try {
   check("each draws a heading and no NaN or object text", !bad.length, bad.join(", "));
   check("with no errors", !errs.length, errs.slice(0, 3).join(" | "));
 
+  console.log("\nthe filters, with a real mouse");
+  // 1.0.8: the filter bar's menus sat under their own click-away layer, so a
+  // click on an option only closed the menu ("campaign filter is not working
+  // at all"); a script's el.click() went straight through, so tests passed.
+  await page.$eval('.cd-navi[aria-label="Overview"]', (el) => el.click());
+  const engBtn = page.locator(".cd-fbar button", { hasText: "Engines" }).first();
+  const before = (await engBtn.textContent()).replace(/\s+/g, " ");
+  await engBtn.click();
+  await page.locator(".cd-pop button.cd-opt").first().click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const after = (await page.locator(".cd-fbar button", { hasText: "Engines" }).first().textContent()).replace(/\s+/g, " ");
+  check("a click on a menu option changes the filter", after !== before, `${before} → ${after}`);
+  await page.keyboard.press("Escape");
+  await page.locator(".cd-fbar button", { hasText: "Engines" }).first().click();
+  await page.locator(".cd-pop button.cd-opt").first().click({ timeout: 5000 }).catch(() => {});
+  await page.keyboard.press("Escape");
+
   console.log("\ntwo runs");
   await page.$eval('.cd-navi[aria-label="Overview"]', (el) => el.click());
   check("the trend opens at two runs", (await page.$$eval(".cd-gate", (x) => x.length)) > 0 && (await page.$$eval(".cd-gate.locked", (x) => x.length)) === 0);

@@ -106,7 +106,7 @@ console.log("\nengine registry reflects what can actually run");
   check("all 6 registered engines are available (AI Mode 1.0.5, AI Overviews 1.0.8)",
     ENGINES.filter((e) => e.available).length === 6 && ENGINES.length === 6);
   // AI Overviews is off until a campaign ticks it (owner's decision, 1.0.8).
-  check("a new campaign starts without AI Overviews", !makeProfile({ name: "x", ownBrand: "Acme" }).engines.includes("aio") && makeProfile({ name: "x", ownBrand: "Acme" }).engines.includes("aimode"));
+  check("a new campaign starts with AI Overviews and AI Mode (1.0.8)", makeProfile({ name: "x", ownBrand: "Acme" }).engines.includes("aio") && makeProfile({ name: "x", ownBrand: "Acme" }).engines.includes("aimode"));
   check("…and keeps it when ticked", makeProfile({ name: "x", ownBrand: "Acme", engines: ["aio", "chatgpt"] }).engines.includes("aio"));
   // A profile requesting an engine that isn't registered must have it
   // silently dropped, not silently kept — this is the save-time backstop
