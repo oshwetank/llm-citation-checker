@@ -1658,7 +1658,29 @@ function sharedTailWords(phrases) {
   return new Set([...heads].filter(([, h]) => h.size >= 2).map(([w]) => w));
 }
 
+/* Product cards written into the text as lines (1.0.8, a Gemini page copy:
+ * "ASICS Men Gel-Kayano 33⏎₹16,999.00⏎ASICS⏎& more"), for a capture whose
+ * product list is empty: the line before a price line is the card's name. */
+export function cardNamesFromText(text) {
+  const lines = String(text || "").split("\n").map((l) => l.trim());
+  const PRICE = /^(?:\d{1,2}% off\s*)?[₹$€£¥]\s?[\d,]+(?:\.\d+)?$/;
+  const out = [];
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (!PRICE.test(lines[i + 1])) continue;
+    // Who it's cut for goes: "Men's Nike Vaporfly 3" is made by Nike.
+    const name = lines[i].replace(/\*\*/g, "").trim().replace(/^(?:Men|Women|Mens|Womens|Men['’]s|Women['’]s|Unisex|Kids)\s+/i, "");
+    const words = name.split(/\s+/);
+    if (words.length < 2 || words.length > 14 || PRICE.test(name) || /^\d{1,2}% off$/i.test(name) || !/\p{Lu}/u.test(name) || /[.:!?]$/.test(name)) continue;
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
 export function detectBrands(answerText, plainText, ctx = {}) {
+  if (!(ctx.products || []).length) {
+    const cards = cardNamesFromText(answerText);
+    if (cards.length >= 2) ctx = { ...ctx, products: cards.map((name) => ({ name })) };
+  }
   // Citation markers ([[cite:https://…]]) are addresses, not answer text: a
   // site's name inside one read as the answer naming it (1.0.0).
   const noCites = (t) => String(t).replace(/\[\[cite:[^\]]*\]\]/g, "");
@@ -2546,8 +2568,9 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       if (/^(?:(?:sign|log)[ -]?(?:in|on|up|out)|login|register|join now)\b/i.test(r.brand)) { results.splice(i, 1); continue; }
       // What a product is made of, named before the word for it (1.0.8,
       // AI Mode: "bouncy FF Turbo Plus and FF Blast Plus Eco foam"). Names
-      // of two words or more, so a maker named once with its foam stays.
-      if (/\s/.test(r.brand) && hits.length && hits.every((m) => /^(?:\s+(?:and|or|&|\+|\p{Lu}[\p{L}\d+-]*|\d[\w+-]*)){0,5}\s+(?:foams?|cushioning|midsole|outsole|technology|plate|compound|rubber|mesh|knit|fabric)\b/u.test(flat.slice(m.index + m[0].length, m.index + m[0].length + 80)))) { results.splice(i, 1); continue; }
+      // of two words or more, so a maker named once with its foam stays; or
+      // a short acronym ("DNA LOFT v3 foam", Gemini, 1.0.8).
+      if ((/\s/.test(r.brand) || /^[A-Z0-9]{2,6}$/.test(r.brand)) && hits.length && hits.every((m) => /^(?:\s+(?:and|or|&|\+|\p{Lu}[\p{L}\d+-]*|\d[\w+-]*|v\d[\w.+-]*)){0,5}\s+(?:foams?|cushioning|midsole|outsole|technology|plate|compound|rubber|mesh|knit|fabric)\b/u.test(flat.slice(m.index + m[0].length, m.index + m[0].length + 80)))) { results.splice(i, 1); continue; }
       // A shop, named only as where to buy: "₹17,835 on Amazon.in", "via EW Shopping".
       if (hits.length && (isMarketplaceName(r.brand) || hits.length <= 3) &&
           hits.every((m) => RETAIL_BEFORE.test(flat.slice(Math.max(0, m.index - 24), m.index))) &&
@@ -2610,6 +2633,73 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       }
       // Only when the answer also writes it without the 's: "McVitie's" is the name.
       if (base && [...flat.matchAll(wordRe(base, "gu"))].some((m) => !/^['’]s\b/.test(flat.slice(m.index + m[0].length)))) r.brand = base;
+    }
+    // Written in lowercase where it was first seen ("saucony Mens hurricane 25",
+    // a card's title) but capitalised elsewhere: the capitalised spelling (1.0.8).
+    for (const r of results) {
+      if (r.brand !== r.brand.toLowerCase() || isTracked(r.brand)) continue;
+      const cap = [...flat.matchAll(wordRe(r.brand, "giu"))].map((m) => m[0]).find((s) => s !== s.toLowerCase());
+      if (cap) r.brand = cap;
+    }
+    // Named only as an example of a bank's offer (1.0.8, Grok, running
+    // shoes: "bank offers (e.g., ICICI, Axis) frequently drop prices").
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      if (isTracked(r.brand)) continue;
+      const hits = [...flat.matchAll(wordRe(r.brand, "gu"))];
+      if (hits.length && hits.every((m) => {
+        const before = flat.slice(Math.max(0, m.index - 70), m.index);
+        // "e.g." and "i.e." don't end the sentence.
+        const b2 = before.replace(/\b(?:e\.g|i\.e|etc)\./gi, (m) => m.replace(/\./g, " "));
+        const sentence = b2.slice(Math.max(b2.lastIndexOf("."), b2.lastIndexOf("\n")) + 1);
+        return /\b(?:bank|card|credit[- ]card|debit[- ]card|cashback|EMI)\s+(?:offers?|discounts?|deals?)\b/i.test(sentence);
+      })) results.splice(i, 1);
+    }
+    // Several product names sharing a first word the answer never writes on
+    // its own ("ASICS Gel-Kayano/Jadeite", "ASICS Gel Contend/Patriot":
+    // Perplexity, 1.0.8): that word is the maker, the products its names.
+    {
+      const groups = new Map();
+      for (const r of results) {
+        const w = r.brand.split(/\s+/);
+        if (w.length < 2 || isTracked(r.brand)) continue;
+        const head = w[0];
+        if (head.length < 3 || !/^\p{Lu}/u.test(head) || isNoise(head) || LABEL_WORDS.has(head.toLowerCase())) continue;
+        if (!groups.has(head)) groups.set(head, []);
+        groups.get(head).push(r);
+      }
+      for (const [head, list] of groups) {
+        if (list.length < 2 || results.some((o) => o.brand.toLowerCase() === head.toLowerCase())) continue;
+        // Only product models: most of them carry a model's marks after the
+        // maker (a slash, a hyphenated or numbered model). "Hotel Pinecrest"
+        // and "Hotel Morning Mist", "EvoFox Blaze Ultra" and "EvoFox Phantom
+        // Air" are names of their own.
+        const modelish = list.filter((r) => /[/\d]|\p{L}-\p{L}/u.test(r.brand.slice(head.length))).length;
+        if (modelish * 2 <= list.length) continue;
+        const keep = list.reduce((a, b) => ((a.firstIndex ?? Infinity) <= (b.firstIndex ?? Infinity) ? a : b));
+        const names = [];
+        for (const r of list) for (const n of (r.names && r.names.length ? r.names : [{ name: r.brand, count: r.count }])) if (!names.some((x) => x.name === n.name)) names.push(n);
+        keep.extraNames = [...(keep.extraNames || []), ...names];
+        keep.count = list.reduce((s, r) => s + (r.count || 0), 0);
+        keep.firstIndex = Math.min(...list.map((r) => (Number.isFinite(r.firstIndex) ? r.firstIndex : Infinity)));
+        keep.brand = head;
+        for (const r of list) if (r !== keep) results.splice(results.indexOf(r), 1);
+      }
+    }
+    // A one-word result that is part of another result's name ("Jadeite" of
+    // "ASICS Gel-Kayano/Jadeite") is that product, written short.
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      if (/\s/.test(r.brand) || isTracked(r.brand) || r.brand.length < 4) continue;
+      const k = r.brand.toLowerCase();
+      const owner = results.find((o) => o !== r && [o.brand, ...((o.extraNames || []).map((n) => n.name)), ...((o.names || []).map((n) => n.name))]
+        // Only as the other half of a slash ("Gel-Kayano/Jadeite"): a word inside
+        // any name was too loose ("Zoho" of "Bigin by Zoho", "Pipedrive" of a
+        // stray "Pair Pipedrive"; corpus check, 1.0.8).
+        .some((n) => n.toLowerCase() !== k && new RegExp(`/\\s*${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(n)));
+      if (!owner) continue;
+      owner.count += r.count || 0;
+      results.splice(i, 1);
     }
     // A single word that several results end with ("Life" of HDFC Life,
     // Kotak Life, SBI Life) is their shared word, not a brand; one that a
@@ -2901,7 +2991,9 @@ const LABEL_WORDS = new Set(("location origins origin population history climate
   "painting paint paints contractor contractors wall walls home homes local brand brands interior exterior waterproofing wallpaper renovation " +
   "stick peel floral textured matt matte gloss glossy satin emulsion primer putty finish shades shade colour colours color colors " +
   // What a shoe or gadget is judged on (1.0.8: "**Weight:** Avoid heavy shoes" made "Weight" a brand).
-  "weight stability cushioning cushion drop grip traction width breathability upper midsole outsole sole heel arch responsiveness bounce").split(/\s+/));
+  "weight stability cushioning cushion drop grip traction width breathability upper midsole outsole sole heel arch responsiveness bounce " +
+  // A section heading's describing words (1.0.8, Gemini: "### Maximum Cushioning & Plush Support").
+  "maximum max plush soft firm lightweight light stable neutral extra wide everyday distance race racing trail").split(/\s+/));
 
 // The trade a company is named for ("Berger Paints", "Tata Motors", "Kotak
 // Bank"): the answer often drops it ("Berger generally delivers…").

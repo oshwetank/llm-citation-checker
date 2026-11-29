@@ -1446,5 +1446,6 @@
  "no overview": "pas d'aperçu",
  "No overview shown (AI Overviews)": "Pas d'aperçu (AI Overviews)",
  "beta": "bêta",
-  "for “{name}”": "pour « {name} »"
+  "for “{name}”": "pour « {name} »",
+  "{captured} of {expected} captured ›": "{captured} sur {expected} capturées ›"
 }

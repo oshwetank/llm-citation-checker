@@ -87,6 +87,14 @@ const aiom = run("aio", /marathon/);
 check("a review site (Marathon Handbook)", !names(aiom).includes("Marathon Handbook") && names(aiom).includes("ASICS"), names(aiom).join(", "));
 const b6 = detectBrands("**McVitie's** Digestive and **Patanjali** Doodh Biscuit are the lightest. **Britannia** NutriChoice has more fibre.", "", { prompt: "healthy biscuits" }).brands.map((x) => x.brand);
 check("but a name that ends in 's stays whole", !b6.includes("McVitie"), b6.join(", "));
+// The other engines (1.0.8, second pass).
+const gem = run("gemini", /flat feet/);
+check("Gemini: a heading split at & is not two brands; cards written as lines give their makers", !names(gem).some((b) => /Cushioning|Plush|Support/.test(b)) && ["ASICS", "Nike", "Brooks"].every((b) => names(gem).includes(b)), names(gem).join(", "));
+check("…a brand first seen in lowercase takes the answer's capitalised spelling", names(gem).includes("Saucony") && !names(gem).includes("saucony"), names(gem).join(", "));
+const grok = run("grok", /flat feet/);
+check("Grok: banks named only as bank-offer examples are not brands", !names(grok).some((b) => /ICICI|Axis/.test(b)) && names(grok).includes("ASICS"), names(grok).join(", "));
+const ppx = run("perplexity", /flat feet/);
+check("Perplexity: ASICS models sharing the maker's name make ASICS the brand", names(ppx).includes("ASICS") && !names(ppx).some((b) => /^ASICS Gel|^Jadeite$/.test(b)), names(ppx).join(", "));
 
 console.log("\nAI Mode's text");
 check("&middot; is a middle dot", decodeEntities("YouTube&middot;Create") === "YouTube·Create");

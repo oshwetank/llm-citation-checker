@@ -1446,5 +1446,6 @@
  "no overview": "بلا نظرة عامة",
  "No overview shown (AI Overviews)": "لم تظهر نظرة عامة (AI Overviews)",
  "beta": "تجريبي",
-  "for “{name}”": "لـ “{name}”"
+  "for “{name}”": "لـ “{name}”",
+  "{captured} of {expected} captured ›": "{captured} من {expected} تم التقاطها ›"
 }

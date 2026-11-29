@@ -1446,5 +1446,6 @@
  "no overview": "ओवरव्यू नहीं",
  "No overview shown (AI Overviews)": "ओवरव्यू नहीं दिखा (AI Overviews)",
  "beta": "बीटा",
-  "for “{name}”": "“{name}” के लिए"
+  "for “{name}”": "“{name}” के लिए",
+  "{captured} of {expected} captured ›": "{expected} में से {captured} कैप्चर ›"
 }

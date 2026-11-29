@@ -1446,5 +1446,6 @@
  "no overview": "sin resumen",
  "No overview shown (AI Overviews)": "Sin resumen (AI Overviews)",
  "beta": "beta",
-  "for “{name}”": "para “{name}”"
+  "for “{name}”": "para “{name}”",
+  "{captured} of {expected} captured ›": "{captured} de {expected} capturadas ›"
 }
