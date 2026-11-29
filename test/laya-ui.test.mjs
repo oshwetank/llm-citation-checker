@@ -102,6 +102,8 @@ try {
   await page.evaluate(() => document.querySelector('[data-tab="about"]').click());
   await page.waitForTimeout(400);
   await page.evaluate(() => [...document.querySelectorAll(".ab-nav-btn, .ab-more-row")].find((b) => b.textContent.includes("Settings"))?.click());
+  // The detailed model switches are under More settings → Built-in AI (1.0.6).
+  await page.evaluate(() => { const d = document.getElementById("setGroupMore"); if (d) d.open = true; });
   await page.waitForSelector("#swLaya", { timeout: 15000 }).catch(() => {});
   const flip = (on) => page.evaluate((on) => { const i = document.getElementById("swLaya"); i.checked = on; i.dispatchEvent(new Event("change", { bubbles: true })); }, on);
   const before = await page.evaluate(() => ({ row: document.querySelector('#aiSwitches [data-model="laya"]')?.innerText || "", on: document.getElementById("swLaya")?.checked, about: document.getElementById("aiLaya")?.textContent || "" }));
@@ -166,9 +168,9 @@ try {
   console.log("\nAnalyze");
   const tab = await context.newPage();
   await tab.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab&capture=${res.captureId}`);
-  await tab.waitForSelector("#at-ai", { timeout: 15000 }).catch(() => {});
-  const t = await tab.evaluate(() => document.getElementById("at-ai")?.innerText || "");
-  check("the AI check says Laya, with what it found", /Laya/.test(t) && /What it asks/.test(t) && /Recommended/i.test(t), t.slice(0, 300));
+  await tab.waitForSelector("#at-glance", { timeout: 15000 }).catch(() => {});
+  // 1.0.8: the owner had the AI check section removed from Analyze.
+  check("Analyze shows no AI check section", await tab.evaluate(() => !!document.getElementById("at-glance") && !document.getElementById("at-ai")));
   await tab.close();
 
   console.log("\nLabel answers with");

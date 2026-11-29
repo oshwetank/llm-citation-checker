@@ -77,8 +77,9 @@ try {
   const outside = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (q) => { if (!/^(chrome-extension|data|blob):/.test(q.url())) outside.push(q.url()); });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
+  // 1.0.8: the classic board is the popup's; the full tab has only the dashboard.
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto(`chrome-extension://${extId}/ui/panel.html`);
   await page.waitForTimeout(1200);
   await page.evaluate(() => document.querySelector('[data-tab="loader"]')?.click());
   await page.waitForTimeout(2800);
@@ -96,8 +97,10 @@ try {
     check("the app bar no longer carries the section links", await page.evaluate(() => !document.querySelector("#headerPage .cb-nav, #headerPage .cb-nav-btn")));
     const kpis = await page.evaluate(() => [...document.querySelectorAll("#cv-overview .cv-kpi")].map((k) => k.querySelector(".cv-kpi-l").textContent));
     check("the five headline numbers come first", JSON.stringify(kpis) === JSON.stringify(["Share of voice", "Visibility", "Average position", "Mentions", "Responses"]), kpis.join(" | "));
-    const split = await page.evaluate(() => document.querySelectorAll("#cv-overview .cv-kpi:first-child .cv-split-row").length);
-    check("each split by engine", split === 2, String(split));
+    // 1.0.6 (approved review): one headline figure per card; each engine's
+    // numbers are the By engine table, not repeated as bars in the cards.
+    const split = await page.evaluate(() => ({ bars: document.querySelectorAll("#cv-overview .cv-kpi .cv-split-row").length, rows: document.querySelectorAll("#cv-overview .cv-eng-table .cv-tr:not(.cv-th)").length }));
+    check("one figure per card, each engine in the By engine table", split.bars === 0 && split.rows === 2, JSON.stringify(split));
     const overflow = await page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
     check("nothing widens the page", overflow <= 0, `${overflow}px`);
     await page.evaluate(() => document.querySelector('.cv-tab[data-section="cv-overview"]').focus());
@@ -143,7 +146,7 @@ try {
     check("two rivals: a column for each beside yours, on eight measures", m.picked === 2 && m.cols === 4 && m.rows === 8, JSON.stringify(m));
     check("the best figure in each row is marked", m.best >= 8, String(m.best));
     const parts = await page.evaluate(() => [...document.querySelectorAll("#cv-compare .cv-h4")].map((x) => x.firstChild.textContent));
-    check("engine by engine, topic by topic, named together, prompt by prompt, products, wording", ["Engine by engine", "Topic by topic", "Prompt by prompt", "Product cards", "How the answers word it"].every((x) => parts.includes(x)) && parts.some((x) => /^Named in the same answers/.test(x)), parts.join(" | "));
+    check("engine by engine, topic by topic, mentioned together, prompt by prompt, products, wording", ["Engine by engine", "Topic by topic", "Prompt by prompt", "Product cards", "How the answers word it"].every((x) => parts.includes(x)) && parts.some((x) => /^Mentioned in the same answers/.test(x)), parts.join(" | "));
     await page.evaluate(() => [...document.querySelectorAll("#cv-compare .cv-seg[aria-label='Measure'] button")].find((b) => b.textContent === "Visibility")?.click());
     await settle();
     check("the engine table switches measure", await page.evaluate(() => document.querySelector("#cv-compare .cv-seg[aria-label='Measure'] button.on")?.textContent === "Visibility"));
@@ -185,7 +188,7 @@ try {
   console.log("\nprompts open their answers, and coming back finds the board as it was");
   {
     await tabTo("cv-prompts");
-    await page.evaluate(() => [...document.querySelectorAll("#cv-prompts .cv-chips[aria-label='Show'] .cv-chip")].find((b) => b.textContent.startsWith("A rival named first"))?.click());
+    await page.evaluate(() => [...document.querySelectorAll("#cv-prompts .cv-chips[aria-label='Show'] .cv-chip")].find((b) => b.textContent.startsWith("A rival mentioned first"))?.click());
     await settle();
     const before = await page.evaluate(() => {
       const sc = document.scrollingElement; sc.scrollTop = 220;
@@ -203,10 +206,10 @@ try {
     check("the prompt's text opens its answer in Analyze", opened && opened.active && opened.shows, JSON.stringify(opened));
     const state = async () => page.evaluate(() => ({ loader: document.getElementById("loader").classList.contains("active"), sec: document.querySelector(".cv-tab.on")?.dataset.section, filter: document.querySelector("#cv-prompts .cv-chips[aria-label='Show'] .cv-chip.on")?.textContent, rows: document.querySelectorAll("#cv-prompts .cv-prompts .cv-tr:not(.cv-th)").length, y: document.scrollingElement.scrollTop }));
     const same = (x) => x.loader && x.sec === "cv-prompts" && x.filter === before.filter && x.rows === before.rows && Math.abs(x.y - before.y) < 4;
-    await page.evaluate(() => document.querySelector(".analyze-context-back")?.click());
+    await page.evaluate(() => [...document.querySelectorAll(".analyze-context-back")].find((b) => b.offsetParent)?.click());
     await settle(800);
-    const b1 = await state();
-    check("its Back button returns to the same tab, filter and scroll", same(b1), `${JSON.stringify(before)} → ${JSON.stringify(b1)}`);
+    // 1.0.8: at popup size an answer has no in-page Back to Campaigns (the
+    // classic board is the popup's now); the browser's Back, below, is the way.
     await page.evaluate(() => document.querySelector("#cv-prompts .cv-pc:not(.na)")?.click());
     await settle(1500);
     await page.goBack();
@@ -263,6 +266,10 @@ try {
 
   console.log("\nthe Dashboard: campaign prompts grouped, or left out (0.68.0)");
   {
+    // The Dashboard tab is checked in the full tab (the board above was the popup's).
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
+    await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelector('[data-tab="dashboard"]')?.click());
     await page.waitForTimeout(1500);
     const read = () => page.evaluate(() => ({

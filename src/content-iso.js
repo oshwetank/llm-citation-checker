@@ -4,6 +4,14 @@
  * and performs Loader auto-submit (only for navigations the worker vouches for).
  */
 (() => {
+  // Google (1.0.6): only AI Mode's pages (/search?udm=50); an ordinary
+  // results page is left alone.
+  // AI Overviews (1.0.8): an ordinary results page only when a campaign run
+  // opened it (its markers, or this tab already a run's tab): your own
+  // searches are never read.
+  const runSearch = location.pathname === "/search" && (/[?&]lcfc=1(?:&|$)/.test(location.search) || (() => { try { return !!sessionStorage.getItem("lcfcFired"); } catch (_) { return false; } })());
+  if (/(^|.)google.[a-z.]+$/i.test(location.hostname) && !/(^|.)gemini.google.com$/i.test(location.hostname)
+    && !(location.pathname === "/search" && /[?&]udm=50(?:&|$)/.test(location.search)) && !runSearch) return;
   // Shared marker published by the MAIN-world script for this page load. Read it
   // LAZILY: both content scripts run at document_start and their relative order
   // across worlds isn't guaranteed, so reading it eagerly can race and silently
@@ -347,6 +355,14 @@
       userTurn: 'button[aria-label^="Copy "]',
       turns: '[data-subtree="aimc"], [data-container-id="rhs-col"]',
     },
+    /* Google AI Overviews (1.0.8): nothing is typed; the search is the question. */
+    aio: {
+      composer: [],
+      send: [],
+      streaming: [],
+      userTurn: "",
+      turns: '[data-scope-id="turn"][data-aioc]',
+    },
     perplexity: {
       composer: ['textarea[placeholder*="Ask" i]', 'textarea[placeholder*="anything" i]', "textarea", 'div[contenteditable="true"]'],
       send: ['button[aria-label*="Submit" i]', 'button[aria-label*="Send" i]', 'button[type="submit"]', "button.bg-super"],
@@ -406,8 +422,9 @@
     if (h.includes("gemini")) return "gemini";
     if (h.includes("perplexity")) return "perplexity";
     if (h.includes("grok") || h.includes("x.com")) return "grok";
-    // Google AI Mode (1.0.5): the scripts only run on its /search?udm=50 pages.
-    if (/(^|\.)google\.[a-z.]+$/.test(h)) return "aimode";
+    // Google AI Mode (1.0.5): its /search?udm=50 pages. Any other results
+    // page this script runs on is a run's AI Overviews search (1.0.8).
+    if (/(^|\.)google\.[a-z.]+$/.test(h)) return /[?&]udm=50(?:&|$)/.test(location.search) ? "aimode" : "aio";
     return "chatgpt";
   };
 
@@ -703,7 +720,7 @@
       /* Signed out is a distinct, common, and completely silent failure: the
        * tab lands on a login page, no composer ever appears, and the turn
        * dies as a generic timeout 90 seconds later. Worth naming outright. */
-      const signedOut = () => plat !== "aimode" && /\/auth\/|\/login|accounts\.google\.com/i.test(location.pathname + location.host);
+      const signedOut = () => plat !== "aimode" && plat !== "aio" && /\/auth\/|\/login|accounts\.google\.com/i.test(location.pathname + location.host);
 
       /* Take ?q= out of the address once it has served its purpose, so a
        * reload can't send the question again. Only the q is removed: the
@@ -716,7 +733,7 @@
        * Gemini reads ?q= itself and keeps its own address, so it is left
        * alone there. */
       const dropQ = () => {
-        if (plat === "gemini" || plat === "aimode") return;
+        if (plat === "gemini" || plat === "aimode" || plat === "aio") return;
         try {
           const u = new URL(location.href);
           if (!u.searchParams.has("q")) return;
@@ -1020,6 +1037,7 @@
       let tosTicks = 0;           // ticks spent on grok.com's /tos-gate
       let submitTried = 0;
       let sentOk = false;
+      const aio = { reported: false, len: -1, stable: 0 }; // AI Overviews: the box's growth
       let sentWhy = "";
       let watchTicks = 0;
       let composerSeenTick = 0;   // tick the composer first existed; 0 = not yet
@@ -1084,6 +1102,36 @@
         // to pause rather than letting this turn time out as a failure.
         const limit = limitHit();
         if (limit) { T("limit"); reportLimit(limit); return; }
+
+        /* AI Overviews (1.0.8): opening the results page IS the question.
+         * The box is read off the page once its text stops growing (it
+         * comes in the page itself or a moment later from /async/folsrch;
+         * the page has assembled both). No box ~12 s after the results are
+         * up: "no overview shown", a record of its own. */
+        if (plat === "aio") {
+          if (!aio.reported) { aio.reported = true; T("sent", "nav"); if (pageFacts.onAsked) pageFacts.onAsked(); reportSent(token); }
+          const box = document.querySelector('[data-scope-id="turn"][data-aioc]');
+          const len = box ? (box.innerText || "").length : 0;
+          if (box && len > 40) {
+            if (len === aio.len) aio.stable++; else { aio.stable = 0; aio.len = len; }
+            if (aio.stable < 5) return;
+            T("aio", "box");
+            tellWorker({ type: "raw-conversation", payload: { url: location.href, reqBody: null, transport: "aio-dom", raw: box.outerHTML, end: "page", capturedAt: Date.now(), pageUrl: location.href } });
+            stopLoop();
+            return;
+          }
+          const results = document.querySelector("#search, #rso, #botstuff");
+          if (results && ticks > 30) {
+            const notice = (document.body.innerText.match(/(An AI Overview is not available for this search|Can.t generate an AI overview[^\n]*)/i) || [])[0] || "";
+            const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+            T("aio", notice ? "unavailable" : "none");
+            tellWorker({ type: "raw-conversation", payload: { url: location.href, reqBody: null, transport: "aio-dom", raw: `<html><head><title>${esc(q)} - Google Search</title></head><body data-cito-aio="none">${esc(notice)}</body></html>`, end: "page", capturedAt: Date.now(), pageUrl: location.href } });
+            stopLoop();
+            return;
+          }
+          if (ticks > 75) { stopLoop(); giveUp("the Google results page never loaded"); }
+          return;
+        }
 
         /* AI Mode (1.0.5): one sender only, Google, from ?udm=50&q=. Typing
          * could only ask twice. The turn is sent when Google's answer
@@ -1158,6 +1206,11 @@
         // machine was short of memory). Gemini gets ~10 s to send its own.
         // Only when the question came in ?q=; from lcfcq Gemini never sends.
         if (plat === "gemini" && !viaLcfcq && ticks - composerSeenTick < GEMINI_OWN_SEND_TICKS) return;
+        // A tab's first question still went twice (live run of 28 Nov 2026:
+        // two conversations 2–4 s apart, on each fresh tab only): a cold page
+        // fills the box from ?q= and sends it later than 10 s. A box Gemini
+        // filled with the question is a send on its way: another 10 s.
+        if (plat === "gemini" && !viaLcfcq && prefilled && !injected && ticks - composerSeenTick < GEMINI_OWN_SEND_TICKS * 2) return;
         if (ticks - composerSeenTick < GRACE_AFTER_COMPOSER && !prefilled) return;
         // The page said it sent ("prepare") a moment ago: give that 8 s to
         // show before doing anything, so a real send is never doubled. After

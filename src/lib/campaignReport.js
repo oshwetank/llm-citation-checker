@@ -33,9 +33,9 @@ export const REPORT_PAGES = [
 
 /** How each number is measured, as the last page prints it. */
 export const REPORT_DEFINITIONS = [
-  ["Visibility", "Share of answers that named the brand at least once."],
+  ["Visibility", "Share of answers that mentioned the brand at least once."],
   ["Share of voice", "The brand’s mentions ÷ mentions of every tracked brand in the same answers."],
-  ["Average position", "Order of first mention; 1 = named first. Only answers that name the brand count."],
+  ["Average position", "Order of first mention; 1 = mentioned first. Only answers that name the brand count."],
   ["Source visibility", "Share of answers that cited the brand’s own website."],
   ["Backing", "Independent pages, own site only, nothing behind it, or from memory (no web search)."],
   ["Card share", "The brand’s product cards ÷ all product cards shown."],
@@ -139,7 +139,7 @@ export function campaignReport(bundle = {}) {
     kpi(`${OWN} visibility`, tile(fm, "Visibility")),
     kpi("Share of voice", tile(fm, "Share of voice")),
     kpi("Average position", tile(fm, "Avg position")),
-    { label: "Named first", value: `${round(namedFirstPct(A))}%`, sub: `${A.filter((r) => r["Named first"] === 1).length} of ${n} answers`, delta: firstDelta },
+    { label: "Mentioned first", value: `${round(namedFirstPct(A))}%`, sub: `${A.filter((r) => r["Named first"] === 1).length} of ${n} answers`, delta: firstDelta },
     kpi("Source visibility", tile(fm, "Source visibility")),
     kpi("Product card share", tile(fp, "Card share")),
     { label: "Answers searched the web", value: `${round(pct(searched, n))}%`, sub: `${searched} of ${n} answers`, delta: null },
@@ -166,12 +166,12 @@ export function campaignReport(bundle = {}) {
     // The same rounding as the tile's "▲ N pts", so the two agree.
     const d = before ? round(ownRow.visibility - before.visibility) : null;
     const change = d == null ? "" : d === 0 ? `, the same as ${prevLabel}` : `, ${d > 0 ? "up" : "down"} ${plural(Math.abs(d), "point")} from ${prevLabel}`;
-    const standing = mine > theirs ? " — the most of any brand" : mine === theirs ? `, level with ${topRival.name}` : `; ${topRival.name} was named most (${theirs}%)`;
-    findings.push(`${OWN} was named in ${mine}% of ${runWord} answers${change}${standing}.`);
+    const standing = mine > theirs ? " — the most of any brand" : mine === theirs ? `, level with ${topRival.name}` : `; ${topRival.name} was mentioned most (${theirs}%)`;
+    findings.push(`${OWN} was mentioned in ${mine}% of ${runWord} answers${change}${standing}.`);
   }
   if (topRival) {
     const h = h2h.find((x) => x.name === topRival.name) || { behind: 0, onlyThem: 0 };
-    findings.push(`${topRival.name} is the closest rival (${round(topRival.visibility)}% visibility). It came before ${OWN}, or was named without it, in ${h.behind + h.onlyThem} of ${n} answers.`);
+    findings.push(`${topRival.name} is the closest rival (${round(topRival.visibility)}% visibility). It came before ${OWN}, or was mentioned without it, in ${h.behind + h.onlyThem} of ${n} answers.`);
   }
   {
     const eng = board.byEngine.filter((e) => e.answers);
@@ -179,7 +179,7 @@ export function campaignReport(bundle = {}) {
       const sorted = [...eng].sort((a, b) => b.visibility - a.visibility);
       const hi = sorted[0], lo = sorted[sorted.length - 1];
       findings.push(round(hi.visibility) === round(lo.visibility)
-        ? `${OWN} is named equally often on every engine (${round(hi.visibility)}%).`
+        ? `${OWN} is mentioned equally often on every engine (${round(hi.visibility)}%).`
         : `Strongest engine for ${OWN}: ${hi.label} (${round(hi.visibility)}%). Weakest: ${lo.label} (${round(lo.visibility)}%).`);
     }
   }

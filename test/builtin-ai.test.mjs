@@ -96,9 +96,9 @@ try {
     check("and Chrome's detector gave its language", rec && rec.answerLang === "en", rec && rec.answerLang);
     const tab = await context.newPage();
     await tab.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab&capture=${res.captureId}`);
-    await tab.waitForSelector("#at-ai", { timeout: 15000 }).catch(() => {});
-    const t = await tab.evaluate(() => document.getElementById("at-ai")?.innerText || "");
-    check("Analyze says the AI check is off, and where to turn it on", /AI check off/.test(t) && /Fast labels/.test(t) && /in Ask/.test(t) && /English/.test(t), t);
+    await tab.waitForSelector("#at-glance", { timeout: 15000 }).catch(() => {});
+    // 1.0.8: the owner had the AI check section removed from Analyze.
+    check("Analyze shows no AI check section", await tab.evaluate(() => !!document.getElementById("at-glance") && !document.getElementById("at-ai")));
     await tab.close();
   }
 
@@ -107,6 +107,9 @@ try {
     await page.waitForTimeout(400);
     await page.evaluate(() => [...document.querySelectorAll(".ab-nav-btn, .ab-more-row")].find((b) => b.textContent.includes("Settings"))?.click());
     await page.waitForTimeout(800);
+    // The full card is under the folded "More settings" since 1.0.6.
+    await page.evaluate(() => { const m = document.getElementById("setGroupMore"); if (m && !m.open) { m.open = true; m.dispatchEvent(new Event("toggle")); } });
+    await page.waitForTimeout(300);
     // Sizes, folders and engines are under "More options" since 0.84.0.
     await page.evaluate(() => { const d = document.getElementById("aiMore"); if (d && !d.open) { d.open = true; d.dispatchEvent(new Event("toggle")); } });
     await page.waitForTimeout(200);
@@ -205,7 +208,7 @@ try {
     const q = await msg({ type: "ai-check-capture", captureId: res.captureId });
     check("'Check with built-in AI' queues it anyway", q && q.ok, JSON.stringify(q));
     const r1 = await waitFor(async () => { const r = await record(res.captureId); return r && r.aiStatus === "done" ? r : null; }, 120000);
-    check("and it is checked", !!r1);
+    check("and it is checked", !!r1, JSON.stringify(await record(res.captureId).then((r) => r && { s: r.aiStatus, e: r.aiError })));
   }
 
   console.log("\nAnalyze shows the check");
@@ -228,15 +231,9 @@ try {
     await page.waitForTimeout(800);
     const tab = await context.newPage();
     await tab.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab&capture=${id}`);
-    await tab.waitForSelector("#at-ai", { timeout: 15000 }).catch(() => {});
-    const a = await tab.evaluate(() => { const s = document.getElementById("at-ai"); return s ? { text: s.innerText, rail: !!document.querySelector('.at-rail-item[data-target="at-ai"]'), q: s.querySelectorAll(".at-ai-q").length } : null; });
-    if (process.env.SHOTS) { await tab.setViewportSize({ width: 1280, height: 900 }); await tab.waitForTimeout(300); await tab.locator("#at-ai").screenshot({ path: `${process.env.SHOTS}/at-ai.png` }); }
-    check("an AI check section, with its rail entry", a && a.rail, JSON.stringify(a && { rail: a.rail }));
-    check("language and market, named in words", a && /English/.test(a.text) && /India/.test(a.text) && /INR/.test(a.text), a && a.text.slice(0, 300));
-    check("intent, stage, audience, industry and topics", a && /Best, top & reviews/.test(a.text) && /Ready to choose/.test(a.text) && /Consumers/.test(a.text) && /smartphones/.test(a.text) && /foldable phones/.test(a.text), a && a.text);
-    check("each brand's type, owner and stance, with its quote", a && /Made-up Group/.test(a.text) && /Recommended/.test(a.text) && a.q >= 2, a && a.text);
-    check("names it found, marked as not in your counts", a && /Also found by AI/.test(a.text) && /Orbix Labs/.test(a.text) && /not in your counts/.test(a.text), a && a.text);
-    check("and how many claims were left out", a && /1 claim left out/.test(a.text), a && a.text);
+    await tab.waitForSelector("#at-glance", { timeout: 15000 }).catch(() => {});
+    // 1.0.8: the owner had the AI check section removed from Analyze; the AI still labels in the background.
+    check("Analyze shows no AI check section", await tab.evaluate(() => !!document.getElementById("at-glance") && !document.getElementById("at-ai")));
     // With "Let the AI correct brands in counts" on, the found name joins the
     // counts only if it is written in the answer (it isn't here).
     await msg({ type: "settings-set", patch: { aiInCounts: true } });

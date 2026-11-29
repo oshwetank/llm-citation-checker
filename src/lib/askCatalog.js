@@ -15,8 +15,8 @@ import { normDomain } from "./siteKind.js";
 
 export const HISTORY_ID = "history";
 export const HISTORY_NAME = "My questions";
-export const ENGINES = ["chatgpt", "gemini", "perplexity", "grok", "aimode"];
-export const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+export const ENGINES = ["chatgpt", "gemini", "perplexity", "grok", "aimode", "aio"];
+export const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 // What people call each engine. Product names are the same in all six
 // interface languages; the common nicknames are added.
 export const ENGINE_ALIASES = {
@@ -25,6 +25,7 @@ export const ENGINE_ALIASES = {
   perplexity: ["perplexity", "pplx"],
   grok: ["grok", "xai", "x ai"],
   aimode: ["ai mode", "google ai mode", "aimode"],
+  aio: ["ai overviews", "ai overview", "google ai overview", "google ai overviews", "aio", "overviews"],
 };
 
 const answered = (r) => String(r.answerText || "").trim().length > 0;
@@ -154,7 +155,11 @@ export function lookup(question, catalog) {
   const m1 = matcher(full);
   for (const c of catalog.collections) {
     if (c.kind === "history") { m1("collection", c.id, c.name, [c.name, "my questions", "dashboard", "asked by hand", "manual questions"]); continue; }
-    m1("collection", c.id, c.name, [c.name]);
+    // Each part of a "Short — description" name too (1.0.7, live test):
+    // "the Go-live test campaign" and "R2" named no campaign, as only the
+    // whole "Go-live test — CRM for agencies" was matched.
+    const parts = String(c.name || "").split(/\s+[—–|:-]\s+/).map((x) => x.trim()).filter((x) => x && x !== c.name && !STOP.has(fold(x)) && fold(x).length >= 2);
+    m1("collection", c.id, c.name, [c.name, ...parts]);
   }
   // The rest is read from the question with the campaign names taken out
   // (1.0.5, real data): "R2 — Small-business CRM" names a campaign, not a

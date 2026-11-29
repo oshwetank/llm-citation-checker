@@ -13,7 +13,7 @@
  * Never a prompt, an answer or a query value.
  */
 
-export const ENGINES = ["chatgpt", "gemini", "perplexity", "grok", "aimode"];
+export const ENGINES = ["chatgpt", "gemini", "perplexity", "grok", "aimode"]; // not AI Overviews: read only in runs, nothing to check by hand
 const KEEP = 8;
 
 export function emptyHealth() {

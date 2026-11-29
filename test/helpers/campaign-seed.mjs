@@ -67,7 +67,7 @@ export async function seedCampaign(context, fixdir) {
   const extId = sw.url().split("/")[2];
   const seedPage = await context.newPage();
   await seedPage.goto(`chrome-extension://${extId}/ui/panel.html`);
-  await seedPage.evaluate(() => localStorage.setItem("cito-tour-seen", "1"));
+  await seedPage.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
   await seedPage.waitForTimeout(600);
   await seedPage.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ type: "demo-clear" }, r)));
   const gpt = (p) => JSON.stringify({ messages: [{ author: { role: "user" }, content: { parts: [p] } }] });

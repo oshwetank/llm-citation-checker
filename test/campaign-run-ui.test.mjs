@@ -67,7 +67,7 @@ try {
   page.on("dialog", (d) => d.accept());
   await page.setViewportSize({ width: 1400, height: 1000 });
   await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
-  await page.evaluate(() => localStorage.setItem("cito-tour-seen", "1"));
+  await page.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
   await page.waitForTimeout(800);
 
   const ask = (msg) => page.evaluate((m) => new Promise((res) => chrome.runtime.sendMessage(m, (r) => res(r))), msg);
@@ -77,7 +77,7 @@ try {
     const h = document.getElementById("cpHead");
     if (!h) return null;
     const shown = [...h.querySelectorAll(".cp-actions button:not(.ho-wrap button):not(.cp-menu button)")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.textContent);
-    return { live: h.classList.contains("live"), paused: h.classList.contains("paused"), shown, status: document.getElementById("loaderStatus")?.innerText || "" };
+    return { live: h.classList.contains("live"), paused: h.classList.contains("paused"), shown, status: document.getElementById("loaderStatus")?.textContent || "" }; // 1.0.8: each engine's prompts are under "Details", folded
   });
 
   // A set-up campaign with two prompts on ChatGPT, never run.
@@ -134,9 +134,11 @@ try {
       new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
         if (n.id === "cpHead") window.__heads.push(n.classList.contains("live"));
       }))).observe(document.getElementById("loader"), { childList: true });
-      [...document.querySelectorAll("#cpHead .geo-chip")].find((c) => /Run Test/.test(c.textContent))?.click();
+      // 1.0.8: the chip row became a menu; another tab and back redraws the page.
+      document.querySelector('[data-tab="dashboard"]')?.click();
+      setTimeout(() => document.querySelector('[data-tab="loader"]')?.click(), 300);
     });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
     const heads = await page.evaluate(() => window.__heads);
     check("a new header is live from the start, not after the next status reply", heads.length > 0 && heads.every(Boolean), JSON.stringify(heads));
   }
@@ -187,7 +189,14 @@ try {
     const runs = await ask({ type: "geo-run-list", profileId });
     check("the run is recorded as stopped", runs && runs.ok && runs.runs.length === 1 && runs.runs[0].status === "stopped", JSON.stringify(runs && runs.runs).slice(0, 200));
     await page.waitForTimeout(1500);
-    const hist = await waitFor(() => page.evaluate(() => [...document.querySelectorAll("#loader .loader-history-row")].map((r) => r.innerText.replace(/\s+/g, " "))), 5000);
+    // The run history is on the popup's board (1.0.8: the full tab shows the dashboard).
+    const pop = await context.newPage();
+    await pop.setViewportSize({ width: 540, height: 700 });
+    await pop.goto(`chrome-extension://${extId}/ui/panel.html`);
+    await pop.waitForTimeout(800);
+    await pop.click('[data-tab="loader"]');
+    const hist = await waitFor(() => pop.evaluate(() => [...document.querySelectorAll("#loader .loader-history-row")].map((r) => r.innerText.replace(/\s+/g, " "))), 8000);
+    await pop.close();
     check("a run that captured nothing still shows in the run history", hist && hist.length === 1 && /Stopped/.test(hist[0]) && /0\/\d+ captured/.test(hist[0]), JSON.stringify(hist));
   }
 

@@ -62,7 +62,8 @@ try {
   await other.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
   await other.waitForTimeout(800);
   const fire = (body) => other.evaluate((b) => chrome.runtime.sendMessage(b).catch(() => null), body);
-  const reloads = () => page.evaluate(() => window.__reloads);
+  // 1.0.8: the panel reads the answers itself and counts each load.
+  const reloads = () => page.evaluate(() => window.__citoRecordLoads || 0);
 
   console.log("\nOn the Campaigns page, a run's captures reload nothing");
   await page.evaluate(() => document.querySelector('[data-tab="loader"]')?.click());

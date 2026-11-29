@@ -22,7 +22,7 @@ const S = FRESH();
 export function resetCampaignViewState() { Object.assign(S, FRESH()); }
 export function campaignViewSection() { return S.section; }
 
-const ENG = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+const ENG = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 const pct = (x) => (x == null ? "—" : `${x >= 10 || x === 0 ? Math.round(x) : x.toFixed(1)}%`);
 const num = (x) => (x == null ? "—" : String(x));
 const ord = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
@@ -182,10 +182,13 @@ function overviewSec() {
       const txt = s.value == null ? "no answers" : k.id === "responses" ? `${s.value}/${s.of}` : k.unit === "%" ? pct(s.value) : num(s.value);
       rows.append(h("span", { className: "cv-split-row" }, engineMark(s.engine, "s"), bar(w, `var(--eng-${s.engine})`), h("span", { className: `cv-num${s.value == null ? " cv-muted" : ""}` }, txt)));
     });
+    // 1.0.6: each engine's figures are the By engine table below, so the
+    // cards show the headline only ("15 / 15" no longer has "of 15" too).
+    void rows;
     kpis.append(card("cv-kpi",
-      h("div", { className: "cv-kpi-top" }, h("span", { className: "cv-kpi-l", ...(TERM[k.id] ? { "data-term": TERM[k.id] } : {}) }, k.label), k.rank ? h("span", { className: "cv-badge", title: fmt("{place} of {n} brands", { place: tr(ord(k.rank)), n: k.of }) }, `${ord(k.rank)} of ${k.of}`) : k.of != null ? h("span", { className: "cv-badge" }, `of ${k.of}`) : ""),
+      h("div", { className: "cv-kpi-top" }, h("span", { className: "cv-kpi-l", ...(TERM[k.id] ? { "data-term": TERM[k.id] } : {}) }, k.label), k.rank ? h("span", { className: "cv-badge", title: fmt("{place} of {n} brands", { place: tr(ord(k.rank)), n: k.of }) }, `${ord(k.rank)} of ${k.of}`) : ""),
       h("div", { className: "cv-kpi-v" }, k.value == null ? "—" : String(k.value), h("span", { className: "cv-kpi-u" }, k.id === "responses" ? ` / ${k.of}` : k.unit)),
-      delta(k.id), rows));
+      delta(k.id)));
   }
   // How sure the headline numbers are (1.0.0, lib/onboarding.js): AI answers
   // vary from run to run, so a share is shown with the answers it rests on
@@ -208,16 +211,19 @@ function overviewSec() {
     h("ul", { className: "cv-advice-list" }, ...advice.map((a) => h("li", {}, h("span", {}, fmt(a.template, a.vars, a.one || null)),
       a.go && SECTION_FN[a.go] ? h("button", { type: "button", className: "cv-link", onclick: () => goSection(a.go) }, "Show me ›") : "")))) : null;
   const notes = h("div", { className: "cv-notes" });
-  o.engines.filter((e) => e.sent && e.answered < e.sent).forEach((e) => notes.append(h("div", { className: "cv-note" }, engineMark(e.id, "s"),
+  // AI Overviews (1.0.8): how often Google showed one at all.
+  o.engines.filter((e) => e.id === "aio" && e.sent).forEach((e) => notes.append(h("div", { className: "cv-note" }, engineMark(e.id, "s"),
+    h("span", {}, h("b", {}, fmt("Overview shown for {n} of {m} prompts.", { n: e.answered, m: e.sent - (e.limited || 0) }) + " "), e.noOverviews ? tr("Searches without one count as answered, and are left out of visibility.") : ""))));
+  o.engines.filter((e) => e.sent && e.answered + (e.noOverviews || 0) < e.sent).forEach((e) => notes.append(h("div", { className: "cv-note" }, engineMark(e.id, "s"),
     h("span", {}, h("b", {}, `${e.label}: ${e.answered} of ${e.sent} answered. `), e.limited ? "It hit its usage limit; the numbers below leave it out." : "Prompts without an answer are left out of the numbers."))));
   const t = h("div", { className: "cv-table cv-eng-table", role: "table", "aria-label": "By engine" });
-  t.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Engine", "Answered", "Share of voice", "Visibility", "Position", "Mentions", "Searches", "Pages read · cited", "Named first most"].map((x) => h("span", { role: "columnheader" }, x))));
+  t.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Engine", "Answered", "Share of voice", "Visibility", "Position", "Mentions", "Searches", "Pages read · cited", "Mentioned first most"].map((x) => h("span", { role: "columnheader" }, x))));
   o.engines.forEach((e) => {
     const ok = !!e.own;
     t.append(h("div", { className: "cv-tr", role: "row" },
       h("span", { role: "cell", className: "cv-who" }, engineMark(e.id), e.label),
       h("span", { role: "cell", className: "cv-num" }, `${e.answered}/${e.sent}`),
-      ...(ok ? [pct(e.own.sov), pct(e.own.vis), num(e.own.pos), num(e.own.mentions), e.id === "gemini" && !e.searches ? "not published" : `${e.searches} · ${(e.searches / e.answered).toFixed(1)}/answer`, `${e.read} · ${e.cited}`].map((x) => h("span", { role: "cell", className: "cv-num" }, x))
+      ...(ok ? [pct(e.own.sov), pct(e.own.vis), num(e.own.pos), num(e.own.mentions), (e.id === "gemini" || e.id === "aimode" || e.id === "aio") && !e.searches ? "not published" : `${e.searches} · ${(e.searches / e.answered).toFixed(1)}/answer`, `${e.read} · ${e.cited}`].map((x) => h("span", { role: "cell", className: "cv-num" }, x))
         : [h("span", { role: "cell", className: "cv-span cv-muted" }, e.limited ? "No answers: usage limit reached" : "No answers")]),
       ok ? h("span", { role: "cell", className: "cv-who" }, e.firstMost ? brandMark(e.firstMost.name, "s") : "", e.firstMost ? `${e.firstMost.name} · ${e.firstMost.n}` : "—") : ""));
   });
@@ -230,7 +236,7 @@ function overviewSec() {
     rows.forEach((r) => c.append(h("div", { className: `cv-bl${r.isOwn ? " you" : ""}` }, brandMark(r.name, "s"), h("span", { className: "cv-ell" }, r.name), bar(r.sov * 100 / max, r.isOwn ? "var(--you)" : "var(--cv-dim)"), h("span", { className: "cv-num" }, pct(r.sov)))));
     mult.append(c);
   });
-  return section("cv-overview", fmt("{brand} in this run", { brand: V.own }), `${o.answered} answers from ${o.sent} prompts sent`, notes, kpis, sureLine, adviceCard,
+  return section("cv-overview", fmt("{brand} in this run", { brand: V.own }), `${o.answered} answer${o.answered === 1 ? "" : "s"} from ${o.sent} prompt${o.sent === 1 ? "" : "s"} sent`, notes, kpis, sureLine, adviceCard,
     card("", h("h4", { className: "cv-h4" }, "By engine"), h("div", { className: "cv-scroll" }, t)),
     h("h4", { className: "cv-h4" }, "Share of voice, engine by engine"), mult);
 }
@@ -246,7 +252,7 @@ function brandsSec() {
     seg("Engine", [["all", "All", null], ...V.engines.map((e) => [e, ENG[e], engineMark(e, "s")])], S.brandEng, (id) => { S.brandEng = id; replace("cv-brands", brandsSec); }),
     seg("Sort by", [["sov", "Share of voice"], ["vis", "Visibility"], ["pos", "Position"], ["mentions", "Mentions"]], S.brandSort, (id) => { S.brandSort = id; replace("cv-brands", brandsSec); }));
   const t = h("div", { className: "cv-table cv-lead", role: "table", "aria-label": "Brand leaderboard" });
-  t.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["#", "Brand", "Share of voice", "Visibility", "Position", "Mentions", "Named first"].map((x) => h("span", { role: "columnheader" }, x))));
+  t.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["#", "Brand", "Share of voice", "Visibility", "Position", "Mentions", "Mentioned first"].map((x) => h("span", { role: "columnheader" }, x))));
   const max = Math.max(1, ...rows.map((r) => r.sov));
   const pg = paged("brands", rows, 15, () => replace("cv-brands", brandsSec));
   const start = (S.pg.brands || 0) * 15;
@@ -256,7 +262,9 @@ function brandsSec() {
     if (!r.isOwn) name.onclick = () => { if (!S.rivals.includes(r.name)) S.rivals = [...S.rivals, r.name].slice(-MAX_RIVALS); goSection("cv-compare"); };
     // A brand found in the answers rather than typed in setup says so, and
     // can be left out (geo-brand-exclude), as on the board before 0.64.0.
-    const who = h("span", { role: "cell", className: "cv-who" }, name, r.isOwn ? youBadge() : "",
+    // Full product names, in grey after the brand (1.0.8, approved mockup).
+    const full = (r.names || []).length ? h("span", { className: "cv-muted cv-fullnames", title: r.names.map((n) => `${n.name} ×${n.count}`).join("\n") }, "— " + r.names.map((n) => `${n.name} ×${n.count}`).join(", ")) : "";
+    const who = h("span", { role: "cell", className: "cv-who" }, name, full, r.isOwn ? youBadge() : "",
       r.auto ? h("span", { className: "cv-badge auto-tag", "data-term": "autoCompetitor" }, "found in answers") : "");
     // One click makes it a competitor (0.77.0), locked campaign or not.
     if (r.auto && D.addCompetitor) {
@@ -284,8 +292,8 @@ function brandsSec() {
   // stays the numbers.
   let sugg = "";
   if ((D.suggested || []).length && D.addCompetitor) {
-    sugg = h("div", { className: "cv-sugg", id: "cbSuggest", role: "group", "aria-label": "Also named in the answers" },
-      h("span", { className: "cv-muted", "data-term": "autoCompetitor" }, "Also named in the answers, not on your list:"));
+    sugg = h("div", { className: "cv-sugg", id: "cbSuggest", role: "group", "aria-label": "Also mentioned in the answers" },
+      h("span", { className: "cv-muted", "data-term": "autoCompetitor" }, "Also mentioned in the answers, not on your list:"));
     D.suggested.forEach((n) => {
       const add = h("button", { type: "button", className: "tag-add cb-sugg", "data-name": n, title: `Add ${n} as a competitor` }, `+ ${n}`);
       add.onclick = () => D.addCompetitor(n, add);
@@ -310,7 +318,7 @@ function brandsSec() {
 const MAX_RIVALS = 4;
 const CMP_MEASURES = [
   ["sov", "Share of voice", pct], ["vis", "Visibility", pct], ["pos", "Average position", num, true], ["mentions", "Mentions", num],
-  ["firsts", "Named first", num], ["cards", "Product cards", num], ["firstCards", "First product card", num], ["inQueries", "In the engines’ searches", num],
+  ["firsts", "Mentioned first", num], ["cards", "Product cards", num], ["firstCards", "First product card", num], ["inQueries", "In the engines’ searches", num],
 ];
 function bestOf(vals, low) {
   const xs = vals.filter((v) => v != null);
@@ -379,7 +387,7 @@ function compareSec() {
   const topicCard = card("", h("h4", { className: "cv-h4" }, "Topic by topic", h("span", { className: "cv-sub" }, met[1].toLowerCase())), h("div", { className: "cv-scroll" }, tt));
 
   // Named together
-  const tog = card("", h("h4", { className: "cv-h4" }, fmt("Named in the same answers as {brand}", { brand: V.own }), h("span", { className: "cv-sub" }, `of ${C[0].together.answers}`)));
+  const tog = card("", h("h4", { className: "cv-h4" }, fmt("Mentioned in the same answers as {brand}", { brand: V.own }), h("span", { className: "cv-sub" }, `of ${C[0].together.answers}`)));
   C.forEach((c) => {
     const tg = c.together;
     const [mb] = mixBar([{ label: "Both", n: tg.both, c: "var(--cv-ink)" }, { label: fmt("Only {brand}", { brand: V.own }), n: tg.onlyMe, c: "var(--you)" }, { label: fmt("Only {brand}", { brand: c.name }), n: tg.onlyThem, c: "var(--cv-them)" }, { label: "Neither", n: tg.neither, c: "var(--cv-dim)" }]);
@@ -396,7 +404,7 @@ function compareSec() {
     return { text: p.text, captureId: base && base.captureId, places, noAnswer: !base || base.noAnswer };
   });
   const lead = (pl) => { const xs = pl.map((v, i) => [v, i]).filter(([v]) => v); return xs.length ? xs.sort((a, b2) => a[0] - b2[0])[0][1] : -1; };
-  const PF = [["all", "All", () => true], ["ahead", fmt("A rival ahead of {brand}", { brand: V.own }), (p) => p.places && lead(p.places) > 0], ["missing", fmt("{brand} not named", { brand: V.own }), (p) => p.places && !p.places[0] && p.places.some(Boolean)], ["first", fmt("{brand} first", { brand: V.own }), (p) => p.places && lead(p.places) === 0]];
+  const PF = [["all", "All", () => true], ["ahead", fmt("A rival ahead of {brand}", { brand: V.own }), (p) => p.places && lead(p.places) > 0], ["missing", fmt("{brand} not mentioned", { brand: V.own }), (p) => p.places && !p.places[0] && p.places.some(Boolean)], ["first", fmt("{brand} first", { brand: V.own }), (p) => p.places && lead(p.places) === 0]];
   const f = (PF.find((x) => x[0] === S.pf) || PF[0])[2];
   const shown = P.filter(f);
   const { rows, pager } = paged("cmpP", shown, 12, redo);
@@ -406,7 +414,7 @@ function compareSec() {
     if (!p.places) { pt.append(h("div", { className: "cv-tr", role: "row" }, h("span", { role: "cell" }, promptLink(p.text, p.captureId)), h("span", { role: "cell", className: "cv-span cv-muted" }, p.noAnswer ? "No answer from this engine" : "—"))); return; }
     const best = bestOf(p.places, true);
     pt.append(h("div", { className: "cv-tr", role: "row" }, h("span", { role: "cell" }, promptLink(p.text, p.captureId)),
-      ...p.places.map((v, i) => h("span", { role: "cell", className: `cv-num${v && v === best ? " cv-best" : ""}${i === 0 ? " cv-me" : ""}` }, v ? ord(v) : h("span", { className: "cv-muted" }, "not named")))));
+      ...p.places.map((v, i) => h("span", { role: "cell", className: `cv-num${v && v === best ? " cv-best" : ""}${i === 0 ? " cv-me" : ""}` }, v ? ord(v) : h("span", { className: "cv-muted" }, "not mentioned")))));
   });
   const promptCard = card("", h("div", { className: "cv-tools" }, h("h4", { className: "cv-h4" }, "Prompt by prompt", h("span", { className: "cv-sub" }, "place in the answer; a prompt opens it")),
     seg("Engine", V.engines.map((e) => [e, ENG[e], engineMark(e, "s")]), S.cmpEng, (id) => { S.cmpEng = id; S.pg.cmpP = 0; redo(); })),
@@ -470,7 +478,7 @@ function citationsSec() {
     ...[["Kind of page", C.pageTypes.map((x, i) => ({ label: x.label, n: x.n, c: RAMP[i % RAMP.length] }))],
       ["How recent", C.freshness.map((x, i) => ({ label: x.label, n: x.n, c: i === C.freshness.length - 1 ? "var(--cv-dim)" : RAMP[i] }))],
       ["Where the engine found it", C.lanes.map((x, i) => ({ label: x.label, n: x.n, c: RAMP[(i * 2) % RAMP.length] }))]].map(([t, parts]) => { const [b, l] = mixBar(parts); return card("", h("h4", { className: "cv-h4" }, t), b, l); }));
-  const tiles = h("div", { className: "cv-tiles" }, tile("Citations", String(C.total), `${C.pages} different pages`), tile("Cited by both engines", String(C.bothEngines), "same site, same prompt", h("span", { className: "cv-lgroup" }, ...V.engines.slice(0, 2).map((e) => engineMark(e, "s")))),
+  const tiles = h("div", { className: "cv-tiles" }, tile("Citations", String(C.total), `${C.pages} different pages`), tile(V.engines.length > 2 ? "Cited by more than one engine" : "Cited by both engines", String(C.bothEngines), "same site, same prompt", h("span", { className: "cv-lgroup" }, ...V.engines.slice(0, 2).map((e) => engineMark(e, "s")))),
     tile("Typical page age", C.medianAgeDays == null ? "—" : `${C.medianAgeDays} days`, "median of dated pages"), tile(ownSiteLabel(), String(C.ownSite), `of ${C.total}`, brandMark(V.own, "s")));
   const q = h("input", { type: "search", id: "cvCitQ", className: "cv-search", placeholder: "Site, page or prompt", value: S.cq, "aria-label": "Filter citations" });
   q.oninput = () => { S.cq = q.value; S.cpage = 0; const pos = q.selectionStart; redo(); const n = document.getElementById("cvCitQ"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
@@ -493,7 +501,7 @@ function citationsSec() {
       h("span", { role: "cell", className: "cv-num" }, r.rank ? `#${r.rank}` : "—"),
       h("span", { role: "cell", className: "cv-num" }, age(r.published)),
       h("span", { role: "cell", className: "cv-num" }, `×${r.times}`),
-      h("span", { role: "cell", className: "cv-who" }, r.ownPlace ? h("span", { className: `cv-badge${r.ownPlace === 1 ? " first" : " you"}` }, ord(r.ownPlace)) : h("span", { className: "cv-badge bad" }, "not named"),
+      h("span", { role: "cell", className: "cv-who" }, r.ownPlace ? h("span", { className: `cv-badge${r.ownPlace === 1 ? " first" : " you"}` }, ord(r.ownPlace)) : h("span", { className: "cv-badge bad" }, "not mentioned"),
         r.first && r.first !== V.own ? brandMark(r.first, "s") : ""),
       h("span", { role: "cell", className: `cv-chev${open ? " open" : ""}`, "aria-hidden": "true" }, "›"));
     row.onclick = () => { S.copen = open ? -1 : r.i; redo(); };
@@ -505,7 +513,7 @@ function citationsSec() {
       t.append(h("div", { className: "cv-detail", role: "row" },
         h("div", { className: "cv-stack" }, h("span", { className: "cv-muted" }, "What the engine was shown"), h("p", {}, r.snippet || "No snippet was sent."), h("a", { href: r.url, target: "_blank", rel: "noopener", className: "cv-ell cv-mono" }, r.url)),
         h("div", { className: "cv-stack" }, kv("Pages this answer read", String(r.read)), kv("Pages it cited", String(r.of)), kv("Found through", r.lane === "news" ? "News results" : r.lane ? "Web search" : "Not sent"), kv("Kind of site", r.kind),
-          kv("Named first", r.first || "no brand"), kv("Kind of answer", r.answerKind === "info" ? "Informational" : r.answerKind), kv("Prompt", promptLink(r.prompt, r.captureId)), go)));
+          kv("Mentioned first", r.first || "no brand"), kv("Kind of answer", r.answerKind === "info" ? "Informational" : r.answerKind), kv("Prompt", promptLink(r.prompt, r.captureId)), go)));
     }
   });
   const prev = h("button", { type: "button", className: "cv-pg", "aria-label": "Previous page", disabled: S.cpage === 0 }, "‹");
@@ -524,28 +532,29 @@ function promptsSec() {
   const rivalFirst = (p) => p.firsts.some((f) => f !== V.own);
   const missing = (p) => p.cells.some((c) => c && c.answered && !c.pos);
   const allFirst = (p) => p.cells.filter((c) => c && c.answered).length > 0 && p.cells.filter((c) => c && c.answered).every((c) => c.pos === 1);
-  const PF = [["all", "All prompts", () => true], ["rival", "A rival named first", rivalFirst], ["missing", "Missing on an engine", missing], ["first", "First everywhere", allFirst]];
+  const PF = [["all", "All prompts", () => true], ["rival", "A rival mentioned first", rivalFirst], ["missing", "Missing on an engine", missing], ["first", "First everywhere", allFirst]];
   const topics = [...new Set(P.map((p) => p.topic))];
   const redo = () => replace("cv-prompts", promptsSec);
   const shown = P.filter((p) => PF.find((f) => f[0] === S.prf)[2](p) && (S.prt === "All" || p.topic === S.prt));
   const t = h("div", { className: "cv-table cv-prompts", role: "table", "aria-label": "Prompt rankings", style: `--n-eng:${V.engines.length}` });
   t.append(h("div", { className: "cv-tr cv-th", role: "row" }, h("span", { role: "columnheader" }, "Prompt"), h("span", { role: "columnheader" }, "Topic"),
     ...V.engines.map((e) => h("span", { role: "columnheader", className: "cv-who" }, engineMark(e, "s"), ENG[e])),
-    ...["Visibility", "Position", "Named first", fmt("{brand}'s card", { brand: V.own }), "Searches"].map((x) => h("span", { role: "columnheader" }, x))));
+    ...["Visibility", "Position", "Mentioned first", fmt("{brand}'s card", { brand: V.own }), "Searches"].map((x) => h("span", { role: "columnheader" }, x))));
   const ppg = paged("prompts", shown, 15, redo);
   ppg.rows.forEach((p) => {
     const open = S.propen === p.i;
     const cells = p.cells.map((c, i) => {
       if (!c) return h("span", { role: "cell", className: "cv-pc na" }, "—");
+      if (!c.answered && c.noOverview) return h("button", { type: "button", role: "cell", className: "cv-pc na cv-pc-none", title: tr("Google showed no AI Overview for this search · open it"), onclick: (ev) => { ev.stopPropagation(); D.openCapture(c.captureId); } }, tr("no overview"));
       if (!c.answered) return h("span", { role: "cell", className: "cv-pc na", title: c.limit ? "Usage limit reached" : "No answer" }, c.limit ? "limit" : "no answer");
-      const b = h("button", { type: "button", role: "cell", className: `cv-pc ${c.pos === 1 ? "first" : c.pos ? (c.pos <= 3 ? "mid" : "low") : "out"}`, title: c.pos ? fmt("{place} · {brand} first · open the answer", { place: tr(ord(c.pos)), brand: c.first }) : c.first ? fmt("Not named · {brand} first · open the answer", { brand: c.first }) : fmt("Not named · no brand first · open the answer") }, c.pos ? String(c.pos) : "✕");
+      const b = h("button", { type: "button", role: "cell", className: `cv-pc ${c.pos === 1 ? "first" : c.pos ? (c.pos <= 3 ? "mid" : "low") : "out"}`, title: c.pos ? fmt("{place} · {brand} first · open the answer", { place: tr(ord(c.pos)), brand: c.first }) : c.first ? fmt("Not mentioned · {brand} first · open the answer", { brand: c.first }) : fmt("Not mentioned · no brand first · open the answer") }, c.pos ? String(c.pos) : "✕");
       b.onclick = (ev) => { ev.stopPropagation(); D.openCapture(c.captureId); };
       return b;
     });
     // The prompt opens its answer; the arrow beside it, its searches.
     const toggle = h("button", { type: "button", className: "cv-ptoggle", "aria-expanded": open ? "true" : "false", "aria-label": open ? "Hide its searches" : "Show its searches" }, h("span", { className: `cv-chev${open ? " open" : ""}`, "aria-hidden": "true" }, "›"));
     toggle.onclick = () => { S.propen = open ? -1 : p.i; redo(); };
-    t.append(h("div", { className: "cv-tr", role: "row" }, h("span", { role: "cell", className: "cv-ptext" }, toggle, promptLink(p.text)), h("span", { role: "cell" }, h("span", { className: "cv-pill" }, p.topic)), ...cells,
+    t.append(h("div", { className: "cv-tr", role: "row" }, h("span", { role: "cell", className: "cv-ptext" }, toggle, promptLink(p.text)), h("span", { role: "cell", className: "cv-topic-cell" }, h("span", { className: "cv-pill cv-pill-fit", title: p.topic }, p.topic)), ...cells,
       h("span", { role: "cell", className: "cv-num" }, p.visibility == null ? "—" : pct(p.visibility)), h("span", { role: "cell", className: "cv-num" }, num(p.avgPos)),
       h("span", { role: "cell", className: "cv-lgroup" }, ...p.firsts.map((n) => brandMark(n, "s"))), h("span", { role: "cell", className: "cv-ell cv-muted" }, p.topProduct || "—"),
       h("span", { role: "cell", className: "cv-num cv-muted" }, String(p.queries.length))));
@@ -554,7 +563,7 @@ function promptsSec() {
   });
   return section("cv-prompts", "Prompt rankings", fmt("{brand}'s place in each answer · {n} prompts", { brand: V.own, n: P.length }, "{brand}'s place in each answer · {n} prompt"),
     h("div", { className: "cv-tools" }, chips("Show", PF.map(([id, l, f]) => [id, l, P.filter(f).length]), S.prf, (id) => { S.prf = id; S.pg.prompts = 0; redo(); }), chips("Topic", [["All", "All topics"], ...topics.map((x) => [x, x])], S.prt, (id) => { S.prt = id; S.pg.prompts = 0; redo(); })),
-    card("", h("div", { className: "cv-scroll" }, t), ppg.pager, h("p", { className: "cv-legend cv-foot" }, h("span", { className: "cv-pc first" }, "1"), " named first ", h("span", { className: "cv-pc mid" }, "2"), " 2nd–3rd ", h("span", { className: "cv-pc low" }, "4"), " lower ", h("span", { className: "cv-pc out" }, "✕"), " not named")));
+    card("", h("div", { className: "cv-scroll" }, t), ppg.pager, h("p", { className: "cv-legend cv-foot" }, h("span", { className: "cv-pc first" }, "1"), " mentioned first ", h("span", { className: "cv-pc mid" }, "2"), " 2nd–3rd ", h("span", { className: "cv-pc low" }, "4"), " lower ", h("span", { className: "cv-pc out" }, "✕"), " not mentioned", ...(V.engines.includes("aio") ? [" ", h("span", { className: "cv-pc na cv-pc-none" }, tr("no overview")), " ", tr("No overview shown (AI Overviews)")] : []))));
 }
 
 /* ---------- 7. Products & topics ---------- */
@@ -591,15 +600,22 @@ function searchesSec() {
   const s = V.searches;
   const eng = h("div", { className: "cv-grid3" });
   s.byEngine.forEach((e) => {
-    if (!e.published) { eng.append(card("cv-eng-card", h("div", { className: "cv-who" }, engineMark(e.engine, "l"), h("span", { className: "cv-stack" }, h("b", {}, e.label), h("span", { className: "cv-muted" }, "Doesn't publish the searches it runs"))), empty("Not published. This is not zero searches."))); return; }
+    // 1.0.8 (approved mockup, item 2): the sites it searched, when the words aren't shown.
+    if (!e.published) {
+      eng.append(e.sites
+        ? card("cv-eng-card", h("div", { className: "cv-who" }, engineMark(e.engine, "l"), h("span", { className: "cv-stack" }, h("b", {}, e.label), h("span", { className: "cv-muted" }, `${e.sitesPer} sites · ${e.citedPer} pages cited per answer`)), h("span", { className: "cv-big" }, String(e.sites))),
+          h("span", { className: "cv-note sm" }, `Sites it searched, across the run. ${e.engine === "aimode" || e.engine === "aio" ? "Google" : e.label} doesn't show the search words.`))
+        : card("cv-eng-card", h("div", { className: "cv-who" }, engineMark(e.engine, "l"), h("span", { className: "cv-stack" }, h("b", {}, e.label), h("span", { className: "cv-muted" }, "Doesn't publish the searches it runs"))), empty("Not published. This is not zero searches.")));
+      return;
+    }
     const c = card("cv-eng-card", h("div", { className: "cv-who" }, engineMark(e.engine, "l"), h("span", { className: "cv-stack" }, h("b", {}, e.label), h("span", { className: "cv-muted" }, `${e.perPrompt} per prompt · ${e.avgWords} words each`)), h("span", { className: "cv-big" }, String(e.n))));
     e.traits.forEach((t) => c.append(h("div", { className: "cv-bl" }, h("span", { className: "cv-ell" }, t.label), bar(t.pct, `var(--eng-${e.engine})`), h("span", { className: "cv-num" }, pct(t.pct)))));
     if (e.unanswered) c.append(h("span", { className: "cv-note sm" }, `${e.unanswered} of these searches have no answer: the prompt never came back.`));
     eng.append(c);
   });
-  const brands = card("", h("h4", { className: "cv-h4" }, "Brands named in the searches", h("span", { className: "cv-sub" }, "the engine had them in mind before reading anything")));
+  const brands = card("", h("h4", { className: "cv-h4" }, "Brands mentioned in the searches", h("span", { className: "cv-sub" }, "the engine had them in mind before reading anything")));
   const bmax = Math.max(1, ...s.brands.map((b) => b.n));
-  s.brands.length ? s.brands.forEach((b) => brands.append(h("div", { className: `cv-bl${b.isOwn ? " you" : ""}` }, brandMark(b.name, "s"), h("span", { className: "cv-ell" }, b.name), bar(b.n * 100 / bmax, b.isOwn ? "var(--you)" : "var(--cv-dim)"), h("span", { className: "cv-num" }, String(b.n))))) : brands.append(empty("No search named a tracked brand."));
+  s.brands.length ? s.brands.forEach((b) => brands.append(h("div", { className: `cv-bl${b.isOwn ? " you" : ""}` }, brandMark(b.name, "s"), h("span", { className: "cv-ell" }, b.name), bar(b.n * 100 / bmax, b.isOwn ? "var(--you)" : "var(--cv-dim)"), h("span", { className: "cv-num" }, String(b.n))))) : brands.append(empty("No search mentioned a tracked brand."));
   const ex = card("", h("h4", { className: "cv-h4" }, "Same prompt, each engine"), s.example ? h("p", { className: "cv-muted" }, "For ", promptLink(s.example.prompt)) : "");
   if (s.example) s.example.byEngine.forEach((x) => ex.append(h("div", { className: "cv-ex" }, engineMark(x.engine), h("div", { className: "cv-stack" }, ...x.queries.map((q) => h("span", { className: "cv-mono" }, q))))));
   else ex.append(empty("No prompt has searches from more than one engine."));
@@ -613,21 +629,21 @@ function searchesSec() {
     h("div", { className: "cv-tiles" }, tile("site: searches", String(site.count), `of ${s.total}`), tile("Sites named", String(site.domains.length), site.domains.slice(0, 3).map((d) => d.domain).join(", ")),
       tile("Your site named", site.ownTargeted ? "Yes" : "0", site.ownTargeted ? "" : "never targeted")),
     site.rows.length ? sr : "", spg.pager,
-    h("div", { className: "cv-grid3" }, ...site.byEngine.filter((e) => !e.n).map((e) => empty(e.engine === "gemini" && !e.of ? "Gemini doesn't publish its searches." : `${ENG[e.engine]} ran no site: searches in ${e.of}.`, engineMark(e.engine)))));
+    h("div", { className: "cv-grid3" }, ...site.byEngine.filter((e) => !e.n).map((e) => empty((e.engine === "gemini" || e.engine === "aimode" || e.engine === "aio") && !e.of ? `${ENG[e.engine]} doesn't publish its searches.` : `${ENG[e.engine]} ran no site: searches in ${e.of}.`, engineMark(e.engine)))));
   const a = V.ads;
   const adsCard = card("cv-ads", h("div", { className: "cv-who" }, h("span", { className: "cv-op ad" }, "AD"), h("span", { className: "cv-stack" }, h("b", {}, "Ads shown with the answers"), h("span", { className: "cv-muted" }, "ChatGPT can show a sponsored card after an answer. The other engines have no ad format."))),
     h("div", { className: "cv-tiles" }, tile("Answers with an ad", `${a.withAd}/${a.answers}`), tile("Advertisers", String(a.advertisers.length)), tile("Your brand advertising", String(a.own)), tile("Rivals advertising", String(a.rival)),
-      tile("Advertiser named in the answer", a.rows.length ? `${a.named}/${a.rows.length}` : "—"), tile("Advertiser’s site cited", a.rows.length ? `${a.cited}/${a.rows.length}` : "—")));
+      tile("Advertiser mentioned in the answer", a.rows.length ? `${a.named}/${a.rows.length}` : "—"), tile("Advertiser’s site cited", a.rows.length ? `${a.cited}/${a.rows.length}` : "—")));
   if (!a.rows.length) adsCard.append(empty(a.answers ? `No ads in this run. None of ChatGPT's ${a.answers} answers carried one.` : "No ChatGPT answers in this view.", a.engines.length ? engineMark("chatgpt") : ""));
   else {
     const at = h("div", { className: "cv-table cv-adt", role: "table", "aria-label": "Ads" });
-    at.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Advertiser", "Ad", "Prompt", "Named in answer", "Site cited", fmt("{brand} there", { brand: V.own })].map((x) => h("span", { role: "columnheader" }, x))));
+    at.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Advertiser", "Ad", "Prompt", "Mentioned in answer", "Site cited", fmt("{brand} there", { brand: V.own })].map((x) => h("span", { role: "columnheader" }, x))));
     const apg = paged("ads", a.rows, 10, () => replace("cv-searches", searchesSec));
     apg.rows.forEach((x) => {
       const b = h("button", { type: "button", className: "cv-tr cv-rowbtn", role: "row", title: "Open the answer" }, h("span", { role: "cell", className: "cv-who" }, siteMark(x.domain || x.advertiser, "m"), x.advertiser),
         h("span", { role: "cell", className: "cv-stack" }, h("span", { className: "cv-ell cv-strong" }, x.title || x.label), h("span", { className: "cv-ell cv-muted" }, x.domain)),
         h("span", { role: "cell", className: "cv-ell" }, x.prompt), h("span", { role: "cell" }, h("span", { className: `cv-badge ${x.namedInAnswer ? "good" : ""}` }, x.namedInAnswer ? "Yes" : "No")),
-        h("span", { role: "cell" }, h("span", { className: "cv-badge" }, x.siteCited ? "Yes" : "No")), h("span", { role: "cell", className: "cv-num" }, x.ownPlace ? ord(x.ownPlace) : "not named"));
+        h("span", { role: "cell" }, h("span", { className: "cv-badge" }, x.siteCited ? "Yes" : "No")), h("span", { role: "cell", className: "cv-num" }, x.ownPlace ? ord(x.ownPlace) : "not mentioned"));
       b.onclick = () => D.openCapture(x.captureId);
       at.append(b);
     });
@@ -640,7 +656,7 @@ function searchesSec() {
 
 function signalsSec(runHistory) {
   const g = V.signals;
-  const ag = card("", h("h4", { className: "cv-h4" }, "Engine agreement", h("span", { className: "cv-sub" }, "the same brand named first")),
+  const ag = card("", h("h4", { className: "cv-h4" }, "Engine agreement", h("span", { className: "cv-sub" }, "the same brand mentioned first")),
     h("div", { className: "cv-big-row" }, h("span", { className: "cv-big" }, String(g.agreement.same)), h("span", { className: "cv-muted" }, ` ${fmt("of {n} prompts", { n: g.agreement.of }, "of {n} prompt")}`)), bar(g.agreement.of ? g.agreement.same * 100 / g.agreement.of : 0, "var(--cv-ink)"));
   const dfp = paged("differ", g.agreement.differ, 8, () => replace("cv-signals", () => signalsSec(RUN_HISTORY)));
   dfp.rows.forEach((d) => ag.append(h("div", { className: "cv-differ" }, promptLink(d.text), ...d.firsts.filter((f) => f.first).map((f) => h("span", { className: "cv-who" }, engineMark(f.engine, "s"), brandMark(f.first, "s"), f.first)))));
@@ -650,12 +666,12 @@ function signalsSec(runHistory) {
   bt.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Engine", "Searches", "Pages read", "Pages cited"].map((x) => h("span", { role: "columnheader" }, x))));
   // Gemini doesn't publish its searches: "not published", as the overview
   // says, not "0 (0)", which read as "never searched" (1.0.2).
-  g.breadth.forEach((x) => bt.append(h("div", { className: "cv-tr", role: "row" }, h("span", { role: "cell", className: "cv-who" }, engineMark(x.engine), ENG[x.engine]), ...[["searches"], ["read"], ["cited"]].map(([k]) => h("span", { role: "cell", className: "cv-num" }, k === "searches" && x.engine === "gemini" && !x.totals[k] ? "not published" : `${x[k]} (${x.totals[k]})`)))));
+  g.breadth.forEach((x) => bt.append(h("div", { className: "cv-tr", role: "row" }, h("span", { role: "cell", className: "cv-who" }, engineMark(x.engine), ENG[x.engine]), ...[["searches"], ["read"], ["cited"]].map(([k]) => h("span", { role: "cell", className: "cv-num" }, k === "searches" && (x.engine === "gemini" || x.engine === "aimode") && !x.totals[k] ? "not published" : `${x[k]} (${x.totals[k]})`)))));
   br.append(bt);
   const KL = { shopping: "Shopping", info: "Informational", local: "Local", images: "Image-led", memory: "From memory" };
   const [kb, kl] = mixBar(g.kinds.map((k) => ({ label: KL[k.id] || k.id, n: k.n, c: `var(--ak-${k.id}, var(--kind-other))` })));
   const tiles = h("div", { className: "cv-tiles" },
-    tile(ownSiteLabel(), `${g.ownSite.citations}`, `of ${g.ownSite.of} citations`, brandMark(V.own, "s")),
+    // Your own site is on Sources (1.0.6: it was on both).
     tile("Coverage gaps", String(g.gaps.length), "answers without you that name two or more rivals"),
     tile("First product card", `${g.firstCard.own}`, `of ${g.firstCard.of} answers with cards`));
   const gpp = paged("gaps", g.gaps, 8, () => replace("cv-signals", () => signalsSec(RUN_HISTORY)));
@@ -671,7 +687,7 @@ function signalsSec(runHistory) {
       h("span", { role: "cell" }, bar(x.sent ? x.answered * 100 / x.sent : 0, `var(--eng-${x.engine})`)),
       h("span", { role: "cell" }, h("span", { className: `cv-badge ${notes.length ? (x.answered ? "warn" : "bad") : "good"}` }, notes.length ? notes.join(" · ") : "All answered"))));
   });
-  return section("cv-signals", "Signals and data quality", "", h("div", { className: "cv-grid2" }, ag, h("div", { className: "cv-stack gap" }, br, card("", h("h4", { className: "cv-h4" }, "Kinds of answer"), kb, kl))), tiles, gaps,
+  return section("cv-signals", "Signals and data quality", "", h("div", { className: "cv-grid2" }, ag, h("div", { className: "cv-stack gap" }, /* search breadth: the By engine table on Overview (1.0.6) */ void br || "", card("", h("h4", { className: "cv-h4" }, "Kinds of answer"), kb, kl))), tiles, gaps,
     card("", h("h4", { className: "cv-h4" }, "Data quality"), h("div", { className: "cv-scroll" }, qt)), runHistory ? card("", runHistory) : "");
 }
 
@@ -713,9 +729,9 @@ function runsSec() {
     if (!c || !c.compared) { body.append(card("", empty("These two runs have no prompt answered on the same engine in both, so there is nothing to set side by side."))); return; }
     body.append(h("div", { className: "cv-tiles" },
       tile("Compared", String(c.compared), "prompt × engine answered in both"),
-      tile("Better for you", String(c.summary.better), "placed higher, or newly named"),
+      tile("Better for you", String(c.summary.better), "placed higher, or newly mentioned"),
       tile("Worse for you", String(c.summary.worse), "placed lower, or dropped"),
-      tile("First place changed", String(c.summary.firstChanged), "a different brand named first")));
+      tile("First place changed", String(c.summary.firstChanged), "a different brand mentioned first")));
     const bt = h("div", { className: "cv-table cv-runbrands", role: "table", "aria-label": "Brands in each run" });
     bt.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Brand", "Visibility", "", "Change", "Avg place", ""].map((x) => h("span", { role: "columnheader" }, x))));
     c.brands.forEach((b) => {
@@ -733,7 +749,7 @@ function runsSec() {
     const rows = c.rows.filter((r) => filt === "all" || r.change !== "same" || r.firstChanged || r.gained.length || r.lost.length);
     const pg = paged("runrows", rows, 12, () => replace("cv-runs", runsSec));
     const pt = h("div", { className: "cv-table cv-runrows", role: "table", "aria-label": "Prompts in each run" });
-    pt.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Prompt", "Engine", "You", "Named first", "Came in / dropped"].map((x) => h("span", { role: "columnheader" }, x))));
+    pt.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Prompt", "Engine", "You", "Mentioned first", "Came in / dropped"].map((x) => h("span", { role: "columnheader" }, x))));
     pg.rows.forEach((r) => pt.append(h("div", { className: `cv-tr cv-run-${r.change}`, role: "row" },
       h("span", { role: "cell" }, promptLink(r.prompt, r.b.captureId)),
       h("span", { role: "cell", className: "cv-who" }, engineMark(r.engine, "s"), ENG[r.engine] || r.engine),
@@ -775,7 +791,7 @@ let SRC_DRILL = null, RUN_HISTORY = null, PANEL = null, TABS = null, restoredTab
 
 function tabBar() {
   const counts = sectionCounts(V);
-  const bar = h("div", { className: "cv-tabs", role: "tablist", "aria-label": "Sections" });
+  const bar = h("div", { className: "cv-tabs", role: "tablist", "aria-label": "Sections", "aria-orientation": document.body.classList.contains("tab") ? "vertical" : "horizontal", });
   CV_SECTIONS.forEach(([id, label]) => {
     const on = id === S.section;
     const b = h("button", { type: "button", role: "tab", className: `cv-tab${on ? " on" : ""}`, id: `${id}-tab`, "aria-selected": on ? "true" : "false", "aria-controls": "cvPanel", tabIndex: on ? 0 : -1, "data-section": id }, label);
@@ -783,12 +799,14 @@ function tabBar() {
     b.onclick = () => goSection(id);
     bar.append(b);
   });
+  // At the end of the row: panel.js's Dashboard / Classic board switch (1.0.6).
+  if (D.tabsEnd) { const x = D.tabsEnd(); if (x) bar.append(x); }
   // Arrow keys move between tabs, as a tab list does.
   bar.onkeydown = (e) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+    if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
     const i = CV_SECTIONS.findIndex(([id]) => id === S.section);
-    const n = e.key === "Home" ? 0 : e.key === "End" ? CV_SECTIONS.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + CV_SECTIONS.length) % CV_SECTIONS.length;
+    const n = e.key === "Home" ? 0 : e.key === "End" ? CV_SECTIONS.length - 1 : (i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1) + CV_SECTIONS.length) % CV_SECTIONS.length;
     goSection(CV_SECTIONS[n][0]);
     document.getElementById(`${CV_SECTIONS[n][0]}-tab`)?.focus();
   };
@@ -816,8 +834,10 @@ export function goSection(id) {
   TABS = tabs;
   PANEL.replaceChildren(SECTION_FN[id]());
   PANEL.setAttribute("aria-labelledby", `${id}-tab`);
-  // A new section starts at its top, with the tabs still in sight.
-  if (changed) {
+  // A new section starts at its top, with the tabs still in sight (in the
+  // side menu, the page goes back to the section's top).
+  if (changed && TABS.closest(".cv-layout")) { const top = PANEL.getBoundingClientRect().top; if (top < 0) PANEL.scrollIntoView({ block: "start" }); }
+  else if (changed) {
     const top = TABS.getBoundingClientRect().top;
     if (top < 0 || top > window.innerHeight * 0.6) TABS.scrollIntoView({ block: "start" });
   }
@@ -830,5 +850,8 @@ export function renderCampaignView(box, view, deps, { sourcesDrill, runHistory }
   if (!restoredTab) { restoredTab = true; try { const saved = localStorage.getItem("cito-cv-section"); if (saved && SECTION_FN[saved]) S.section = saved; } catch (_) { /* default */ } }
   TABS = tabBar();
   PANEL = h("div", { className: "cv-panel", id: "cvPanel", role: "tabpanel", "aria-labelledby": `${S.section}-tab` }, SECTION_FN[S.section]());
-  box.append(TABS, PANEL);
+  // The full tab lists the sections down the side of the results (1.0.6),
+  // left or right; the popup keeps them in a row above.
+  if (document.body.classList.contains("tab")) box.append(h("div", { className: "cv-layout" }, TABS, PANEL));
+  else box.append(TABS, PANEL);
 }

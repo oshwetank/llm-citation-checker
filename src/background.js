@@ -15,6 +15,7 @@
 import { probeIsRead } from "./lib/geminiChannel.js";
 import { createAiService } from "./aiService.js";
 import { db } from "./lib/db.js";
+import { toLight } from "./lib/recordLight.js";
 import {
   turnBudgetMs, legEta, runTookMs, INTER_PROMPT_MIN_MS, INTER_PROMPT_MAX_MS, nextGapMs,
   CONCURRENT_TABS_PER_ENGINE, tabsForEngine, LEG_START_STAGGER_MS, shardPrompts,
@@ -45,6 +46,7 @@ import { indexFor } from "./lib/passages.js";
 import { answerKey, sameAnswer, mergeAnswers, SAME_ANSWER_WINDOW_MS, SAME_REPLY_WINDOW_MS } from "./lib/sameAnswer.js";
 import { campaignBoard, brandDetail } from "./lib/campaignBoard.js";
 import { campaignView } from "./lib/campaignView.js";
+import { dashRecords, dashSearch } from "./lib/campaignDash.js";
 import { campaignInsights } from "./lib/insights.js";
 import { ENGINES as HANDOFF_ENGINES } from "./lib/contextPack.js";
 import { adapt as adaptChatGpt, cleanPassage } from "./adapters/chatgpt.js";
@@ -53,6 +55,7 @@ import { adapt as adaptGemini } from "./adapters/gemini.js";
 import { adapt as adaptPerplexity } from "./adapters/perplexity.js";
 import { adapt as adaptGrok } from "./adapters/grok.js";
 import { adapt as adaptAiMode } from "./adapters/aimode.js";
+import { adapt as adaptAio } from "./adapters/aio.js";
 import { adaptPageCopy, isPageCopy } from "./adapters/pageCopy.js";
 import { cleanPrompt } from "./lib/promptText.js";
 import {
@@ -78,6 +81,7 @@ const ADAPTERS = {
   perplexity: adaptPerplexity,
   grok: adaptGrok,
   aimode: adaptAiMode,
+  aio: adaptAio,
 };
 
 const AI_TAB_MATCHES = [
@@ -100,7 +104,10 @@ const DEFAULT_SETTINGS = {
   // URLs let cited domains be attributed to the right brand.
   myBrand: { name: "", url: "" },
   competitors: [], // [{ name, url }]
-  debugCapture: false,
+  // On from install (1.0.6, asked: "why can't we have debugger and all of
+  // these things switched on from the start?"). It keeps the newest 3000
+  // network events as addresses and key names, never prompts or answers.
+  debugCapture: true,
   // The slower, safer pace (lib/pacing.js, 1.0.5): off = every engine fast.
   carefulPace: false,
   // Pause capture (0.66.0): the switch at the top of the popup and the tab.
@@ -140,6 +147,12 @@ async function getSettings() {
   if (settingsCache) return settingsCache;
   const got = await chrome.storage.local.get("lcfcSettings");
   settingsCache = { ...DEFAULT_SETTINGS, ...(got.lcfcSettings || {}) };
+  // 1.0.6: the capture debugger is on for everyone once, whatever was stored
+  // (it has no switch in Settings any more).
+  if (!settingsCache.debugOn106) {
+    settingsCache = { ...settingsCache, debugCapture: true, debugOn106: true };
+    try { await chrome.storage.local.set({ lcfcSettings: settingsCache }); } catch (_) { /* next time */ }
+  }
   return settingsCache;
 }
 async function setSettings(patch) {
@@ -235,22 +248,18 @@ const AIMODE_SCRIPTS = [
   { id: "aimode-iso", matches: AIMODE_MATCHES, js: ["src/content-iso.js"], runAt: "document_start", persistAcrossSessions: true },
 ];
 /** Register or remove AI Mode's page scripts to match the setting and the permission. */
+/* 1.0.6: AI Mode is on from install, its page scripts in manifest.json like
+ * the other engines' (no switch, no permission prompt). The scripts 1.0.5
+ * registered at run time for those who turned it on are removed, so a page
+ * doesn't get both. */
 async function syncAiModeScripts() {
   try {
-    const { aimodeOn } = await chrome.storage.local.get("aimodeOn");
-    const granted = await chrome.permissions.contains({ origins: AIMODE_MATCHES });
     const have = (await chrome.scripting.getRegisteredContentScripts({ ids: AIMODE_SCRIPTS.map((x) => x.id) })).map((x) => x.id);
-    if (aimodeOn && granted) {
-      const missing = AIMODE_SCRIPTS.filter((x) => !have.includes(x.id));
-      if (missing.length) await chrome.scripting.registerContentScripts(missing);
-    } else if (have.length) {
-      await chrome.scripting.unregisterContentScripts({ ids: have });
-    }
-    return { ok: true, on: !!(aimodeOn && granted), granted };
-  } catch (e) { logErr("aimode:scripts", e); return { ok: false, error: String(e && e.message || e) }; }
+    if (have.length) await chrome.scripting.unregisterContentScripts({ ids: have });
+    return { ok: true, on: true, granted: true };
+  } catch (e) { logErr("aimode:scripts", e); return { ok: true, on: true }; }
 }
-chrome.permissions?.onAdded?.addListener(() => { syncAiModeScripts(); });
-chrome.permissions?.onRemoved?.addListener(() => { syncAiModeScripts(); });
+chrome.runtime.onInstalled?.addListener(() => { syncAiModeScripts(); });
 chrome.runtime.onStartup?.addListener(() => { syncAiModeScripts(); });
 
 // Google's robot check: an AI Mode run tab that lands on /sorry/ pauses AI
@@ -260,9 +269,13 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   const url = info.url || (tab && tab.url) || "";
   if (!loader.running || !/^https:\/\/www\.google\.[a-z.]+\/sorry\//i.test(url)) return;
   const found = legForTab(tabId);
-  if (!found || found.plat !== "aimode") return;
-  logEvent("run:captcha:aimode", "turn", "Google asked to confirm you're not a robot", { platform: "aimode", runId: loader.runId });
-  pauseForLimit("aimode", "Google asked to confirm you're not a robot", { manual: true }).catch((e) => logErr("aimode:captcha", e));
+  if (!found || (found.plat !== "aimode" && found.plat !== "aio")) return;
+  // Both Google engines wait for the person: the check is for the whole of Google.
+  for (const plat of ["aimode", "aio"]) {
+    if (!loader.platforms || !loader.platforms[plat]) continue;
+    logEvent(`run:captcha:${plat}`, "turn", "Google asked to confirm you're not a robot", { platform: plat, runId: loader.runId });
+    pauseForLimit(plat, "Google asked to confirm you're not a robot", { manual: true }).catch((e) => logErr(`${plat}:captcha`, e));
+  }
 });
 
 // Whether a message from an engine page is dropped because capture is
@@ -423,8 +436,30 @@ async function importCampaignBundle(bundle, { from = "" } = {}) {
   return { ok: true, profileId: out.profile.id, name: out.profile.name, counts: { prompts: out.prompts.length, runs: out.runs.length, answers: out.records.length } };
 }
 
+/* AI Mode and AI Overviews join every campaign made before them (1.0.8,
+ * approved 29 Nov 2026: "I need the AI Mode and AIO to appear … I don't want
+ * to switch it on"). Once, from each campaign's next run; earlier runs keep
+ * the engines they had, and run-vs-run compares the engines both runs had. */
+const GOOGLE_ENGINES_KEY = "googleEnginesAdded108";
+async function addGoogleEnginesOnce() {
+  const got = await chrome.storage.local.get(GOOGLE_ENGINES_KEY);
+  if (got[GOOGLE_ENGINES_KEY]) return;
+  for (const p of await db.getAll("profiles")) {
+    const engines = Array.isArray(p.engines) ? p.engines : [];
+    const add = ["aimode", "aio"].filter((e) => !engines.includes(e));
+    if (!add.length) continue;
+    const next = [...engines, ...add];
+    // Logged like any setup change, so Runs & setup changes shows when they joined.
+    const changes = p.locked ? [...(p.changes || []), { at: Date.now(), kind: "engines", detail: `${engines.join(", ")} → ${next.join(", ")}` }] : p.changes;
+    await db.put("profiles", { ...p, engines: next, changes });
+  }
+  await chrome.storage.local.set({ [GOOGLE_ENGINES_KEY]: Date.now() });
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
   if (details && details.reason === "update") repairOnce().catch((e) => logErr("repair", e));
+  if (details && details.reason === "update") addGoogleEnginesOnce().catch((e) => logErr("addGoogleEngines", e));
+  if (details && details.reason === "update") startRedetect().catch((e) => logErr("redetect", e));
   // An update or reload of the extension is the same browser session: its
   // tabs keep their ids. Chrome clears session storage all the same, so the
   // run's session nonce no longer matched and a run in flight was restored
@@ -501,7 +536,10 @@ function platformFromUrl(url) {
   if (/perplexity\.ai|\/api\/sse\/query|\/api\/thread|\/rest\/queries/i.test(u)) return "perplexity";
   if (/grok\.com|x\.com\/i\/grok|app-chat\/conversations/i.test(u)) return "grok";
   if (/chatgpt\.com|chat\.openai\.com|backend-api/i.test(u)) return "chatgpt";
-  // Google AI Mode (1.0.5): its page and its answer requests.
+  // Google AI Mode (1.0.5): its page and its answer requests. AI Overviews
+  // (1.0.8): an ordinary results page (no udm=50) and its /async/folsrch.
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/async\/folsrch/i.test(u)) return "aio";
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/search\b/i.test(u) && !/[?&]udm=50(?:&|$)/.test(u)) return "aio";
   if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/(?:search|async\/fol)/i.test(u)) return "aimode";
   return "chatgpt";
 }
@@ -1010,20 +1048,28 @@ async function onPageInteraction(p) {
 }
 
 let offscreenReady = null;
+// One opening at a time (1.0.7): the page closes itself when idle, and two
+// callers arriving together (Ask, the labelling queue, a download) each saw
+// it closed during an await and each created it; the second failed with
+// "Only a single offscreen document may be created" (laya-ui.test).
+let offscreenOpening = null;
 async function ensureOffscreen() {
   if (!chrome.offscreen) throw new Error("no offscreen API");
   // The page closes itself when idle (0.74.0, ui/offscreen.js), which frees
   // the AI model's memory; then it is opened again here on demand.
-  if (offscreenReady && chrome.runtime.getContexts) {
-    try { if (!(await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length) offscreenReady = null; } catch (_) { /* keep */ }
-  }
-  if (offscreenReady) return offscreenReady;
-  offscreenReady = (async () => {
-    const has = chrome.runtime.getContexts ? (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length > 0 : false;
-    if (!has) await chrome.offscreen.createDocument({ url: "ui/offscreen.html", reasons: ["DOM_PARSER"], justification: "Read the text of the pages an answer cited" });
+  if (offscreenOpening) return offscreenOpening;
+  offscreenOpening = (async () => {
+    const has = chrome.runtime.getContexts
+      ? (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length > 0
+      : !!offscreenReady;
+    if (!has) {
+      try { await chrome.offscreen.createDocument({ url: "ui/offscreen.html", reasons: ["DOM_PARSER"], justification: "Read the text of the pages an answer cited" }); }
+      catch (e) { if (!/single offscreen document/i.test(String(e && e.message))) throw e; }
+    }
+    offscreenReady = true;
   })();
-  try { await offscreenReady; } catch (e) { offscreenReady = null; throw e; }
-  return offscreenReady;
+  try { await offscreenOpening; } catch (e) { offscreenReady = null; throw e; } finally { offscreenOpening = null; }
+  return true;
 }
 // Close and reopen the offscreen document (0.70.0): the AI runtime there
 // can't change from the graphics chip to the processor once it has tried.
@@ -1166,7 +1212,23 @@ async function readCitedPages(captureId, { force = false, manual = false } = {})
  * under the earliest copy's id; the copies it absorbed are dropped from
  * "derived". Every raw copy stays, so a reprocess rebuilds the same merge,
  * and deleting or pruning the record removes them with it (dropCapture). */
-async function settleSameAnswer(record) {
+/* One at a time (1.0.8). Two copies of a ChatGPT answer stored 2 s apart
+ * (live run, 28 Nov 2026) each looked for the other before it was written,
+ * so both stayed. In turn, the second finds the first. A record an earlier
+ * settle already folded away comes back as the record that holds it. */
+let settleChain = Promise.resolve();
+function settleSameAnswer(record) {
+  const run = settleChain.then(async () => {
+    if (record && record.captureId && !(await db.get("derived", record.captureId))) {
+      const near = await db.getByTimeRange("derived", (record.capturedAt || 0) - SAME_ANSWER_WINDOW_MS, (record.capturedAt || 0) + SAME_ANSWER_WINDOW_MS);
+      return near.find((r) => (r.mergedFrom || []).includes(record.captureId)) || record;
+    }
+    return settleSameAnswerNow(record);
+  });
+  settleChain = run.catch(() => {});
+  return run;
+}
+async function settleSameAnswerNow(record) {
   const key = answerKey(record);
   if (!key || !record.capturedAt) return record;
   // A reply id joins copies however far apart (lib/sameAnswer.js).
@@ -1272,6 +1334,50 @@ async function reprocessSignedOutChatGpt() {
   }
   logEvent("repair:signed-out-chatgpt", "capture", `read ${n} signed-out ChatGPT captures again`, { count: n });
   return n;
+}
+
+/* Old answers read again with this version's rules (1.0.8). One message
+ * that re-read all 9,000-odd captures ran past the 5 minutes Chrome gives a
+ * worker for one event and never finished, so old answers kept brands like
+ * "Weight" and shop names. Now the minute heartbeat reads them in slices of
+ * about 40 s, oldest first, keeps its place in storage, and waits while a
+ * campaign run is going. Started once by the update to 1.0.8. */
+const REDETECT_KEY = "redetect108";
+const REDETECT_SLICE_MS = 40000;
+async function startRedetect() {
+  const got = await chrome.storage.local.get(REDETECT_KEY);
+  if (got[REDETECT_KEY]) return;
+  await chrome.storage.local.set({ [REDETECT_KEY]: { cursor: 0, startedAt: Date.now(), done: false } });
+  redetectTick().catch((e) => logErr("redetect", e));
+}
+let redetecting = false;
+async function redetectTick() {
+  if (redetecting) return;
+  const got = await chrome.storage.local.get(REDETECT_KEY);
+  const st = got[REDETECT_KEY];
+  if (!st || st.done) return;
+  const snap = (await chrome.storage.local.get(LOADER_STATE_KEY))[LOADER_STATE_KEY];
+  if (snap && snap.running) return; // a run's answers come first
+  redetecting = true;
+  try {
+    const settings = await getSettings();
+    const timed = await db.getAllKeysSortedByTime("raw", Number.MAX_SAFE_INTEGER);
+    const seen = new Set(timed);
+    const ids = [...timed, ...(await db.getAllKeys("raw")).filter((k) => !seen.has(k))];
+    const t0 = Date.now();
+    let i = st.cursor || 0;
+    for (; i < ids.length && Date.now() - t0 < REDETECT_SLICE_MS; i++) {
+      try { const row = await db.get("raw", ids[i]); if (row) await deriveAndStore(row, undefined, settings); } catch (_) { /* keep going */ }
+    }
+    const done = i >= ids.length;
+    await chrome.storage.local.set({ [REDETECT_KEY]: { ...st, cursor: i, total: ids.length, done, ...(done ? { finishedAt: Date.now() } : {}) } });
+    if (done) {
+      logEvent("repair:redetect108", "capture", `read ${ids.length} stored captures again with 1.0.8's rules`, { count: ids.length });
+      broadcast({ type: "capture-updated" });
+    }
+  } finally {
+    redetecting = false;
+  }
 }
 
 async function reprocessAll() {
@@ -1608,6 +1714,8 @@ chrome.alarms?.onAlarm?.addListener((alarm) => {
     heartbeatTick().catch((err) => logErr("heartbeatTick", err));
     // Answers left in the AI queue by a closed browser are picked up again.
     aiSvc.kick();
+    // Old answers read again with 1.0.8's rules, a slice a minute.
+    redetectTick().catch((err) => logErr("redetect", err));
   }
 });
 
@@ -2110,6 +2218,7 @@ function engineBaseUrl(plat) {
   if (plat === "perplexity") return "https://www.perplexity.ai/";
   if (plat === "grok") return "https://grok.com/";
   if (plat === "aimode") return "https://www.google.com/search?udm=50";
+  if (plat === "aio") return "https://www.google.com/search";
   return "https://chatgpt.com/";
 }
 
@@ -2122,6 +2231,7 @@ const ENGINE_HOSTS = {
   perplexity: ["perplexity.ai", "www.perplexity.ai"],
   grok: ["grok.com", "x.com"],
   aimode: ["www.google.com", "google.com"],
+  aio: ["www.google.com", "google.com"],
 };
 
 /**
@@ -2322,7 +2432,7 @@ async function resumeFromSnapshot(snap) {
   if (Object.values(loader.platforms).every((pd) => pd.legs.every((leg) => leg.idx >= leg.prompts.length))) {
     loader.running = false;
     syncGeoRun("done");
-    startNextQueued();
+    queueAutoRetry().finally(startNextQueued);
     notifyRunComplete();
     closeRunTabs();
   }
@@ -2670,7 +2780,7 @@ async function loaderRunLeg(plat, leg) {
     if (allDone) {
       loader.running = false;
       syncGeoRun("done");
-      startNextQueued();
+      queueAutoRetry().finally(startNextQueued);
       notifyRunComplete();
       closeRunTabs();
     }
@@ -2737,7 +2847,7 @@ async function loaderRunLeg(plat, leg) {
   const qKey = plat === "gemini" ? "lcfcq" : "q";
   const base = engineBaseUrl(plat);
   const url = `${base}${base.includes("?") ? "&" : "?"}${qKey}=${q}&lcfc=1&lcfctok=${leg.token}${search}`;
-  if (plat === "aimode") leg.sentTimes = [...(leg.sentTimes || []).filter((t) => Date.now() - t < 3600000), Date.now()];
+  if (plat === "aimode" || plat === "aio") leg.sentTimes = [...(leg.sentTimes || []).filter((t) => Date.now() - t < 3600000), Date.now()];
 
   // Marks how long to IGNORE this tab's own navigation events for — see the
   // chrome.tabs.onUpdated listener below for why this has to be time-based
@@ -3071,7 +3181,7 @@ async function loaderStart(prompts, options) {
     const pick = only ? (only[plat] || []).filter((i) => Number.isInteger(i) && i >= 0 && i < clean.length) : null;
     if (pick && !pick.length) continue;
     const list = pick ? pick.map((i) => clean[i]) : clean;
-    const shards = shardPrompts(list, tabsForEngine(plat, { careful: !!loader.options.careful })).filter((s) => s.prompts.length > 0);
+    const shards = shardPrompts(list, tabsForEngine(plat, { careful: !!loader.options.careful, deviceMemory: globalThis.navigator && navigator.deviceMemory })).filter((s) => s.prompts.length > 0);
     const legs = [];
     for (const shard of shards) {
       const created = windowId
@@ -3185,6 +3295,25 @@ async function enqueueRun(profileId, runOpts) {
   await chrome.storage.local.set({ [RUN_QUEUE_KEY]: q });
   return { ok: true, queued: true, position: q.findIndex((x) => x.profileId === profileId) + 1 };
 }
+/* The prompts a run couldn't get, asked once more by themselves (1.0.7,
+ * asked: "automatically run the failed prompts after the complete run so
+ * that the user can come to a complete report"). Only after a run that
+ * finished by itself (Stop is a choice), only once (a retry never queues
+ * another), and first in the queue, where "Retry missing" would have put
+ * it: the run's tabs close, then it starts like any queued run. */
+async function queueAutoRetry() {
+  try {
+    const geo = loader.options && loader.options.geo;
+    if (!geo || !geo.runId || geo.retryBase || (loader.options && loader.options.noAutoRetry)) return;
+    const q = await loadRunQueue();
+    if (q.some((x) => x.runOpts && x.runOpts.retryRunId === geo.runId)) return;
+    const profile = await db.get("profiles", geo.profileId);
+    if (!profile) return;
+    q.unshift({ profileId: geo.profileId, runOpts: { retryRunId: geo.runId, skipAuthCheck: true }, name: profile.name || "", queuedAt: Date.now(), autoRetry: true });
+    await chrome.storage.local.set({ [RUN_QUEUE_KEY]: q });
+    logEvent("run:auto-retry", "turn", `queued the missing answers of "${profile.name || geo.profileId}" to be asked once more`, { profileId: geo.profileId, runId: geo.runId });
+  } catch (e) { logErr("run:auto-retry", e); }
+}
 let startingQueued = false;
 function startNextQueued() {
   if (startingQueued) return;
@@ -3204,6 +3333,7 @@ function startNextQueued() {
           logEvent("run:queue-start", "turn", `started the queued campaign "${next.name || next.profileId}"`, { profileId: next.profileId });
           break;
         }
+        if (next.autoRetry && res && /Nothing is missing/.test(res.error || "")) { logEvent("run:auto-retry", "turn", "nothing was missing: no retry needed", { profileId: next.profileId }); continue; }
         logErr("run:queue-start", (res && res.error) || "couldn't start", { profileId: next.profileId });
       }
     } catch (e) {
@@ -3494,6 +3624,19 @@ function loaderOnCapture(tabId, record, end) {
   const gotPrompt = normPrompt(record && record.userPrompt);
   if (wantPrompt && gotPrompt) {
     if (!promptTextMatches(wantPrompt, gotPrompt)) {
+      // The answer to a question this leg already gave up on (a turn that
+      // timed out at 90 s and finished later): it is stored, so that turn is
+      // answered after all. A live run of 28 Nov 2026 counted 6 such turns
+      // on ChatGPT and Grok as failed while all 12 answers were saved.
+      const lateIdx = (leg.prompts || []).findIndex((p, i) => i < leg.idx && leg.outcomes && leg.outcomes[i] && leg.outcomes[i].status === "failed" && promptTextMatches(normPrompt(p), gotPrompt));
+      if (lateIdx >= 0) {
+        leg.outcomes[lateIdx] = { status: "ok", late: true, at: Date.now() };
+        leg.failed = Math.max(0, (leg.failed || 0) - 1);
+        loader.errors = Math.max(0, (loader.errors || 0) - 1);
+        logEvent(`run:late-answer:${plat}`, "turn", "an answer arrived after its turn timed out; counted as answered", { platform: plat, promptIndex: geoIdxOf(leg, lateIdx), runId: loader.runId });
+        persistLoaderState().catch(() => {});
+        return;
+      }
       logErr(`run:late-capture:${plat}`, "capture did not match the prompt in flight", {
         platform: plat,
         promptIndex: geoIdxOf(leg, leg.idx),
@@ -3584,12 +3727,7 @@ function latestRunsOf(all) {
 
 // Strip heavy fields for list/aggregate views. The full record (with answerText)
 // is fetched per capture by `get-record` when Analyze opens it.
-function toLight(r) {
-  const { answerText, platformSpecific, ...rest } = r;
-  const ps = platformSpecific || {};
-  const { reasoning, ...psLight } = ps;
-  return { ...rest, platformSpecific: psLight, hasAnswerText: !!(answerText && answerText.length) };
-}
+// toLight() moved to src/lib/recordLight.js (1.0.8), shared with the panel's own read.
 
 const EXT_BASE = chrome.runtime.getURL("");
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -4423,6 +4561,40 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           });
           break;
         }
+        // The campaign dashboard (1.0.6, lib/campaignDash.js): every answer of
+        // the campaign as a small row, once; the panel filters, sorts and draws
+        // from them without coming back. Runs still going are left out, as on
+        // the board.
+        case "campaign-dash": {
+          const profile = await db.get("profiles", msg.profileId);
+          if (!profile) { sendResponse({ ok: false, error: "Campaign not found." }); break; }
+          const runs = (await db.getAll("geoRuns")).filter((r) => r.profileId === msg.profileId);
+          const live = new Set(runs.filter((r) => r.status === "running").map((r) => r.id));
+          const all = selectTracked(await db.getAll("derived"), { profileId: msg.profileId }).filter((x) => !(x.geo && live.has(x.geo.runId)));
+          const brands = effectiveTrackedBrands(profile, all);
+          const prompts = (await db.getAll("trackedPrompts")).filter((p) => p.profileId === msg.profileId)
+            .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          const data = dashRecords(all, { brands, prompts, runs: runs.filter((r) => !live.has(r.id)), engines: profile.engines || [] });
+          // Brands the answers mention that aren't on the list, offered on the
+          // Competitive set page (1.0.8: the classic board's Brands tab had them).
+          const listed = new Set([profile.brand && profile.brand.name, ...(profile.competitors || []).map((c) => c && c.name)].filter(Boolean).map((n) => String(n).toLowerCase()));
+          // The run history and the setup's changes (1.0.8, "Runs & setup changes").
+          data.history = {
+            runs: runs.map((r) => ({ id: r.id, startedAt: r.startedAt || 0, finishedAt: r.finishedAt || null, status: r.status || "", engines: r.engines || [], expected: r.expected || 0, captured: r.captured || 0, failed: r.failed || 0, tookMs: runTookMs(r) })),
+            changes: (profile.changes || []).map((c) => ({ at: c.at, kind: c.kind, name: c.name, detail: c.detail })),
+          };
+          data.suggested = autoCompetitorsFrom(all, profile).map((b) => b.name).filter((n) => !listed.has(String(n).toLowerCase())).slice(0, 12);
+          sendResponse({ ok: true, data });
+          break;
+        }
+        // Answer search on the dashboard: the passages that say the phrase.
+        case "campaign-dash-search": {
+          const runs = (await db.getAll("geoRuns")).filter((r) => r.profileId === msg.profileId);
+          const live = new Set(runs.filter((r) => r.status === "running").map((r) => r.id));
+          const all = selectTracked(await db.getAll("derived"), { profileId: msg.profileId }).filter((x) => !(x.geo && live.has(x.geo.runId)));
+          sendResponse({ ok: true, hits: dashSearch(all, String(msg.q || "").slice(0, 200)) });
+          break;
+        }
         // Two runs of a campaign side by side (0.80.0, lib/runCompare.js).
         case "campaign-run-compare": {
           const profile = await db.get("profiles", msg.profileId);
@@ -5241,7 +5413,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "ai-test-model": {
           const host = String((msg.model || {}).host || "");
           if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/$/.test(host)) { sendResponse({ ok: false, error: "local addresses only" }); break; }
-          await aiSvc.setState({ custom: { repo: String(msg.model.repo), host, dtype: msg.model.dtype || "fp32", label: "Test model", ...(Array.isArray(msg.model.script) ? { script: msg.model.script.map(String) } : {}) }, tier: null, downloadedAt: null });
+          await aiSvc.setState({ custom: { repo: String(msg.model.repo), host, dtype: msg.model.dtype || "fp32", label: "Test model", ...(Array.isArray(msg.model.script) ? { script: msg.model.script.map(String) } : {}) }, tier: null, downloadedAt: null, askReword: !!msg.model.askReword });
           sendResponse({ ok: true });
           break;
         }

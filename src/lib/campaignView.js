@@ -28,10 +28,14 @@ import { siteKindOf, normDomain } from "./siteKind.js";
 import { answerKind, adsView, resultPositions } from "./analyzeView.js";
 import { parseQueryOperators } from "./fanout.js";
 
-const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 const pctOf = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 const answered = (r) => (r.answerChars || 0) > 0;
+// AI Overviews (1.0.8): Google showed no overview for the search. A finding,
+// not a failure: not missing, not retried, and out of visibility (there was
+// no answer to be named in).
+export const noOverview = (r) => !!r && r.platform === "aio" && !((r.answerChars || 0) > 0) && !!(r.platformSpecific && r.platformSpecific.overview && r.platformSpecific.overview !== "shown");
 const queriesOf = (rec) => ["search", "shopping", "image"].flatMap((lane) => (((rec.fanout || {})[lane]) || [])
   .map((q) => ({ lane, text: String(typeof q === "string" ? q : (q && q.query) || "").trim() }))).filter((q) => q.text);
 const countBy = (xs, f) => xs.reduce((m, x) => { const k = f(x); m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
@@ -142,7 +146,7 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
     if (prev && prev.answered && !answered(r)) continue;
     p.cells[r.platform] = answered(r)
       ? { answered: true, pos: placeOf(r, own.name), first: firstOf(r), captureId: r.captureId || null, rec: r }
-      : { answered: false, limit: !!usageLimitOf(r), captureId: r.captureId || null };
+      : { answered: false, noOverview: noOverview(r), limit: !!usageLimitOf(r), captureId: r.captureId || null };
     for (const q of queriesOf(r)) if (!p.queries.some((x) => x.text === q.text && x.engine === r.platform)) p.queries.push({ engine: r.platform, ...q });
   }
   const useTags = [...pmap.values()].some((p) => p.tags.length);
@@ -154,7 +158,7 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
     const topCard = done.flatMap((c) => c.rec.products || []).find((c) => cardIsBrand(c, own.name));
     return {
       id: p.id, text: p.text, tags: p.tags, topic: topicOf(p), topicId: useTags ? null : themeIdOf(p.text),
-      cells: cells.map((c) => (c ? { answered: c.answered, limit: !!c.limit, pos: c.pos || null, first: c.first || null, captureId: c.captureId } : null)),
+      cells: cells.map((c) => (c ? { answered: c.answered, noOverview: !!c.noOverview, limit: !!c.limit, pos: c.pos || null, first: c.first || null, captureId: c.captureId } : null)),
       visibility: done.length ? pctOf(named.length, done.length) : null,
       avgPos: named.length ? r1(named.reduce((s, c) => s + c.pos, 0) / named.length) : null,
       firsts: [...new Set(done.map((c) => c.first).filter(Boolean))],
@@ -176,9 +180,10 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
     const firsts = countBy(got.map(firstOf).filter(Boolean), (x) => x);
     const top = [...firsts].sort((a, b) => b[1] - a[1])[0];
     const limited = sent.filter((r) => !answered(r) && usageLimitOf(r)).length;
+    const noOverviews = sent.filter(noOverview).length;
     const planned = asked && Number.isFinite(asked[e]) ? asked[e] : 0;
     return {
-      id: e, label: ENGINE_LABEL[e], sent: Math.max(sent.length, planned), answered: got.length, limited,
+      id: e, label: ENGINE_LABEL[e], sent: Math.max(sent.length, planned), answered: got.length, limited, noOverviews,
       own: perEngine[e] ? perEngine[e][own.name] : null,
       searches: got.reduce((n, r) => n + queriesOf(r).length, 0),
       read: got.reduce((n, r) => n + (r.sources || []).length, 0),
@@ -208,7 +213,17 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
   // ---- brands
   const firstsIn = (list) => Object.fromEntries([...countBy(list.map(firstOf).filter(Boolean), (x) => x)]);
   const autoOf = new Set(brands.filter((b) => b.auto).map((b) => b.name));
-  const board = (m, list) => Object.entries(m).map(([name, x]) => ({ name, isOwn: name === own.name, auto: autoOf.has(name), ...x, firsts: firstsIn(list)[name] || 0 }))
+  // The names the answers give each brand's products in full (1.0.8):
+  // "ASICS Gel-Kayano 33 ×2", summed over the answers shown, three at most.
+  const namesIn = (list, brand) => {
+    const key = normName(brand), tally = new Map();
+    for (const r of list) for (const m of r.brandMentions || []) {
+      if (!m || !Array.isArray(m.names) || !normName(m.brand).startsWith(key)) continue;
+      for (const n of m.names) if (n && n.name) tally.set(n.name, (tally.get(n.name) || 0) + (n.count || 1));
+    }
+    return [...tally].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 3).map(([name, count]) => ({ name, count }));
+  };
+  const board = (m, list) => Object.entries(m).map(([name, x]) => ({ name, isOwn: name === own.name, auto: autoOf.has(name), ...x, firsts: firstsIn(list)[name] || 0, names: namesIn(list, name) }))
     .sort((a, b) => b.sov - a.sov || b.vis - a.vis);
   const brandsSection = {
     all: board(all, ok),
@@ -252,7 +267,20 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
     const qs = allQ.filter((q) => q.engine === e); const n = qs.length; const has = (re) => pctOf(qs.filter((q) => (typeof re === "function" ? re(q.text) : re.test(q.text))).length, n);
     return {
       // Gemini doesn't publish the searches it runs: none captured is not none run.
-      engine: e, label: ENGINE_LABEL[e], published: e !== "gemini" || n > 0, n, perPrompt: promptsSent(e) ? r1(n / promptsSent(e)) : 0,
+      // Nor do AI Mode and AI Overviews (1.0.8: their cards read "0 per prompt").
+      engine: e, label: ENGINE_LABEL[e], published: !["gemini", "aimode", "aio"].includes(e) || n > 0, n, perPrompt: promptsSent(e) ? r1(n / promptsSent(e)) : 0,
+      // What it searched, when the words aren't shown: the sites it read and
+      // the pages it cited, per answer (1.0.8, approved mockup item 2).
+      ...(() => {
+        const rs = byEngine(recs, e).filter(answered);
+        const per = (f) => (rs.length ? r1(rs.reduce((s, r) => s + f(r), 0) / rs.length) : 0);
+        const dom = (s) => String(s.domain || s.url || "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0].toLowerCase();
+        return {
+          sites: new Set(rs.flatMap((r) => (r.sources || []).map(dom)).filter(Boolean)).size,
+          sitesPer: per((r) => new Set((r.sources || []).map(dom).filter(Boolean)).size),
+          citedPer: per((r) => new Set((r.sources || []).filter((s) => s.outcome === "cited" && s.title).map((s) => s.url || s.title)).size),
+        };
+      })(),
       avgWords: n ? r1(qs.reduce((s, q) => s + words(q.text), 0) / n) : 0,
       unanswered: qs.filter((q) => !q.answered).length,
       traits: [
@@ -403,7 +431,7 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
     ownSite: { citations: citations.ownSite, of: citations.total },
     gaps,
     firstCard: { own: firstCardsBy(own.name), of: products.answersWithCards },
-    quality: engineRows.map((e) => ({ engine: e.id, sent: e.sent, answered: e.answered, limited: e.limited, missing: e.sent - e.answered, doubled: doubled(e.id) })),
+    quality: engineRows.map((e) => ({ engine: e.id, sent: e.sent, answered: e.answered, limited: e.limited, noOverviews: e.noOverviews, missing: Math.max(0, e.sent - e.answered - e.noOverviews), doubled: doubled(e.id) })),
   };
 
   return {

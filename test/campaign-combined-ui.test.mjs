@@ -91,9 +91,10 @@ try {
   if (!sw) sw = await context.waitForEvent("serviceworker", { timeout: 20000 });
   const extId = sw.url().split("/")[2];
   const page = await context.newPage();
-  await page.setViewportSize({ width: 1400, height: 1000 });
-  await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
-  await page.evaluate(() => localStorage.setItem("cito-tour-seen", "1"));
+  await page.setViewportSize({ width: 600, height: 1000 }) /* 1.0.8: the classic board is the popup's */;
+  await page.goto(`chrome-extension://${extId}/ui/panel.html`);
+  await page.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
+  await page.reload(); // the panel reads the board mode when it loads
   await page.waitForTimeout(800);
   const ask = (m) => page.evaluate((m) => new Promise((r) => chrome.runtime.sendMessage(m, r)), m);
   await ask({ type: "demo-clear" });
@@ -116,10 +117,11 @@ try {
   // it, then wait for its board: fixed sleeps were too short on CI.
   await page.waitForFunction(() => [...document.querySelectorAll(".geo-switcher .geo-chip")].some((b) => /^Combined Test/.test(b.textContent)), null, { timeout: 15000 }).catch(() => {});
   await page.evaluate(() => { const b = [...document.querySelectorAll(".geo-switcher .geo-chip")].find((x) => /^Combined Test/.test(x.textContent)); if (b && !b.classList.contains("active")) b.click(); });
-  await page.waitForFunction(() => document.getElementById("cbRun") && /Latest answer/.test(document.getElementById("campaignResultsH")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => document.getElementById("cbRun")?.value === "latest", null, { timeout: 15000 }).catch(() => {});
   const pick = await page.evaluate(() => ({ value: document.getElementById("cbRun")?.value, first: document.querySelector("#cbRun option")?.textContent, scope: document.getElementById("campaignResultsH")?.textContent || "" }));
   check("the run picker starts on Latest answers · every engine", pick.value === "latest" && /Latest answers/.test(pick.first), JSON.stringify(pick));
-  check("and the board says what it shows", /Latest answer per prompt and engine/.test(pick.scope), pick.scope);
+  // 1.0.6 (approved review): each fact said once; the picker's label says it.
+  check("and the board's header doesn't say it again", !/Latest answer/.test(pick.scope), pick.scope);
 
   console.log("\nrun vs run");
   const runs = (b.runs || []).filter((r) => r.hasAnswers).sort((x, y) => x.startedAt - y.startedAt);

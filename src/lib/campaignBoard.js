@@ -21,8 +21,8 @@ import { siteKindOf, normDomain, KIND_GROUPS } from "./siteKind.js";
 import { answerKind } from "./analyzeView.js";
 import { extractBrandAspects } from "./aspects.js";
 
-export const ENGINE_ORDER = ["chatgpt", "gemini", "perplexity", "grok", "aimode"];
-const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+export const ENGINE_ORDER = ["chatgpt", "gemini", "perplexity", "grok", "aimode", "aio"];
+const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 
 const pct = (n, d) => (d ? (n / d) * 100 : 0);
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -166,9 +166,9 @@ function kpiTiles(k, brand, dom) {
   const site = dom || "your site";
   return {
     mentions: [
-      ["Visibility", p(k.mentions.visibility), `named in ${k.mentions.present} of ${k.n} answers`, "visibility", "pts"],
+      ["Visibility", p(k.mentions.visibility), `mentioned in ${k.mentions.present} of ${k.n} answers`, "visibility", "pts"],
       ["Share of voice", p(k.mentions.shareOfVoice), `${k.mentions.mentions} of ${k.mentions.pool} tracked mentions`, "shareOfVoice", "pts"],
-      ["Avg position", f(k.mentions.avgPosition), "when named", "avgPosition", "rank"],
+      ["Avg position", f(k.mentions.avgPosition), "when mentioned", "avgPosition", "rank"],
       ["Mentions", String(k.mentions.mentions), `across ${k.n} answers`, "mentions", "n"],
       ["Citations", String(k.mentions.citations), `of ${site}`, "citations", "n"],
       ["Source visibility", p(k.mentions.sourceVisibility), `${k.mentions.citations} of ${k.n} answers cite you`, "sourceVisibility", "pts"],
@@ -179,7 +179,7 @@ function kpiTiles(k, brand, dom) {
       ["Your pages cited", String(k.citations.pages), "different URLs", "pages", "n"],
       ["Citation share", p(k.citations.share), `${k.citations.ownCited} of ${k.citations.allCited} citations`, "share", "pts"],
       ["Independent pages about you", String(k.citations.independent), `cited pages that mention ${brand}`, "independent", "n"],
-      ["Cited, but not named", String(k.citations.citedNotNamed), "answers use your page, skip your name", "citedNotNamed", "n-bad"],
+      ["Cited, but not mentioned", String(k.citations.citedNotNamed), "answers use your page, skip your name", "citedNotNamed", "n-bad"],
     ],
     products: [
       ["Answers with cards", `${k.products.answersWithCards} of ${k.n}`, `${Math.round(pct(k.products.answersWithCards, k.n))}% showed a carousel`, "answersWithCards", "n"],
@@ -391,7 +391,7 @@ export function campaignBoard(recs, { profile, brands, viewAs, prompts = [], run
   const vRow = metrics.brands.find((b) => normName(b.name) === normName(view.name)) || {};
   const asSource = {
     domain: dom, sourceVisibility: vRow.sourceVisibility || 0, citations: vRow.citations || 0, answers: recs.length,
-    note: dom ? `Named in ${vRow.responsesPresent || 0} answers but cited in ${vRow.citations || 0}${(vRow.responsesPresent || 0) > (vRow.citations || 0) ? `, so ${(vRow.responsesPresent || 0) - (vRow.citations || 0)} answers mention ${view.name} using someone else’s page` : ""}.` : `${view.name} has no website on this campaign, so its own pages can't be counted.`,
+    note: dom ? `Mentioned in ${vRow.responsesPresent || 0} answers but cited in ${vRow.citations || 0}${(vRow.responsesPresent || 0) > (vRow.citations || 0) ? `, so ${(vRow.responsesPresent || 0) - (vRow.citations || 0)} answers mention ${view.name} using someone else’s page` : ""}.` : `${view.name} has no website on this campaign, so its own pages can't be counted.`,
   };
   const byEngine = engines.map((e) => {
     const list = recs.filter((r) => r.platform === e);
@@ -635,8 +635,8 @@ export function brandDetail(recs, { profile, brands, them, you, prompts = [], ta
     answers: h.responses, both: h.both, themOnly: h.aOnly, youOnly: h.bOnly, neither: h.neither,
     firstThem: h.aheadA, firstYou: h.aheadB,
     line: h.both
-      ? `Both were named in ${plural(h.both, "answer")}; ${T.name} came first in ${h.aheadA} and ${Y.name} in ${h.aheadB}.`
-      : `${T.name} and ${Y.name} were never named in the same answer.`,
+      ? `Both were mentioned in ${plural(h.both, "answer")}; ${T.name} came first in ${h.aheadA} and ${Y.name} in ${h.aheadB}.`
+      : `${T.name} and ${Y.name} were never mentioned in the same answer.`,
   };
 
   const byEngine = engines.map((e) => {
@@ -650,7 +650,7 @@ export function brandDetail(recs, { profile, brands, them, you, prompts = [], ta
   });
   const ahead = byEngine.filter((e) => e.them.visibility > e.you.visibility).map((e) => e.label);
   const behind = byEngine.filter((e) => e.them.visibility < e.you.visibility).map((e) => e.label);
-  const engineLine = [ahead.length ? `${T.name} is named more on ${ahead.join(" and ")}` : "", behind.length ? `${Y.name} on ${behind.join(" and ")}` : ""].filter(Boolean).join("; ") + (ahead.length || behind.length ? "." : "");
+  const engineLine = [ahead.length ? `${T.name} is mentioned more on ${ahead.join(" and ")}` : "", behind.length ? `${Y.name} on ${behind.join(" and ")}` : ""].filter(Boolean).join("; ") + (ahead.length || behind.length ? "." : "");
 
   // Cited pages that mention each brand, by kind of site; and per site.
   const ctx = { ownBrand: Y.name, ownUrl: Y.url || "", brands: brands.map((b) => b.name) };

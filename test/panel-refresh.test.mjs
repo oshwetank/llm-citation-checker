@@ -70,7 +70,8 @@ try {
   await page.waitForTimeout(1500);
   await page.reload();
   await page.waitForTimeout(1500);
-  const sent = () => page.evaluate(() => ({ ...window.__sent }));
+  // 1.0.8: the panel reads the answers itself and counts each load.
+  const sent = () => page.evaluate(() => ({ ...window.__sent, "get-records": window.__citoRecordLoads || 0 }));
 
   console.log("\nan AI check finishing on the answer on screen");
   const s0 = await sent();

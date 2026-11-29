@@ -29,7 +29,7 @@
 
 export const CHECKLIST_STEPS = [
   { id: "capture", label: "Ask an AI something", hint: "Open ChatGPT, Gemini, Perplexity or Grok in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.", go: "engine" },
-  { id: "analyze", label: "Read the answer in Analyze", hint: "See which brands it named, in what order, and which sites it cited or only read.", go: "analyze" },
+  { id: "analyze", label: "Read the answer in Analyze", hint: "See which brands it mentioned, in what order, and which sites it cited or only read.", go: "analyze" },
   { id: "campaign", label: "Create a campaign", hint: "Your brand, a few competitors, the engines, and the questions that matter to you.", go: "loader" },
   { id: "run", label: "Run it", hint: "CitoSkeleton asks every question on every engine, at a human pace, in your own browser.", go: "loader" },
   { id: "results", label: "Read the results", hint: "Share of voice, visibility, the sites engines trust, and what changed since the last run.", go: "loader" },
@@ -78,10 +78,10 @@ export function sureness(n) {
 /* ---------- What to do next ---------- */
 
 export const ADVICE = {
-  rival: "{rival} is named in more answers than {brand} ({theirs}% against {ours}%). Compare shows the prompts where it wins.",
+  rival: "{rival} is mentioned in more answers than {brand} ({theirs}% against {ours}%). Compare shows the prompts where it wins.",
   noOwnSite: "No answer cited {brand}'s own site. Sources lists the sites the engines do trust: being on those is the way in.",
-  gaps: "In {n} answers {brand} is missing while two or more rivals are named. Start there: Signals lists them.",
-  gapsOne: "In {n} answer {brand} is missing while two or more rivals are named. Start there: Signals lists it.",
+  gaps: "In {n} answers {brand} is missing while two or more rivals are mentioned. Start there: Signals lists them.",
+  gapsOne: "In {n} answer {brand} is missing while two or more rivals are mentioned. Start there: Signals lists it.",
   leading: "{brand} is ahead on visibility. Run vs run shows whether that holds from one run to the next.",
 };
 
@@ -139,7 +139,7 @@ export function examplePrompts({ category, brand, rival, year = new Date().getFu
 /** Shown once to people who update from a version before 0.80 (the
  * redesign), and in Help. Each line: what they knew, and where it is now. */
 export const WHATS_CHANGED = [
-  { was: "Analyze", now: "Analyze shows the answer as the engine showed it, beside the analysis: the brands in the order they were named, the pages cited and the ones only read, the searches it ran." },
+  { was: "Analyze", now: "Analyze shows the answer as the engine showed it, beside the analysis: the brands in the order they were mentioned, the pages cited and the ones only read, the searches it ran." },
   { was: "Dashboard", now: "The Dashboard is your prompt history: one row per prompt, grouped by day, searchable. A campaign's totals are on its own results board." },
   { was: "Compare", now: "The Compare tab is gone. Engines on the same prompt are side by side in Analyze; brands are compared in Campaigns → Compare." },
   { was: "Campaigns", now: "A campaign keeps its setup, and each run's results are one board: brands, sources, citations, prompts, run against run, and a page for each competitor." },
@@ -160,7 +160,7 @@ export const HELP = [
   { q: "How does CitoSkeleton get the answers?", a: "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity or Grok, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions." },
   { q: "An answer wasn't captured. What do I do?", a: "Refresh the engine's tab and ask again. Check capture isn't paused: the toolbar icon says \"off\" when it is. About → Diagnostics → Capture check shows each engine's state. If it still fails, press 💬 in Analyze to save a report you can send." },
   { q: "What's the difference between cited and read?", a: "Read: the engine opened the page while answering. Cited: it credited the page in the answer it wrote. A page read but not cited informed the answer without getting the credit." },
-  { q: "What do Share of voice, Visibility and Position mean?", a: "Visibility: how many answers name a brand at all. Share of voice: a brand's part of all brand mentions. Position: how early it's named, against the other brands you track. About → Metric glossary explains every number, and hovering a label explains it in place." },
+  { q: "What do Share of voice, Visibility and Position mean?", a: "Visibility: how many answers name a brand at all. Share of voice: a brand's part of all brand mentions. Position: how early it's mentioned, against the other brands you track. About → Metric glossary explains every number, and hovering a label explains it in place." },
   { q: "Why do my numbers change between runs?", a: "AI engines don't give the same answer twice. One answer is an example, not a measurement: the more prompts and runs a number rests on, the more it means. Each campaign says how many answers its numbers rest on and how far they could move by chance." },
   { q: "How does a campaign run? Is it safe for my accounts?", a: "It opens the engines in tabs in your own browser and asks each prompt the way you would, at a human pace, waiting for each answer. If an engine says you've hit its limit, the run pauses on that engine and carries on later. Keep runs to a sensible size: the engines' own terms apply to your account." },
   { q: "Where is my data? How do I delete it?", a: "On this computer, in this browser, and nowhere else. About → Data & tools exports it or deletes it; uninstalling CitoSkeleton removes all of it." },

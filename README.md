@@ -2,7 +2,7 @@
 
 _Formerly listed on the Chrome Web Store as "LLM Citation & Fan-Out Checker."_
 
-A Chrome (MV3) extension that **passively** captures what ChatGPT, Gemini, Perplexity and Grok actually do
+A Chrome (MV3) extension that **passively** captures what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews actually do
 behind an answer — the hidden search queries they fire, every source they read, which of
 those they *cite* versus merely *fetch*, and which brands they name — then measures your
 brand's visibility against competitors over time.
@@ -14,16 +14,36 @@ Hugging Face; and, once accounts are switched on, when you sign in, share a camp
 code, open a code, or leave an email for updates. Nothing you capture ever leaves your
 device unless you choose to share that campaign: the AI runs on your computer.
 
-> **v1.0.4** — ChatGPT, Gemini, Perplexity and Grok. See
+> **v1.0.8** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
 > [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [RESEARCH.md](RESEARCH.md)
 > for the original feasibility research. Taking over development? Start with
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
-> - **Next (1.0.5, in progress).**
+> - **1.0.8** (29 November 2026): **the campaign dashboard, and Google AI Overviews.**
+>   - **Google AI Overviews, the sixth engine (beta).** Campaigns read the overview box Google shows above its results. A search where Google showed no overview says "no overview", and isn't counted as missing. New campaigns, and campaigns made before, include it and AI Mode from their next run.
+>   - **A campaign's results open as a dashboard** in the full tab: 22 pages in a side menu that folds away (overview, prompt rankings, gaps, tags, citations, sources, community, impact, products, searches, answer search, head to head, run vs run, runs & setup changes, competitive set, stability, funnel, content, surfaces, search intent, social vs web, engine-only sites), with engine logos, filters by run, engine, tag and answer type, and the change since the run before. Sections that need more runs are greyed out and say how many more runs open them. The popup keeps the compact board.
+>   - **A cleaner campaign page.** One bar: the campaign's name opens a menu to switch, start, import or restore a deleted campaign; a run shows as one progress line; results start right under it. "24 of 25 captured ›" opens the run history.
+>   - **Full product names** in grey after each brand ("ASICS — ASICS Gel-Kayano 33 ×2").
+>   - **Analyze, simpler.** Brands are "mentioned"; AI Mode and AI Overviews show the sites they searched; cited pages are split by platform (video, forum, review site, company blog…) and by kind of page (best-of list, comparison, review…); "Where it came from" is one table; the AI check is gone.
+>   - **Brand lists cleaner on every engine.** Shops on product cards, section labels, page buttons, foams, review sites, banks named only for card offers and model names are no longer brands; checked on 3,267 stored answers. Answers stored before the update are read again with the new rules, a little each minute.
+>   - **Faster and steadier.** Campaigns open in about 4 s instead of 6, filter menus work with a mouse, and switching tabs no longer jerks the page.
+> - **1.0.7** (25 November 2026): **fixes from a full go-live test** (25 November 2026: all five engines asked live, a new campaign created, run, paused, resumed and retried, every board section, export and Ask question checked against the data).
+>   - **Big campaigns open faster.** An 800-answer campaign's numbers are worked out in about 6 s instead of 10; every number is the same as before, checked board by board.
+>   - **Ask answers in a second or two.** It gives the answer worked out from your data, exact and at once (it took 35 seconds or more, once over five minutes), and finds the campaign you name by its short name ("R2", "the Go-live test campaign").
+>   - **Brand lists without labels.** Section and feature labels ("Limitation", "Lead Scoring", "Trade-off", "Why it wins") are no longer brands, a pick named only in a bold opening sentence is found, and names keep working inside labels and plans ("Pipedrive (Growth)", "Bitrix24 (Free Plan)"). Checked on 3,070 stored answers: about 600 wrong entries gone, real brands found more often.
+>   - **Lighter on smaller computers.** On 4 GB of memory or less, a campaign opens one tab per engine. Your own tabs stay smooth while a campaign runs.
+>   - **Clearer campaign screens.** AI Mode's searches read "not published", menus close with Escape, a paused run says which prompt is next, and wording that didn't fit three engines is fixed.
+>   - **Ask understands more questions.** "Who is our biggest competitor?" ranks your rivals, and "Which sites cite LeadSquared but not us?" lists the gap.
+>   - **Better competitor suggestions.** A campaign suggests "India Post", "Ecom Express" and "Birla Opus", not "India", "Ecom" and "Birla".
+> - **1.0.6** (24 November 2026). Simpler to use, and AI Mode always on.
+>   - **Google AI Mode, the fifth engine.** Capture its answers and run campaigns on it, from install: nothing to turn on.
+>   - **A campaign's sections down the side** of its results (left or right), About in four pages (Get started, Settings, Glossary, Help), three settings up front with the rest folded away, the built-in AI set up in one button, and a short first look that shows what to do first.
+>   - **No layout jumps** on a campaign's page, and each number said once.
+> - **1.0.5** (24 November 2026).
 >   - **Ask knows which data you mean.** It works out the campaign, run, engines and tags from your question, shows them above the answer as chips you can change, asks back when two campaigns fit equally, and answers from the boards' own numbers, even with no AI model turned on.
 >   - **Gemini asked once.** Gemini's new way of sending a question wasn't recognised, so the extension pressed send again and Gemini got each question 2 or 3 times. It now sees Gemini's send and waits for it.
->   - **Google AI Mode, the fifth engine (beta).** Capture its answers and run campaigns on it: turn it on in Settings.
+>   - **Google AI Mode, the fifth engine (beta).** Capture its answers and run campaigns on it, from install: nothing to turn on.
 >   - **Faster runs.** Every engine runs two tabs at a few seconds' pace; "Careful pace" in Settings brings back the slower one.
 >   - **Runs that survive the real world.** A dropped connection, a sleeping computer, a closed tab or full storage no longer fail a campaign's questions: the run waits, opens a new tab or asks again.
 >   - **Campaigns are set up in the full view,** where switching tabs can't lose a half-typed setup.
@@ -675,6 +695,8 @@ visible gap — so the UI reports it as "not measured" and says why.
 | **Gemini** | Full except fan-out — citations, shopping, local/places, answer text |
 | **Perplexity** | Fan-out, query plan, sources, brands, answer text (network + DOM-harvest capture) |
 | **Grok** | Fan-out, sources, brands, answer text (network + DOM-harvest capture) |
+| **Google AI Mode** | Sources, brands, product cards, answer text (google.com/search with AI Mode; its searches aren't published) |
+| **Google AI Overviews** (beta) | Sources, brands, product cards, places, answer text: the overview box above an ordinary results page, read on campaign runs only (its searches aren't published; "no overview" when Google shows none) |
 
 ## Install (unpacked)
 
