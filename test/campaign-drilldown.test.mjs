@@ -142,6 +142,7 @@ async function seedFixtures(context, extId) {
     );
     await page.waitForTimeout(80);
   }
+  await page.evaluate(() => localStorage.setItem("cito-board-mode", "classic"));
   const seeded = await page.evaluate(SEED_CAMPAIGN);
   await page.close();
   return seeded;

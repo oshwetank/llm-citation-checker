@@ -20,6 +20,10 @@ device unless you choose to share that campaign: the AI runs on your computer.
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.0.8** (29 November 2026): **the campaign dashboard.**
+>   - **A campaign's results open as a dashboard** in the full tab: 21 pages in a side menu that folds away (overview, prompt rankings, gaps, tags, citations, sources, community, impact, products, searches, answer search, head to head, changes, competitive set, stability, funnel, content, surfaces, search intent, social vs web, engine-only sites), with engine logos, filters by run, engine, tag and answer type, and the change since the run before.
+>   - **Sections that need more runs are greyed out**, and say how many more runs open them (2, 3 or 5).
+>   - **The classic board is one click away** (Dashboard / Classic board, remembered), and the popup keeps it.
 > - **1.0.7** (25 November 2026): **fixes from a full go-live test** (25 November 2026: all five engines asked live, a new campaign created, run, paused, resumed and retried, every board section, export and Ask question checked against the data).
 >   - **Big campaigns open faster.** An 800-answer campaign's numbers are worked out in about 6 s instead of 10; every number is the same as before, checked board by board.
 >   - **Ask answers in a second or two.** It gives the answer worked out from your data, exact and at once (it took 35 seconds or more, once over five minutes), and finds the campaign you name by its short name ("R2", "the Go-live test campaign").

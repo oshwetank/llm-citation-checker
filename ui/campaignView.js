@@ -792,6 +792,8 @@ function tabBar() {
     b.onclick = () => goSection(id);
     bar.append(b);
   });
+  // At the end of the row: panel.js's Dashboard / Classic board switch (1.0.6).
+  if (D.tabsEnd) { const x = D.tabsEnd(); if (x) bar.append(x); }
   // Arrow keys move between tabs, as a tab list does.
   bar.onkeydown = (e) => {
     if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;

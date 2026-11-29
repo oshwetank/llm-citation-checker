@@ -115,7 +115,7 @@ try {
 
   const seedPage = await context.newPage();
   await seedPage.goto(`chrome-extension://${extId}/ui/panel.html`);
-  await seedPage.evaluate(() => localStorage.setItem("cito-tour-seen", "1"));
+  await seedPage.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
   await seedPage.waitForTimeout(600);
   // The sample answers a fresh install shows are not part of this campaign.
   await seedPage.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ type: "demo-clear" }, r)));

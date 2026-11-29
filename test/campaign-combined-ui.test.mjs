@@ -93,7 +93,8 @@ try {
   const page = await context.newPage();
   await page.setViewportSize({ width: 1400, height: 1000 });
   await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
-  await page.evaluate(() => localStorage.setItem("cito-tour-seen", "1"));
+  await page.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
+  await page.reload(); // the panel reads the board mode when it loads
   await page.waitForTimeout(800);
   const ask = (m) => page.evaluate((m) => new Promise((r) => chrome.runtime.sendMessage(m, r)), m);
   await ask({ type: "demo-clear" });
