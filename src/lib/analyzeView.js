@@ -24,6 +24,8 @@ import { normalizeMentions } from "./mention-list.js";
 import { siteKindOf, isBrandSite, normDomain, KIND_GROUPS } from "./siteKind.js";
 import { extractBrandAspects } from "./aspects.js";
 import { usageLimitOf } from "./geo.js";
+import { vendorInAnswer } from "./brands.js";
+import { pageKindOf, tally, PLATFORM_GROUPS, CONTENT_GROUPS } from "./pageKind.js";
 
 const ORD = (n) => {
   const s = ["th", "st", "nd", "rd"], v = n % 100;
@@ -49,8 +51,12 @@ export function knownVendors(rec) {
   for (const p of rec.products || []) {
     // Only the first word, and only when it looks like a name rather than a
     // spec, so a product called "5G Router" can't invent a vendor called "5G".
-    const first = String(p.name || "").trim().split(/\s+/)[0];
-    if (first && first.length > 1 && /^[A-Za-z][A-Za-z.&'-]*$/.test(first)) out.push(first);
+    // The maker as the answer writes it (1.0.8): "New Balance", not "New",
+    // which filed New Balance under a brand called "New"; "Men's ASICS …"
+    // gives no maker rather than "Men's".
+    let first = "";
+    try { first = vendorInAnswer(rec.answerText || "", String(p.name || "").trim()) || ""; } catch (_) { first = ""; }
+    if (first && first.length > 1 && /^[A-Za-z][A-Za-z.&' -]*$/.test(first) && !/['’]s$/i.test(first)) out.push(first);
   }
   return [...new Set(out)];
 }
@@ -252,7 +258,7 @@ export function brandsView(rec, { own, knownBrands, previous } = {}) {
       backing: {
         verdict, label, tone, independent, ownSite, readOnly: readOnly.length, backers,
         citedTotal: citedPages.total, citedRead: citedPages.read,
-        pages: dedupeByUrl(cited.map(page)), readPages: dedupeByUrl(readOnly.map(page)),
+        pages: dropBareHomes(dedupeByUrl(cited.map(page))), readPages: dropBareHomes(dedupeByUrl(readOnly.map(page))),
       },
       // What the answer said about it, in a few words ("Battery", "Best for
       // gaming"), from the sentences that name it.
@@ -422,8 +428,14 @@ export function pagesView(rec, { own, knownBrands } = {}) {
   const present = new Map((matrix.sources || []).map((s) => [s.sourceIdx, s.presentBrands]));
   const rows = [];
   const seen = new Set();
+  // A cited entry with no address or title is the same site's chip again
+  // when that site has a full entry (1.0.8: AI Mode's 9 cited pages counted 15).
+  // AI Mode sends each cited site twice, the second time as its bare home page.
+  const homeOnly = (s) => !s.title && (!s.url || /^https?:\/\/[^/]+\/?$/i.test(s.url));
+  const fullOn = new Set(sources.filter((s) => s.outcome === "cited" && s.url && !homeOnly(s)).map((s) => normDomain(s.domain || s.url)));
   sources.forEach((s, i) => {
     if (s.outcome !== "cited") return;
+    if (homeOnly(s) && fullOn.has(normDomain(s.domain || s.url))) return;
     const key = s.url || `${s.domain}|${s.title}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -438,10 +450,14 @@ export function pagesView(rec, { own, knownBrands } = {}) {
       title: s.title || "",
       url: s.url || "",
       kind: siteKindOf(domain, ctx),
+      ...pageKindOf(domain, s.url || "", s.title || "", ctx),
       brands: [...new Set(names)].map((name) => ({ name, isYou: !!own && sameBrand(own.name, name) })),
     });
   });
   const kinds = KIND_GROUPS.map((label) => ({ label, n: rows.filter((r) => r.kind === label).length })).filter((k) => k.n);
+  // Cited pages by where they live and by what they are (1.0.8, approved mockup).
+  const platforms = tally(rows, "platform", PLATFORM_GROUPS);
+  const contents = tally(rows, "content", CONTENT_GROUPS);
   const citedDomains = new Set(rows.map((r) => r.domain));
   const readOnly = [...new Set(sources.filter((s) => s.outcome !== "cited")
     .map((s) => normDomain(s.domain || s.url)).filter((d) => d && !citedDomains.has(d)))];
@@ -449,7 +465,8 @@ export function pagesView(rec, { own, knownBrands } = {}) {
   // retailer) whose title and snippet never name your brand.
   const silent = own ? [...new Set(rows.filter((r) => r.kind !== "Your site" && r.kind !== "Rival brand sites" && r.kind !== "Retailers"
     && !r.brands.some((b) => b.isYou)).map((r) => r.domain))] : [];
-  return { rows, kinds, readOnly, silent, sourceCount: sources.length };
+  const pageKeys = new Set(sources.filter((s) => !(homeOnly(s) && fullOn.has(normDomain(s.domain || s.url)))).map((s) => s.url || `${s.domain}|${s.title}`));
+  return { rows, kinds, platforms, contents, readOnly, silent, sourceCount: pageKeys.size };
 }
 
 /* ---------- sites it used ---------- */
@@ -475,9 +492,13 @@ export function domainsView(rec, { own, knownBrands } = {}) {
   const byDomain = new Map();
   const seen = new Set();
   let citedN = 0;
+  // AI Mode's bare home-page copy of a site it also sent in full (1.0.8).
+  const homeOnly = (s) => !s.title && (!s.url || /^https?:\/\/[^/]+\/?$/i.test(s.url));
+  const fullOn = new Set(sources.filter((s) => s.url && !homeOnly(s)).map((s) => normDomain(s.domain || s.url)));
   sources.forEach((s) => {
     const domain = normDomain(s.domain || s.url);
     if (!domain) return;
+    if (homeOnly(s) && fullOn.has(domain)) return;
     const cited = s.outcome === "cited";
     const key = `${s.url || `${s.domain}|${s.title}`}|${cited}`;
     if (seen.has(key)) return;
@@ -494,6 +515,12 @@ export function domainsView(rec, { own, knownBrands } = {}) {
     d.pages.push({ title: s.title || "", url: s.url || "", cited, n: cited ? ++citedN : null, trusted });
   });
   const rows = [...byDomain.values()];
+  // Where each site's pages live and what each page is (1.0.8).
+  rows.forEach((d) => {
+    const best = d.pages.find((p) => p.title) || d.pages[0];
+    d.platform = best ? pageKindOf(d.domain, best.url, best.title, ctx).platform : "Other";
+    d.pages.forEach((p) => { p.content = pageKindOf(d.domain, p.url, p.title, ctx).content; });
+  });
   rows.forEach((d) => d.pages.sort((a, b) => (b.cited - a.cited) || ((a.n || 0) - (b.n || 0))));
   rows.sort((a, b) => b.cited - a.cited || (b.cited + b.read) - (a.cited + a.read) || a.domain.localeCompare(b.domain));
   return {
@@ -540,8 +567,8 @@ export function yourBrandView(rec, own, { knownBrands, previous, max = 4 } = {})
   const mention = list.find((b) => sameBrand(b.brand, own.name));
   const tiles = [];
   tiles.push(pos
-    ? { key: "answer", label: "In the answer", value: pos === 1 ? "Named first" : `Named ${ORD(pos)}`, sub: `×${mention.count} mention${mention.count === 1 ? "" : "s"}`, tone: pos === 1 ? "good" : "neutral" }
-    : { key: "answer", label: "In the answer", value: "Not named", sub: `${named.length} other brand${named.length === 1 ? "" : "s"} named`, tone: "bad" });
+    ? { key: "answer", label: "In the answer", value: pos === 1 ? "Mentioned first" : `Mentioned ${ORD(pos)}`, sub: `×${mention.count} mention${mention.count === 1 ? "" : "s"}`, tone: pos === 1 ? "good" : "neutral" }
+    : { key: "answer", label: "In the answer", value: "Not mentioned", sub: `${named.length} other brand${named.length === 1 ? "" : "s"} mentioned`, tone: "bad" });
 
   const pages = pagesView(rec, { own, knownBrands });
   if (rec.searched || pages.rows.length) {
@@ -574,8 +601,8 @@ export function yourBrandView(rec, own, { knownBrands, previous, max = 4 } = {})
   if (previous) {
     const prevNamed = namedOrder(cleanBrands(previous, knownBrands));
     const was = prevNamed.findIndex((n) => sameBrand(n, own.name)) + 1;
-    since = was === pos ? (pos ? `still named ${pos === 1 ? "first" : ORD(pos)}` : "still not named")
-      : !was ? "newly named" : !pos ? `dropped out (was ${ORD(was)})` : pos < was ? `up from ${ORD(was)}` : `down from ${ORD(was)}`;
+    since = was === pos ? (pos ? `still mentioned ${pos === 1 ? "first" : ORD(pos)}` : "still not mentioned")
+      : !was ? "newly mentioned" : !pos ? `dropped out (was ${ORD(was)})` : pos < was ? `up from ${ORD(was)}` : `down from ${ORD(was)}`;
   }
   return { name: own.name, campaign: own.campaign || "", tiles: tiles.slice(0, max), since, previousAt: previous ? previous.capturedAt : null };
 }
@@ -635,13 +662,13 @@ export function changesView(rec, previous, { knownBrands } = {}) {
   const items = [];
   now.forEach((name) => {
     const c = byBrand.get(name.toLowerCase());
-    if (c.kind === "added") items.push({ kind: "added", text: `${name} is new — not named last time` });
+    if (c.kind === "added") items.push({ kind: "added", text: `${name} is new — not mentioned last time` });
     else if (c.kind === "up") items.push({ kind: "up", text: `${name} moved up from ${ORD(c.from)} to ${ORD(c.to)}` });
     else if (c.kind === "down") items.push({ kind: "down", text: `${name} moved down from ${ORD(c.from)} to ${ORD(c.to)}` });
   });
   dropped.forEach((d) => items.push({ kind: "dropped", text: `${d.name} dropped out (was ${ORD(d.was)})` }));
   const first = now[0];
-  if (first && byBrand.get(first.toLowerCase()).kind === "same") items.push({ kind: "same", text: `${first} still named first` });
+  if (first && byBrand.get(first.toLowerCase()).kind === "same") items.push({ kind: "same", text: `${first} still mentioned first` });
   const cited = (r) => new Set((r.sources || []).filter((s) => s.outcome === "cited").map((s) => normDomain(s.domain || s.url)).filter(Boolean));
   const a = cited(rec), b = cited(previous);
   const gained = [...a].filter((d) => !b.has(d)), lost = [...b].filter((d) => !a.has(d));
@@ -732,4 +759,11 @@ export function resultPositions(rec) {
     });
   }
   return out;
+}
+
+// A site's bare home page with no title, when the same site has a titled page
+// in the list: AI Mode sends each cited site twice (1.0.8, "wix.com" twice).
+function dropBareHomes(list) {
+  const titled = new Set(list.filter((p) => p.title).map((p) => p.domain));
+  return list.filter((p) => p.title || !titled.has(p.domain));
 }

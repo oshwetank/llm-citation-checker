@@ -159,11 +159,11 @@ export function compareView(answers, { own } = {}) {
       if (!byFirst.has(k)) byFirst.set(k, []);
       byFirst.get(k).push(e.label);
     });
-    const parts = [...byFirst.entries()].map(([b, es]) => b ? `${list(es)} named ${b} first` : `${list(es)} named no brand`);
-    diffs.push({ k: "Who came first", v: byFirst.size === 1 && engines[0].first ? `All ${engines.length} named ${engines[0].first} first.` : parts.join("; ") + "." });
+    const parts = [...byFirst.entries()].map(([b, es]) => b ? `${list(es)} mentioned ${b} first` : `${list(es)} mentioned no brand`);
+    diffs.push({ k: "Who came first", v: byFirst.size === 1 && engines[0].first ? `All ${engines.length} mentioned ${engines[0].first} first.` : parts.join("; ") + "." });
     const everywhere = brandGrid.filter((b) => b.namedBy === engines.length).map((b) => b.name);
     const once = brandGrid.filter((b) => b.namedBy === 1).map((b) => `${b.name} (${engines[b.cells.findIndex((c) => c != null)].label})`);
-    diffs.push({ k: "Agreement", v: (everywhere.length ? `Named by all ${engines.length}: ${list(everywhere)}.` : `No brand was named by all ${engines.length}.`) + (once.length ? ` Named by one engine only: ${list(once.slice(0, 5))}${once.length > 5 ? ` and ${once.length - 5} more` : ""}.` : "") });
+    diffs.push({ k: "Agreement", v: (everywhere.length ? `Mentioned by all ${engines.length}: ${list(everywhere)}.` : `No brand was mentioned by all ${engines.length}.`) + (once.length ? ` Mentioned by one engine only: ${list(once.slice(0, 5))}${once.length > 5 ? ` and ${once.length - 5} more` : ""}.` : "") });
     const shared = siteGrid.filter((s) => s.citedBy > 1);
     const solo = siteGrid.filter((s) => s.citedBy === 1).length;
     diffs.push({ k: "Sources", v: shared.length ? `Cited by more than one engine: ${list(shared.slice(0, 4).map((s) => `${s.domain} (${s.citedBy})`))}. ${solo} site${solo === 1 ? " was" : "s were"} cited by one engine only.` : `No site was cited by more than one engine${solo ? `; each cited its own ${solo === 1 ? "site" : "sites"}` : ""}.` });
@@ -187,7 +187,7 @@ export function compareView(answers, { own } = {}) {
     if (own) {
       const row = brandGrid.find((b) => b.isYou);
       const firsts = row ? row.cells.filter((c) => c === 1).length : 0;
-      diffs.push({ k: own.name, v: row ? `Named by ${row.namedBy} of ${engines.length}; first in ${firsts}.` : `Not named by any of the ${engines.length} engines.` });
+      diffs.push({ k: own.name, v: row ? `Mentioned by ${row.namedBy} of ${engines.length}; first in ${firsts}.` : `Not mentioned by any of the ${engines.length} engines.` });
     }
   }
 

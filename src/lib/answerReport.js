@@ -74,11 +74,11 @@ export function answerReport(rec, { previous = null, profiles = [], generatedAt 
   const named = brands.rows.filter((b) => b.position > 0).sort((a, b) => a.position - b.position);
   const ownRow = own ? brands.rows.find((b) => b.isYou) : null;
   const kpis = [
-    { label: "Brands named", value: String(named.length), sub: named[0] ? `${named[0].name} named first` : "no brand named" },
+    { label: "Brands mentioned", value: String(named.length), sub: named[0] ? `${named[0].name} mentioned first` : "no brand mentioned" },
     { label: "Pages cited", value: sources.length ? `${cited.length} of ${sources.length}` : "0", sub: sources.length ? `${sources.length - cited.length} read only` : "nothing opened" },
     { label: "Searches", value: searches.unpublished ? "—" : String(searches.count), sub: searches.unpublished ? `${engine} doesn’t show them` : [lanes("web") && `${lanes("web")} web`, lanes("shopping") && `${lanes("shopping")} shopping`, lanes("image") && `${lanes("image")} image`].filter(Boolean).join(" · ") || "none" },
   ];
-  if (own) kpis.push({ label: `${own.name} position`, value: ownRow && ownRow.position ? `#${ownRow.position}` : "—", sub: [ownRow && ownRow.position ? (ownRow.position === 1 ? "named first" : `named ${ORD(ownRow.position)}`) : "not named", you && you.since && previous ? `${you.since} vs ${dayLabel(previous.capturedAt)}` : ""].filter(Boolean).join(", ") });
+  if (own) kpis.push({ label: `${own.name} position`, value: ownRow && ownRow.position ? `#${ownRow.position}` : "—", sub: [ownRow && ownRow.position ? (ownRow.position === 1 ? "mentioned first" : `mentioned ${ORD(ownRow.position)}`) : "not mentioned", you && you.since && previous ? `${you.since} vs ${dayLabel(previous.capturedAt)}` : ""].filter(Boolean).join(", ") });
 
   const productRows = products.map((p, i) => {
     const brand = productBrand(p, names);
@@ -103,7 +103,7 @@ export function answerReport(rec, { previous = null, profiles = [], generatedAt 
     backing: { label: b.backing.label, tone: b.backing.tone, verdict: b.backing.verdict },
   })).sort((a, b) => (a.position || 99) - (b.position || 99));
   const weak = brandRows.find((b) => b.position && b.position <= 3 && (b.backing.verdict === "own" || b.backing.verdict === "none" || b.backing.verdict === "nocited"));
-  const brandNote = weak ? `${weak.name} was named ${weak.position === 1 ? "first" : ORD(weak.position)} with ${weak.backing.verdict === "own" ? "only its own site" : "no cited page"} behind it.` : "";
+  const brandNote = weak ? `${weak.name} was mentioned ${weak.position === 1 ? "first" : ORD(weak.position)} with ${weak.backing.verdict === "own" ? "only its own site" : "no cited page"} behind it.` : "";
 
   // Every page the engine opened, cited first.
   const matrix = computeBrandMatrix(rec);

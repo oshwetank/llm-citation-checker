@@ -63,7 +63,7 @@ console.log("\ncompareView: each engine in numbers");
 const v = compareView([chatgpt, gemini, perplexity, grok], { own: { name: "Zento" } });
 {
   const by = Object.fromEntries(v.engines.map((e) => [e.id, e]));
-  check("who each engine named first", by.chatgpt.first === "Zento" && by.gemini.first === "Kovo" && by.perplexity.first === "Zento" && by.grok.first === "Kovo");
+  check("who each engine mentioned first", by.chatgpt.first === "Zento" && by.gemini.first === "Kovo" && by.perplexity.first === "Zento" && by.grok.first === "Kovo");
   check("pages read and cited", by.chatgpt.read === 3 && by.chatgpt.cited === 2, `${by.chatgpt.read}/${by.chatgpt.cited}`);
   check("searches counted across lanes", by.chatgpt.searches === 3, by.chatgpt.searches);
   check("an engine that searched without publishing says so", by.gemini.searches === "not published", by.gemini.searches);
@@ -74,8 +74,8 @@ const v = compareView([chatgpt, gemini, perplexity, grok], { own: { name: "Zento
 console.log("\nWhere each brand came");
 {
   const row = Object.fromEntries(v.brandGrid.map((b) => [b.name, b]));
-  check("every brand any engine named", v.brandGrid.map((b) => b.name).sort().join() === "Arvo,Kovo,Lumi,Zento", v.brandGrid.map((b) => b.name).join());
-  check("its place in each answer (null where not named)", JSON.stringify(row.Zento.cells) === "[1,2,1,null]", JSON.stringify(row.Zento.cells));
+  check("every brand any engine mentioned", v.brandGrid.map((b) => b.name).sort().join() === "Arvo,Kovo,Lumi,Zento", v.brandGrid.map((b) => b.name).join());
+  check("its place in each answer (null where not mentioned)", JSON.stringify(row.Zento.cells) === "[1,2,1,null]", JSON.stringify(row.Zento.cells));
   check("named-by counts, most-named first", v.brandGrid[0].namedBy >= v.brandGrid[1].namedBy && row.Kovo.namedBy === 3 && row.Zento.namedBy === 3);
   check("your brand is marked", row.Zento.isYou && !row.Kovo.isYou);
 }
@@ -98,12 +98,12 @@ console.log("\nSearches each engine ran");
 console.log("\nHow the answers differ, in sentences");
 {
   const d = Object.fromEntries(v.diffs.map((x) => [x.k, x.v]));
-  check("who came first", d["Who came first"] === "ChatGPT and Perplexity named Zento first; Gemini and Grok named Kovo first.", d["Who came first"]);
-  check("agreement and single-engine brands", /No brand was named by all 4\./.test(d.Agreement) && /Lumi \(ChatGPT\)/.test(d.Agreement) && /Arvo \(Perplexity\)/.test(d.Agreement), d.Agreement);
+  check("who came first", d["Who came first"] === "ChatGPT and Perplexity mentioned Zento first; Gemini and Grok mentioned Kovo first.", d["Who came first"]);
+  check("agreement and single-engine brands", /No brand was mentioned by all 4\./.test(d.Agreement) && /Lumi \(ChatGPT\)/.test(d.Agreement) && /Arvo \(Perplexity\)/.test(d.Agreement), d.Agreement);
   check("shared sources", /smartprix\.com \(3\)/.test(d.Sources), d.Sources);
   check("searching, and the engine that didn't publish", /ChatGPT searched most \(3\); Perplexity least \(2\)\. Gemini searched without publishing what for\./.test(d.Searching), d.Searching);
   check("an answer from memory", d["From memory"] === "Grok answered without searching the web.", d["From memory"]);
-  check("your brand's line", d.Zento === "Named by 3 of 4; first in 2.", d.Zento);
+  check("your brand's line", d.Zento === "Mentioned by 3 of 4; first in 2.", d.Zento);
 }
 
 console.log("\nads in the comparison (0.60.0)");

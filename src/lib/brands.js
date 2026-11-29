@@ -775,6 +775,10 @@ export const EDITORIAL_DOMAINS = new Set([
   "gizmodo.com", "security.org", "tomsguide.com", "theverge.com", "lifehacker.com", "pcgamer.com",
   // Car and bike review sites (1.0.8: ZigWheels and BikeWale were brands in a scooter answer).
   "zigwheels.com", "bikewale.com", "carwale.com", "cardekho.com", "bikedekho.com", "autocarindia.com", "overdrive.in", "team-bhp.com", "autox.com",
+  // Running and product review sites (1.0.8: RunRepeat and Marathon Handbook were brands in a running-shoe answer).
+  "runrepeat.com", "marathonhandbook.com", "runnersworld.com", "believeintherun.com", "doctorsofrunning.com", "solereview.com",
+  "runningshoesguru.com", "outdoorgearlab.com", "rtings.com", "consumerreports.org", "wirecutter.com", "verywellfit.com",
+  "healthline.com", "prevention.com", "gearscouted.com", "flatfeetguide.com", "runnerspicks.com",
 ]);
 
 function isMarketplaceDomain(domain) {
@@ -2533,6 +2537,17 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       // A review or news site sent to for more ("check out 91mobiles,
       // Gadgets360…", "PCMag", "Forbes Advisor", "Healthline").
       if (key.length >= 4 && editorialStems.some((s) => key === s || (s.length >= 5 && key.startsWith(s)))) { results.splice(i, 1); continue; }
+      // A shop named only in a product card's seller slot (1.0.8, running
+      // shoes on three engines): "₹16,499 · SCS Sports + others",
+      // "₹19,499⏎Hustle Club + others", "₹15,999.00⏎SCS Sports⏎".
+      if (hits.length && hits.every((m) => /[₹$€£¥]\s?[\d,]+(?:\.\d+)?\s*(?:·|\n)\s*$/.test(flat.slice(Math.max(0, m.index - 30), m.index)) &&
+          /^\s*(?:\+\s*others|&\s*more|·|\n|$)/.test(flat.slice(m.index + m[0].length, m.index + m[0].length + 12)))) { results.splice(i, 1); continue; }
+      // A page's buttons: "Sign In", "Log In", "Login" (1.0.8, "asics login").
+      if (/^(?:(?:sign|log)[ -]?(?:in|on|up|out)|login|register|join now)\b/i.test(r.brand)) { results.splice(i, 1); continue; }
+      // What a product is made of, named before the word for it (1.0.8,
+      // AI Mode: "bouncy FF Turbo Plus and FF Blast Plus Eco foam"). Names
+      // of two words or more, so a maker named once with its foam stays.
+      if (/\s/.test(r.brand) && hits.length && hits.every((m) => /^(?:\s+(?:and|or|&|\+|\p{Lu}[\p{L}\d+-]*|\d[\w+-]*)){0,5}\s+(?:foams?|cushioning|midsole|outsole|technology|plate|compound|rubber|mesh|knit|fabric)\b/u.test(flat.slice(m.index + m[0].length, m.index + m[0].length + 80)))) { results.splice(i, 1); continue; }
       // A shop, named only as where to buy: "₹17,835 on Amazon.in", "via EW Shopping".
       if (hits.length && (isMarketplaceName(r.brand) || hits.length <= 3) &&
           hits.every((m) => RETAIL_BEFORE.test(flat.slice(Math.max(0, m.index - 24), m.index))) &&
@@ -2572,6 +2587,29 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       // answer) is where, not who: kept only when tracked or part of a name.
       if (!/\s/.test(r.brand) && PLACE_WORD_RE.test(r.brand)) { results.splice(i, 1); continue; }
       if (/-(?:specific|based|wide|only|made)$/i.test(r.brand)) { results.splice(i, 1); continue; }
+    }
+    // Folded into the brand they belong to (1.0.8, running-shoe answers):
+    // "RunRepeat's" is RunRepeat, "PUMA India" is PUMA in one country,
+    // "OneASICS Membership" is ASICS's own scheme.
+    const PLACE_TAIL = /^(?:India|US|USA|UK|UAE|Middle East|Australia|Canada|Singapore|Europe|Global|International)$/i;
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      if (isTracked(r.brand)) continue;
+      const poss = r.brand.match(/^(.+?)['’]s$/);
+      const base = poss ? poss[1] : null;
+      const w0 = r.brand.split(/\s+/)[0];
+      const target = (base && results.find((o) => o !== r && o.brand.toLowerCase() === base.toLowerCase())) ||
+        results.find((o) => o !== r && r.brand.toLowerCase().startsWith(o.brand.toLowerCase() + " ") && PLACE_TAIL.test(r.brand.slice(o.brand.length + 1))) ||
+        results.find((o) => o !== r && !/\s/.test(o.brand) && o.brand.length >= 4 && w0 !== o.brand &&
+          ((w0.endsWith(o.brand) && /^\p{Lu}\p{Ll}{1,5}$/u.test(w0.slice(0, -o.brand.length))) || (/^[A-Z0-9]+$/.test(o.brand) && w0.includes(o.brand))));
+      if (target) {
+        target.count += r.count;
+        if (Number.isFinite(r.firstIndex)) target.firstIndex = Math.min(Number.isFinite(target.firstIndex) ? target.firstIndex : Infinity, r.firstIndex);
+        results.splice(i, 1);
+        continue;
+      }
+      // Only when the answer also writes it without the 's: "McVitie's" is the name.
+      if (base && [...flat.matchAll(wordRe(base, "gu"))].some((m) => !/^['’]s\b/.test(flat.slice(m.index + m[0].length)))) r.brand = base;
     }
     // A single word that several results end with ("Life" of HDFC Life,
     // Kotak Life, SBI Life) is their shared word, not a brand; one that a
@@ -2674,7 +2712,12 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       const names = fullNamesFor(flat, r.brand, ctx.products || []);
       if (r.shortName) for (const n of fullNamesFor(flat, r.shortName, ctx.products || [])) if (!names.some((x) => x.name === n.name) && !n.name.startsWith(r.brand)) names.push(n);
       delete r.shortName;
-      for (const n of r.extraNames || []) if (!names.some((x) => x.name.toLowerCase() === n.name.toLowerCase())) names.push(n);
+      for (const n0 of r.extraNames || []) {
+        // "ASICS Men SUPERBLAST 2" is "ASICS SUPERBLAST 2" (1.0.8).
+        const n = { ...n0, name: n0.name.replace(/\s+(?:Men|Women|Mens|Womens|Men['’]s|Women['’]s|Unisex|Kids)(?=\s)/gi, "") };
+        const same = names.find((x) => x.name.toLowerCase() === n.name.toLowerCase());
+        if (same) same.count = Math.max(same.count, n.count); else names.push(n);
+      }
       delete r.extraNames;
       if (names.length) r.names = names;
     }
@@ -2760,7 +2803,8 @@ export function detectBrands(answerText, plainText, ctx = {}) {
         for (const n of own) {
           // "Whey Protein" folded under AS-IT-IS: written after the maker, it is the maker's.
           const writtenAfter = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(maker.brand)}(?:['’]s?)?[ \\t]+${escapeRegExp(n.name)}`, "iu").test(flat);
-          const full = !n.name.toLowerCase().startsWith(maker.brand.toLowerCase()) && writtenAfter ? `${maker.brand} ${n.name}` : n.name;
+          const full = (!n.name.toLowerCase().startsWith(maker.brand.toLowerCase()) && writtenAfter ? `${maker.brand} ${n.name}` : n.name)
+            .replace(/(^|\s)(?:Men|Women|Mens|Womens|Men['’]s|Women['’]s|Unisex|Kids)\s+/gi, "$1"); // "ASICS Men SUPERBLAST 2" (1.0.8)
           const prev = names.find((x) => x.name.toLowerCase() === full.toLowerCase() || x.name.toLowerCase().endsWith(" " + full.toLowerCase()));
           if (prev) prev.count = Math.max(prev.count, n.count); else names.push({ name: full, count: n.count });
         }
@@ -2855,7 +2899,9 @@ const LABEL_WORDS = new Set(("location origins origin population history climate
   "protection flexibility efficiency reliability inverter copper compressor plant whey isolate concentrate " +
   // Trades and surfaces (1.0.8 audit: "Wall Painting", "Local Contractor", "Interior").
   "painting paint paints contractor contractors wall walls home homes local brand brands interior exterior waterproofing wallpaper renovation " +
-  "stick peel floral textured matt matte gloss glossy satin emulsion primer putty finish shades shade colour colours color colors").split(/\s+/));
+  "stick peel floral textured matt matte gloss glossy satin emulsion primer putty finish shades shade colour colours color colors " +
+  // What a shoe or gadget is judged on (1.0.8: "**Weight:** Avoid heavy shoes" made "Weight" a brand).
+  "weight stability cushioning cushion drop grip traction width breathability upper midsole outsole sole heel arch responsiveness bounce").split(/\s+/));
 
 // The trade a company is named for ("Berger Paints", "Tata Motors", "Kotak
 // Bank"): the answer often drops it ("Berger generally delivers…").
@@ -2897,6 +2943,8 @@ export function fullNamesFor(text, brand, products = [], context = "") {
       if (NAME_CONNECTORS.has(bare) && take.length) { take.push(bare); continue; }
       const next = (words[words.indexOf(w) + 1] || "").replace(/[.,;:!?)]+$/, "");
       if (/^\d+(?:\.\d+)?$/.test(bare) && NAME_STOP_RE.test(next)) break;
+      // Who it's cut for is not part of the name (1.0.8: "ASICS Men SUPERBLAST 2").
+      if (/^(?:Men|Women|Mens|Womens|Unisex|Kids|Boys|Girls)$/i.test(bare)) { if (bare !== w) break; continue; }
       if (endWord(w)) break;
       take.push(bare);
       if (bare !== w) break; // punctuation ends the name

@@ -10,8 +10,12 @@
  * worker has none. Measured on live payloads (live-harness audit/aimode,
  * 24 Nov 2026); the tests use synthetic payloads of the same shape.
  */
-const ENT = { "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">", "&amp;": "&", "&nbsp;": " " };
-export const decodeEntities = (s) => String(s || "").replace(/&(?:quot|#39|lt|gt|amp|nbsp);/g, (m) => ENT[m]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)));
+// Named entities Google writes (1.0.8: "YouTube&middot;Create a Pro Website" reached an answer).
+const ENT = { "&quot;": '"', "&#39;": "'", "&apos;": "'", "&lt;": "<", "&gt;": ">", "&amp;": "&", "&nbsp;": " ",
+  "&middot;": "·", "&bull;": "•", "&ndash;": "–", "&mdash;": "—", "&hellip;": "…",
+  "&lsquo;": "‘", "&rsquo;": "’", "&ldquo;": "“", "&rdquo;": "”", "&trade;": "™",
+  "&reg;": "®", "&copy;": "©", "&rarr;": "→", "&times;": "×" };
+export const decodeEntities = (s) => String(s || "").replace(/&(?:quot|#39|apos|lt|gt|amp|nbsp|middot|bull|ndash|mdash|hellip|lsquo|rsquo|ldquo|rdquo|trade|reg|copy|rarr|times);/g, (m) => ENT[m]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)));
 // Google's own hosts are never a source.
 const GOOGLE = /^https?:\/\/([^/]*\.)?(google\.[a-z.]+|gstatic\.com|googleusercontent\.com|googleapis\.com|youtube-nocookie\.com)(\/|$)/i;
 export const isExternal = (u) => typeof u === "string" && /^https?:\/\//.test(u) && !GOOGLE.test(u);
@@ -160,6 +164,10 @@ export function answerOf(html, prompt = "") {
   const cut = text.search(/AI can make mistakes, so double-check responses/);
   if (cut > 0) text = text.slice(0, cut);
   text = text.replace(/\u0001/g, "").trim();
+  // Google's "Quick results from the web" box above some answers (1.0.8,
+  // "asics login"): site · address, page title, snippet, for each result.
+  // Search results, not the answer: "Sign In" and "Login" became brands.
+  text = text.replace(/^Quick results from the web:?[ \t]*\n(?:[^\n]*·[ \t]*https?:\/\/[^\n]*\n(?:(?![^\n]*·[ \t]*https?:\/\/)[^\n]*\n){0,2})+/m, "").trim();
   if (prompt && text.startsWith(prompt)) text = text.slice(prompt.length).trim();
   return { text, refine };
 }
@@ -190,7 +198,8 @@ export function tidy(text, products = []) {
   t = lines.join("\n");
   t = t.replace(/\n(?=[ \t]*[a-z.,;:)!?])/g, " ").replace(/:\*\*\n/g, ":** ").replace(/[ \t]+/g, " ").replace(/ ([.,;:!?])/g, "$1");
   // Citation chips' labels ("RunRepeat +3") on their own line: links, not text.
-  t = t.replace(/(^|\n)[\s ]*[\p{L}\d][\p{L}\d .&'’ -]{1,40}?[\s ]*\+\d+[\s ]*(?=\n|$)/gu, "$1");
+  // With the site in front too: "YouTube·Create a Pro Website +3" (1.0.8).
+  t = t.replace(/(^|\n)[\s ]*[\p{L}\d][\p{L}\d .&'’ ·:|-]{1,80}?[\s ]*\+\d+[\s ]*(?=\n|$)/gu, "$1");
   // A bold name the markup put on its own line, mid-sentence.
   t = t.replace(/([\p{Ll},])[ \t]*\n[ \t]*(\*\*[^*\n]{1,80}\*\*[ \t]+\p{Ll})/gu, "$1 $2");
   // A bullet's lead-in label ends in a full stop in AI Mode ("- **Durability

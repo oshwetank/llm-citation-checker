@@ -267,7 +267,20 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
     const qs = allQ.filter((q) => q.engine === e); const n = qs.length; const has = (re) => pctOf(qs.filter((q) => (typeof re === "function" ? re(q.text) : re.test(q.text))).length, n);
     return {
       // Gemini doesn't publish the searches it runs: none captured is not none run.
-      engine: e, label: ENGINE_LABEL[e], published: e !== "gemini" || n > 0, n, perPrompt: promptsSent(e) ? r1(n / promptsSent(e)) : 0,
+      // Nor do AI Mode and AI Overviews (1.0.8: their cards read "0 per prompt").
+      engine: e, label: ENGINE_LABEL[e], published: !["gemini", "aimode", "aio"].includes(e) || n > 0, n, perPrompt: promptsSent(e) ? r1(n / promptsSent(e)) : 0,
+      // What it searched, when the words aren't shown: the sites it read and
+      // the pages it cited, per answer (1.0.8, approved mockup item 2).
+      ...(() => {
+        const rs = byEngine(recs, e).filter(answered);
+        const per = (f) => (rs.length ? r1(rs.reduce((s, r) => s + f(r), 0) / rs.length) : 0);
+        const dom = (s) => String(s.domain || s.url || "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0].toLowerCase();
+        return {
+          sites: new Set(rs.flatMap((r) => (r.sources || []).map(dom)).filter(Boolean)).size,
+          sitesPer: per((r) => new Set((r.sources || []).map(dom).filter(Boolean)).size),
+          citedPer: per((r) => new Set((r.sources || []).filter((s) => s.outcome === "cited" && s.title).map((s) => s.url || s.title)).size),
+        };
+      })(),
       avgWords: n ? r1(qs.reduce((s, q) => s + words(q.text), 0) / n) : 0,
       unanswered: qs.filter((q) => !q.answered).length,
       traits: [

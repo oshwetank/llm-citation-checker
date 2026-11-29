@@ -34,7 +34,8 @@ import { historyRows, historyView, highlightRuns, dayDiff, shortDate, PERIODS, K
 import { loadLang, chosenLang, tr, fmt, dateLocale, translatePage, uiLang, LANGS, LANG_KEY } from "./i18n.js";
 import { checklist, examplePrompts } from "../src/lib/onboarding.js";
 import { extractBrandAspects } from "../src/lib/aspects.js";
-import { siteKindOf } from "../src/lib/siteKind.js";
+import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
+import { pageKindOf } from "../src/lib/pageKind.js";
 import { renderCampaignView, CV_SECTIONS, sectionCounts, resetCampaignViewState } from "./campaignView.js";
 import { renderCampaignDash, resetCampaignDash } from "./campaignDash.js";
 import { initDisplaySettings } from "./displaySettings.js";
@@ -1518,6 +1519,33 @@ const AP_KIND_VAR = {
   "Your site": "--kind-you", "Rival brand sites": "--kind-rival", "Review sites": "--kind-review",
   "Retailers": "--kind-retail", "Forums & social": "--kind-forum", "Public & reference": "--kind-public", "Other": "--kind-other",
 };
+// Cited pages by platform and by content (1.0.8, approved mockup
+// https://claude.ai/artifact/RMAc5iiaugbWxPU5SJPEgi, item 3): two bars where
+// "Cited pages by kind" was one, read from each page's address and title.
+const AP_PLATFORM_COLOR = {
+  "Your site": "var(--kind-you)", "Rival brand sites": "var(--kind-rival)", "Shops & marketplaces": "var(--kind-retail)",
+  "Review & comparison sites": "var(--kind-review)", "News & magazines": "#0369a1", "Company blogs": "#a16207",
+  "Forums & Q&A": "var(--kind-forum)", "Video": "#c2410c", "Social": "#be185d", "Reference": "var(--kind-public)",
+  "Government & education": "#4d7c0f", "Other": "var(--kind-other)",
+};
+const AP_CONTENT_COLOR = {
+  "Best-of list": "#4338ca", "Review or test": "#15803d", "Comparison": "#0e7490", "How-to guide": "#a16207",
+  "Product page": "#64748b", "Listing page": "#94a3b8", "Discussion thread": "#b45309", "News article": "#0369a1",
+  "Social post": "#be185d", "Help page": "#6d28d9", "Home page": "#78716c", "Other page": "var(--kind-other)",
+};
+function citedSplitEl(pages, extraClass = "") {
+  if (!pages || !(pages.platforms || []).length) return null;
+  const wrap = el("div", { className: `ap-split ${extraClass}`.trim() });
+  const one = (title, groups, colors) => {
+    const bar = el("div", { className: "ap-kindbar", role: "img", "aria-label": `${title}: ` + groups.map((g) => `${g.n} ${g.label.toLowerCase()}`).join(", ") });
+    groups.forEach((g) => bar.append(el("span", { title: `${g.label} · ${g.n}`, style: `flex:${g.n} 1 0; background:${colors[g.label] || "var(--kind-other)"}` })));
+    const legend = el("div", { className: "ap-legend" });
+    groups.forEach((g) => legend.append(el("span", {}, el("i", { style: `background:${colors[g.label] || "var(--kind-other)"}` }), `${g.label} · ${g.n}`)));
+    return el("div", { className: "ap-split-one" }, el("span", { className: "ap-split-h" }, title), bar, legend);
+  };
+  wrap.append(one("By platform: where the page lives", pages.platforms, AP_PLATFORM_COLOR), one("By content: what kind of page it is", pages.contents, AP_CONTENT_COLOR));
+  return wrap;
+}
 const apOrd = (n) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const apDate = (t) => new Date(t).toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short" });
 const apTime = (t) => new Date(t).toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" });
@@ -1790,7 +1818,7 @@ function renderAnalyzePopup(rec, root) {
 
   /* --- 4. every brand, and what backs it --- */
   if (brands.rows.length) {
-    const title = kind.id === "local" ? "Places named" : "Brands named";
+    const title = kind.id === "local" ? "Places named" : "Brands mentioned";
     const extra = brands.hasPrevious ? null : el("span", { className: "ap-muted" }, previous ? "" : "no earlier answer to compare");
     const sec = apSection("ap-brands", title, brands.rows.filter((r) => !r.shownOnly).length, extra);
     const table = el("div", { className: `ap-table ap-brand-table${brands.hasPrevious ? " has-change" : ""}`, role: "table", "aria-labelledby": "ap-brands-h" });
@@ -1816,7 +1844,7 @@ function renderAnalyzePopup(rec, root) {
       table.append(rowEl);
     });
     brands.dropped.forEach((d) => {
-      table.append(el("div", { className: "ap-tr dropped", role: "row", title: "Named last time, missing from this answer" },
+      table.append(el("div", { className: "ap-tr dropped", role: "row", title: "Mentioned last time, missing from this answer" },
         el("span", { role: "cell", className: "ap-rank" }, "–"),
         el("span", { role: "cell", className: "ap-brand-cell" },
           el("span", { className: "ap-brand-name" }, d.name),
@@ -1838,14 +1866,11 @@ function renderAnalyzePopup(rec, root) {
     const sec = apSection("ap-sites", "Sites it used", sites.rows.length,
       el("span", { className: "ap-muted" }, `${sites.citedSites} cited · ${sites.readOnlySites} read only`));
     if (cited) {
-      const bar = el("div", { className: "ap-kindbar", role: "img", "aria-label": `${tr("Cited pages by kind")}: ` + pages.kinds.map((k) => `${k.n} ${tr(k.label).toLowerCase()}`).join(", ") });
-      pages.kinds.forEach((k) => bar.append(el("span", { title: `${k.label} · ${k.n}`, style: `flex:${k.n} 1 0; background:var(${AP_KIND_VAR[k.label]})` })));
-      const legend = el("div", { className: "ap-legend" });
-      pages.kinds.forEach((k) => legend.append(el("span", {}, el("i", { style: `background:var(${AP_KIND_VAR[k.label]})` }), `${tr(k.label)} · ${k.n}`)));
-      sec.append(bar, legend);
+      const split = citedSplitEl(pages);
+      if (split) sec.append(split);
     }
     sec.append(sitesListEl(sites));
-    if (own && pages.silent.length) sec.append(el("p", { className: "ap-foot accent" }, `Cited without naming ${own.name}: ${pages.silent.join(", ")}`));
+    if (own && pages.silent.length) sec.append(el("p", { className: "ap-foot accent" }, `Cited without mentioning ${own.name}: ${pages.silent.join(", ")}`));
     wrap.append(sec);
   }
 
@@ -2078,7 +2103,7 @@ function renderApSheet(rec, wrap, tabs, ctx) {
     const kv = el("dl", { className: "ap-kv" });
     const add = (k, v) => { if (v) kv.append(el("div", {}, el("dt", {}, k), el("dd", {}, v))); };
     add("Price on the card", p.price || "not shown");
-    add("Stores the card names", p.merchant || "none named");
+    add("Stores the card names", p.merchant || "none mentioned");
     add("Rating", p.rating != null ? `★ ${p.rating}${p.reviews ? ` (${Number(p.reviews).toLocaleString()} reviews)` : ""}` : "");
     const sup = supplierOf(p.supplier);
     add("Listing feed", sup ? sup.code : "");
@@ -2429,7 +2454,7 @@ function atAnswerStrip(rec, { answers, cv, own, profile }) {
       el("span", { className: "at-engine-tab-label" }, el("i", { className: `at-eng-dot e-${e.id}`, "aria-hidden": "true" }), e.label,
         e.model ? el("span", { className: "at-engine-model" }, e.model) : null),
       el("span", { className: "at-engine-tab-sub" }, e.stat),
-      own ? el("span", { className: `at-rank-chip${pos === 1 ? " first" : pos ? "" : " none"}` }, pos ? `${own.name} ${tr(apOrd(pos))}` : fmt("{brand} not named", { brand: own.name })) : null);
+      own ? el("span", { className: `at-rank-chip${pos === 1 ? " first" : pos ? "" : " none"}` }, pos ? `${own.name} ${tr(apOrd(pos))}` : fmt("{brand} not mentioned", { brand: own.name })) : null);
     b.onclick = () => {
       if (e.captureId === rec.captureId) { atCompare = false; renderAnalyze(); return; }
       atResetState();
@@ -2889,11 +2914,10 @@ function atRenderSingle(main, rec, ctx) {
   /* 2. your brand */
   if (you) {
     const placed = you.tiles.find((t) => t.key === "answer");
-    add(atYouSection(rec, { you, brands, searches, own }), placed ? placed.value.replace(/^Named /, "") : "");
+    add(atYouSection(rec, { you, brands, searches, own }), placed ? placed.value.replace(/^(?:Named|Mentioned) /, "") : "");
   }
 
-  /* 2b. the built-in AI's check (0.70.0) */
-  add(atAiSection(rec), rec.ai && rec.aiStatus === "done" ? ((rec.ai.entities || []).length + (rec.ai.missed || []).length) || "" : "");
+  /* 2b. the built-in AI’s check was here; removed in 1.0.8 (owner: not essential for the user). */
 
   /* 3. what led the answer */
   if (kind.id === "memory") add(atMemorySection(rec, { brands, mentions, engineLabel }));
@@ -2962,10 +2986,10 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
     const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const card = (rec.products || []).findIndex((p) => new RegExp(`^${esc(first.name)}(?=$|[^\\p{L}\\p{N}])`, "iu").test(String(p.name || "")));
     const place = (rec.places || []).find((p) => String(p.name || "").toLowerCase().startsWith(first.name.toLowerCase()));
-    const sub = card >= 0 ? `card ${card + 1} of ${rec.products.length}` : place && place.address ? place.address : `named ×${first.count}`;
-    tile("Named first", first.name, `${sub}${first.isYou ? " · your brand" : ""}`, first.isYou ? "good" : "");
+    const sub = card >= 0 ? `card ${card + 1} of ${rec.products.length}` : place && place.address ? place.address : `mentioned ×${first.count}`;
+    tile("Mentioned first", first.name, `${sub}${first.isYou ? " · your brand" : ""}`, first.isYou ? "good" : "");
   } else {
-    tile("Named first", "No brand named", "");
+    tile("Mentioned first", "No brand mentioned", "");
   }
   if (kind.id === "shopping") {
     const stores = new Set((rec.products || []).flatMap((p) => atMerchants(p)));
@@ -2975,7 +2999,7 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
     rec.places.forEach((p) => { const s = supplierOf(p.supplier); if (s) feeds.set(s.code, (feeds.get(s.code) || 0) + 1); });
     const answer = String(rec.answerText || "").toLowerCase();
     const inText = rec.places.filter((p) => p.name && answer.includes(String(p.name).toLowerCase())).length;
-    tile("Places on the map", String(rec.places.length), feeds.size ? `listings: ${[...feeds].map(([c, n]) => `${c} ${n}`).join(" · ")}` : `${inText} named in the text`);
+    tile("Places on the map", String(rec.places.length), feeds.size ? `listings: ${[...feeds].map(([c, n]) => `${c} ${n}`).join(" · ")}` : `${inText} mentioned in the text`);
   } else if (kind.id === "images") {
     const hosts = new Set(rec.images.map((im) => atHost(im.sourceUrl || im.link || "") || atHost(im.url)).filter(Boolean));
     tile("Pictures", String(rec.images.length), `from ${plural(hosts.size, "site")}`);
@@ -2991,12 +3015,21 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
   }
   tile("Pages cited", rec.sources.length ? `${pages.rows.length} of ${pages.sourceCount}` : "None",
     rec.sources.length ? "of the pages it read" : kind.id === "memory" ? "answered from memory" : "no page read");
-  tile("Searches", searches.unpublished ? "Not shown" : String(searches.count),
-    searches.unpublished ? `${engineLabel} doesn’t publish them` : searches.breadth ? searches.breadth.short.toLowerCase() : searchedWeb ? "" : "none run",
-    searches.breadth && searches.breadth.band === "narrow" ? "warn" : "");
+  // 1.0.8 (approved mockup, item 2): an engine that hides its search words
+  // still searched; the sites it read say where. Owner: "it cited multiple
+  // urls so it did run the search".
+  const siteCount = new Set((rec.sources || []).map((s) => normDomain(s.domain || s.url)).filter(Boolean)).size;
+  if (searches.unpublished && siteCount) {
+    tile("Sites it searched", `${siteCount} site${siteCount === 1 ? "" : "s"}`,
+      `${pages.rows.length} page${pages.rows.length === 1 ? "" : "s"} cited · ${rec.platform === "aimode" || rec.platform === "aio" ? "Google" : engineLabel} doesn’t show the search words`);
+  } else {
+    tile("Searches", searches.unpublished ? "Not shown" : String(searches.count),
+      searches.unpublished ? `${engineLabel} doesn’t publish them` : searches.breadth ? searches.breadth.short.toLowerCase() : searchedWeb ? "" : "none run",
+      searches.breadth && searches.breadth.band === "narrow" ? "warn" : "");
+  }
   if ((rec.ads || []).length) {
     const a = adsView(rec)[0];
-    tile("Ad shown", a.advertiser, a.place ? `also named ${apOrd(a.place)} in the answer` : "not named in the answer", "", "at-kpi-ad");
+    tile("Ad shown", a.advertiser, a.place ? `also mentioned ${apOrd(a.place)} in the answer` : "not mentioned in the answer", "", "at-kpi-ad");
   }
   // Expert: how much of the answer's wording is found on a page it read.
   const vg = rec.sources.length && rec.answerText ? computeVerbatimGrounding(rec.answerText, rec.sources) : null;
@@ -3005,7 +3038,7 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
   if (!searchedWeb) return sec;
 
   const cols = el("div", { className: "at-glance" });
-  const colB = el("div", { className: "at-glance-col" }, el("h2", {}, "Brands named ", el("span", {}, `· ${named.length}`)));
+  const colB = el("div", { className: "at-glance-col" }, el("h2", {}, "Brands mentioned ", el("span", {}, `· ${named.length}`)));
   // Every brand, every cited page, every search, in full (0.58.0: reported
   // "the very first section … is getting truncated").
   named.forEach((r) => {
@@ -3017,12 +3050,12 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
     b.onclick = () => atFocusBrandBtn(r.name);
     colB.append(b);
   });
-  if (!named.length) colB.append(el("span", { className: "ap-muted" }, "No brand named."));
+  if (!named.length) colB.append(el("span", { className: "ap-muted" }, "No brand mentioned."));
   const colP = el("div", { className: "at-glance-col" }, el("h2", {}, "Pages cited ", el("span", {}, `· ${pages.rows.length} of ${pages.sourceCount} read`)));
   pages.rows.forEach((p) => {
     const n = fnByUrl.get(p.url) || null;
     const b = el("button", { className: "at-glance-page", type: "button", "data-focus-cite": n || "", "aria-pressed": "false", title: p.title || p.domain, disabled: !n },
-      el("span", { className: "at-site-chip" }, atShortDomain(p.domain)), el("span", { className: "at-glance-kind" }, `${p.domain} · ${atKindOne(p.kind).toLowerCase()}`));
+      el("span", { className: "at-site-chip" }, atShortDomain(p.domain)), el("span", { className: "at-glance-kind" }, `${p.domain} · ${(p.platform ? atPlatformOne(p.platform) : atKindOne(p.kind).toLowerCase())}`));
     if (n) b.onclick = () => atFocusCiteBtn(n);
     colP.append(b);
   });
@@ -3057,7 +3090,7 @@ function atYouSection(rec, { you, brands, searches, own }) {
     const [label, tone] = AT_VERDICT[row.backing.verdict] || [row.backing.label, row.backing.tone];
     tile("Backed by", row.backing.backers.length ? row.backing.label : label, row.backing.backers.length ? atList(row.backing.backers.slice(0, 2).map((b) => b.domain)) + (row.backing.backers.length > 2 ? ` +${row.backing.backers.length - 2}` : "") : row.backing.readOnly ? `in ${plural(row.backing.readOnly, "page")} read, not cited` : "no cited page names it", tone);
   }
-  if (searches.count) tile(`Searches naming ${own.name}`, `${searches.namingBrand ? searchesNaming(searches, own.name) : 0} of ${searches.count}`, "", "neutral");
+  if (searches.count) tile(`Searches mentioning ${own.name}`, `${searches.namingBrand ? searchesNaming(searches, own.name) : 0} of ${searches.count}`, "", "neutral");
   sec.append(grid);
   return sec;
 }
@@ -3078,7 +3111,7 @@ function atMemorySection(rec, { brands, mentions, engineLabel }) {
   brands.rows.filter((r) => r.position > 0).sort((a, b) => a.position - b.position).slice(0, 8).forEach((r) => {
     const m = mentions.find((x) => x.brand === r.name);
     const why = m ? extractBrandAspects(m.passages || []).slice(0, 3).join(", ") : "";
-    list.append(el("div", { className: "at-memory-row" }, el("span", { className: "at-rank" }, String(r.position)), el("span", { className: "at-memory-name" }, r.name), el("span", { className: "ap-muted" }, why || "named without a reason")));
+    list.append(el("div", { className: "at-memory-row" }, el("span", { className: "at-rank" }, String(r.position)), el("span", { className: "at-memory-name" }, r.name), el("span", { className: "ap-muted" }, why || "mentioned without a reason")));
   });
   sec.append(list);
   return sec;
@@ -3086,124 +3119,6 @@ function atMemorySection(rec, { brands, mentions, engineLabel }) {
 
 /* The ad ChatGPT showed with the answer: the card as it was, and the facts
  * that tie it to the answer. What an ad cost or did is not in the capture. */
-/* The built-in AI's check (0.70.0): what the answer is (language, market,
- * intent, audience, topics), each brand's type, owner and how the answer
- * treats it with the quote that shows it, and names the rules missed. Every
- * claim here was checked against the answer before it was kept (lib/
- * aiValidate.js); what wasn't backed is counted at the foot. Counts change
- * only with "Let the AI correct brands in counts" on. */
-const AI_LABEL = {
-  comparison: "Comparisons & alternatives", local: "Local & near me", price_value: "Price, cost & value", trust: "Trust, safety & compliance",
-  careers: "Jobs & careers", howto: "How-to & information", for_use: "For a person or use", best_top: "Best, top & reviews", other: "Other",
-  awareness: "Learning about options", consideration: "Comparing options", decision: "Ready to choose", post_purchase: "After buying",
-  consumer: "Consumers", business: "Businesses", public_sector: "Public sector", mixed: "Mixed",
-  local_scope: "Local", national: "National", regional: "Regional", global: "Global",
-  brand: "Brand", product: "Product", retailer: "Store", publisher: "Publisher", institution: "Institution", place: "Place", person: "Person", not_a_name: "Not a name",
-  recommended: "Recommended", positive: "Positive", neutral: "Neutral", negative: "Negative", advised_against: "Advised against", mentioned: "Mentioned",
-};
-const AI_STANCE_TONE = { recommended: "ok", positive: "ok", neutral: "neutral", negative: "bad", advised_against: "bad", mentioned: "neutral" };
-function aiName(kind, code) {
-  if (!code) return "";
-  try { return new Intl.DisplayNames([navigator.language || "en"], { type: kind }).of(code) || code; } catch (_) { return code; }
-}
-function atAiSection(rec) {
-  const ai = rec.aiStatus === "done" ? rec.ai : null;
-  const st = rec.aiStatus || "off";
-  const chip = ai ? apPill(ai.source === "nano" ? "Gemini Nano" : ai.source === "laya" ? "Laya" : "Built-in AI", "info", ai.model || "")
-    : apPill({ queued: "Queued", "not-checked": "Not checked", failed: "Check failed", off: "AI check off" }[st] || "AI check off", st === "failed" ? "warn" : "neutral");
-  const sec = atSection("at-ai", "AI check", "", chip);
-  sec.dataset.rail = "AI check";
-  const lang = (ai && ai.lang) || rec.answerLang || null;
-  const facts = el("div", { className: "at-ai-facts" });
-  const fact = (k, v, title) => { if (v) facts.append(el("div", { className: "at-ai-fact", ...(title ? { title } : {}) }, el("span", { className: "k" }, k), el("b", { className: "v" }, v))); };
-  fact("Language", lang ? aiName("language", lang) : "", ai && ai.lang ? "Read by the AI" : "Chrome’s language detector");
-  if (ai && ai.market) {
-    const m = ai.market;
-    fact("Market", [m.country ? aiName("region", m.country) : "", m.currency || "", m.scope ? AI_LABEL[m.scope === "local" ? "local_scope" : m.scope] : ""].filter(Boolean).join(" · "),
-      m.evidence && m.evidence.length ? `From: ${m.evidence.join(", ")}` : "");
-  }
-  if (ai) {
-    fact("What it asks", AI_LABEL[ai.intent] || "");
-    fact("Stage", AI_LABEL[ai.funnel] || "");
-    fact("For", AI_LABEL[ai.audience] || "");
-    fact("Industry", ai.vertical || "");
-    if (ai.topics && (ai.topics.en.length || ai.topics.orig.length)) {
-      const same = ai.topics.orig.join("|").toLowerCase() === ai.topics.en.join("|").toLowerCase();
-      fact("Topics", [ai.topics.en.join(", "), !same && ai.topics.orig.length ? `(${ai.topics.orig.join(", ")})` : ""].filter(Boolean).join(" "));
-    }
-  }
-  if (facts.childNodes.length) sec.append(facts);
-
-  if (!ai) {
-    const why = {
-      off: "No AI model is on yet. Turn on “Fast labels” in Ask to have each answer’s intent, audience and how it treats each brand labelled, on this computer.",
-      queued: "Waiting its turn: answers are checked one at a time, in the background.",
-      "not-checked": "Not checked yet: checks for this kind of answer are off in Settings.",
-      failed: `The check didn’t finish${rec.aiError ? ` (${rec.aiError})` : ""}.`,
-    }[st] || "";
-    sec.append(el("p", { className: "ap-muted at-ai-why" }, why));
-    if (st === "off") {
-      const b = el("button", { className: "at-btn sm", type: "button", id: "atAiTurnOn" }, "Open the switches in Ask");
-      b.onclick = () => showTab("ask");
-      sec.append(b);
-    }
-    if (st === "not-checked" || st === "failed") {
-      const b = el("button", { className: "at-btn sm", type: "button", id: "atAiCheck" }, "Check with built-in AI");
-      b.onclick = async () => { b.disabled = true; b.textContent = "Queued…"; await send({ type: "ai-check-capture", captureId: rec.captureId }); };
-      sec.append(b);
-    }
-    return sec;
-  }
-
-  const ents = ai.entities || [];
-  if (ents.length) {
-    const t = el("table", { className: "at-tbl at-ai-tbl" });
-    t.append(el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "What it is"), el("th", {}, "Owner"), el("th", {}, "How the answer treats it"))));
-    const tb = el("tbody");
-    ents.forEach((e) => tb.append(el("tr", {},
-      el("td", {}, el("bdi", {}, e.name)), el("td", {}, AI_LABEL[e.type] || e.type || ""), el("td", {}, e.owner ? el("bdi", {}, e.owner) : el("span", { className: "ap-muted" }, "—")),
-      el("td", {}, apPill(AI_LABEL[e.stance] || e.stance || "Mentioned", AI_STANCE_TONE[e.stance] || "neutral"), e.quote ? el("q", { className: "at-ai-q" }, e.quote) : ""))));
-    t.append(tb);
-    sec.append(el("h3", { className: "at-h3" }, "Brands the rules found, labelled"), el("div", { className: "at-tbl-wrap" }, t));
-  }
-  const missed = ai.missed || [];
-  if (missed.length) {
-    const inCounts = (rec.brandMentions || []).some((m) => m.aiAdded);
-    sec.append(el("h3", { className: "at-h3" }, "Also found by AI", el("span", { className: "ap-muted" }, inCounts ? " · in your counts" : " · not in your counts")));
-    const ul = el("ul", { className: "at-ai-missed" });
-    missed.forEach((x) => ul.append(el("li", {}, el("b", {}, el("bdi", {}, x.name)), el("span", { className: "ap-muted" }, ` · ${AI_LABEL[x.type] || x.type}`), x.quote ? el("q", { className: "at-ai-q" }, x.quote) : "")));
-    sec.append(ul);
-  }
-  // What the AI corrected (1.0.0), or would with the setting on.
-  const removed = rec.aiRemoved || [];
-  const notNames = ents.filter((e) => e.type === "not_a_name");
-  if (removed.length) {
-    sec.append(el("h3", { className: "at-h3" }, "Corrected by AI", el("span", { className: "ap-muted" }, " · in your counts")));
-    const ul = el("ul", { className: "at-ai-missed" });
-    removed.forEach((x) => ul.append(el("li", {}, el("b", {}, el("bdi", {}, x.brand)), el("span", { className: "ap-muted" }, " · ", x.why === "not_a_name" ? "not a name, taken out" : fmt("counted under {brand}", { brand: x.into || "" })))));
-    sec.append(ul);
-  } else if (notNames.length) {
-    sec.append(el("h3", { className: "at-h3" }, "Not names, says the AI", el("span", { className: "ap-muted" }, " · still in your counts")));
-    const ul = el("ul", { className: "at-ai-missed" });
-    notNames.forEach((x) => ul.append(el("li", {}, el("b", {}, el("bdi", {}, x.name)))));
-    sec.append(ul, el("p", { className: "ap-muted" }, "Turn on “Let the AI correct brands in counts” in About → Settings → Built-in AI to take them out."));
-  }
-  if (!ents.length && !missed.length) sec.append(el("p", { className: "ap-muted" }, "The AI found nothing it could back with a quote from the answer."));
-  const ch = ai.checks || {};
-  const dropped = (ch.dropped || []).length;
-  sec.append(el("p", { className: "ap-muted at-foot" }, `Checked by ${ai.model || "the built-in AI"} on this computer, ${new Date(ai.at).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" })}. `,
-    dropped ? `${plural(dropped, "claim")} left out because the answer didn’t back ${dropped === 1 ? "it" : "them"}. ` : "Every claim above is backed by the answer. ",
-    ch.unreadable ? `${plural(ch.unreadable, "reply", "replies")} couldn’t be read. ` : ""));
-  if (dropped) {
-    const det = el("details", { className: "at-ai-dropped x-only" }, el("summary", {}, "What was left out"));
-    const ul = el("ul");
-    ch.dropped.slice(0, 40).forEach((d) => ul.append(el("li", {}, `${d.field}: ${typeof d.value === "string" ? d.value : JSON.stringify(d.value)} — ${d.why}`)));
-    det.append(ul);
-    sec.append(det);
-  }
-  return sec;
-}
-
 function atAdsSection(rec, { knownBrands }) {
   const ads = adsView(rec, { knownBrands });
   const sec = atSection("at-ads", "Ad shown with the answer", ads.length > 1 ? ads.length : "", apPill("Sponsored", "warn", "Paid placement, not part of the answer"));
@@ -3213,81 +3128,67 @@ function atAdsSection(rec, { knownBrands }) {
   return sec;
 }
 
-/* Where it came from (0.60.0, the canvas's lineage): for each brand the
- * answer named, the cited pages that name it, each with where it came in the
- * engine's results and its date when the capture holds them, what the answer
- * said about the brand, and how it is backed; then which sites name which
- * brands. "Backed" is read from the pages' titles and snippets, so the method
- * is stated above the rows. */
-function atBackingSection(rec, brands, { own, pages, kind, ctxKinds, knownBrands, products }) {
-  const sec = atSection("at-backing", "Where it came from", "", el("span", { className: "ap-muted" }, "search → page found → page read → cited"));
-  // How "backed" is counted, not what to make of it (0.59.0).
-  sec.append(el("p", { className: "at-backing-lead" }, `A ${kind.id === "local" ? "place" : "brand"} counts as backed by a page when the answer cited that page and the page names it: its own text when it was read, otherwise the title and snippet the engine sent. `,
-    el("b", {}, "Independent"), " means any site that isn’t the brand’s own. ",
-    el("b", {}, "#N"), rec.platform === "chatgpt" || rec.platform === "perplexity" ? " is where the page came in the engine’s results." : ` is where a page came in the results; ${atEngineLabel(rec.platform)} doesn’t say, so it isn’t shown.`));
+/* Where it came from (0.60.0; said once in 1.0.8, approved mockup
+ * https://claude.ai/artifact/RMAc5iiaugbWxPU5SJPEgi item 5). Reported: "the
+ * information in it is repeated multiple times", once at the start, again
+ * under every brand ("not in the titles and snippets … cited pages not read"),
+ * and again in "Which sources name which brands". Now: one line on what was
+ * checked, one table of the brands the answer mentioned (how often, the cited
+ * pages that mention each, the pages read but not cited that do), and the
+ * method in an ⓘ. The page-by-page detail stays in "Every site it read". */
+function atBackingSection(rec, brands, { own, pages, kind, ctxKinds, products }) {
+  const how = `A ${kind.id === "local" ? "place" : "brand"} counts as backed by a page when the answer cited that page and the page mentions it: its own text when it was read, otherwise the title and snippet the engine sent. Independent means any site that isn’t the brand’s own.`;
+  const info = el("span", { className: "at-info", tabindex: "0", role: "img", "aria-label": how, title: how }, "ⓘ");
+  const sec = atSection("at-backing", "Where it came from", "", info);
   const rows = brands.rows.filter((r) => r.position > 0).sort((a, b) => a.position - b.position);
-  rows.forEach((r) => {
-    const [label, tone] = AT_VERDICT[r.backing.verdict] || [r.backing.label, r.backing.tone];
-    const chips = el("span", { className: "at-backers" });
-    r.backing.pages.forEach((p) => {
-      const k = p.own ? "Your site" : siteKindOf(p.domain, ctxKinds);
-      const meta = [p.pos ? `#${p.pos}` : "", atShortDay(p.date)].filter(Boolean).join(" · ");
-      chips.append(el("a", { className: `at-backer${p.own ? " own" : ""}`, href: p.url || "#", target: "_blank", rel: "noreferrer", title: [p.title, p.url].filter(Boolean).join(" — ") },
-        el("span", { className: "at-backer-dot", style: `background:var(${AP_KIND_VAR[k] || "--kind-other"})` }),
-        p.domain, el("span", { className: "ap-muted" }, ` · ${p.own ? "own site" : atKindOne(k).toLowerCase()}${meta ? ` · ${meta}` : ""}`)));
-    });
-    if (!r.backing.pages.length) {
-      const v = r.backing.verdict;
-      chips.append(el("span", { className: "ap-muted" },
-        v === "memory" ? "answered without searching"
-        : v === "nocited" ? "the answer cited no page"
-        : v === "unchecked" ? `not in the titles and snippets ${atEngineLabel(rec.platform)} sent · ${plural(r.backing.citedTotal - r.backing.citedRead, "cited page")} not read`
-        : `none of the ${plural(r.backing.citedTotal, "cited page")} names it (pages read)`));
-      if (v === "unchecked") chips.append(atReadPagesButton(rec, "Read the cited pages"));
-    }
-    if (r.backing.readPages.length) chips.append(el("span", { className: "at-glance-warn", title: r.backing.readPages.map((p) => p.domain).join(", ") }, `also named in ${plural(r.backing.readPages.length, "page")} read but not cited`));
-    const name = el("button", { className: "at-backing-name", type: "button", "data-focus-brand": r.name, "aria-pressed": "false", title: fmt("Show {brand} in the answer", { brand: r.name }) }, r.name + (r.isYou ? " · you" : ""));
-    name.onclick = () => atFocusBrandBtn(r.name);
-    // This brand's products, each with the cited pages that name it (0.62.1:
-    // what the Products table's "Pages naming it" column showed).
-    const mine = products ? products.rows.filter((p) => p.brand && sameBrandUi(p.brand, r.name)) : [];
-    const prodLine = mine.length ? el("div", { className: "at-backing-products" }, el("span", { className: "at-eyebrow" }, mine.length === 1 ? "Its product" : `Its products · ${mine.length}`),
-      ...mine.map((p) => el("span", { className: "at-backing-product" }, el("b", {}, p.name),
-        p.pages.length ? el("span", { className: "ap-muted" }, ` · named on ${p.pages.map(atShortDomain).join(", ")}`) : el("span", { className: "ap-muted" }, " · no cited page names this product")))) : null;
-    sec.append(el("div", { className: `at-backing-row${r.isYou ? " mine" : ""}`, "data-brand": r.name },
-      el("span", { className: `at-rank${r.position === 1 ? " first" : ""}` }, String(r.position)),
-      name,
-      el("span", { className: "at-backing-verdict" }, apPill(label, tone)),
-      el("span", { className: "at-backing-took" }, r.took.length ? r.took.join(" · ") : ""),
-      chips,
-      prodLine));
-  });
-  brands.dropped.forEach((d) => sec.append(el("div", { className: "at-backing-row dropped" }, el("span", { className: "at-rank" }, "–"), el("span", { className: "at-backing-name" }, d.name), el("span", { className: "at-backing-verdict" }, apPill("Not named this time", "neutral")), el("span", { className: "at-backing-took" }, ""), el("span", { className: "ap-muted at-backers" }, `was ${apOrd(d.was)} last time`))));
-  // The "What to do" line that closed this section until 0.59.0 is gone: the
-  // owner wants the tool to show what the engine did, and leave the reading
-  // of it to the person using it. The pages cited without naming your brand
-  // are still listed, as a fact.
-  const silent = (pages.silent || []);
-  if (own && silent.length) sec.append(el("p", { className: "at-backing-silent" }, `Cited without naming ${own.name}: ${silent.join(", ")}`));
-
-  // Which sites name which brands.
-  const m = sourceBrandMatrix(rec, { own, knownBrands });
-  if (m && m.rows.length) {
-    const box = el("div", { className: "at-matrix-box" }, el("h3", { className: "at-h3" }, "Which sources name which brands"));
-    const grid = el("div", { className: "at-matrix", role: "table", "aria-label": "Sites against brands", style: `grid-template-columns: minmax(130px, 1.4fr) repeat(${m.brands.length}, minmax(52px, 1fr))` });
-    const row = (...cells) => el("div", { className: "at-grid-row", role: "row" }, ...cells);
-    grid.append(row(el("span", { role: "columnheader" }, "Site"), ...m.brands.map((b) => el("span", { role: "columnheader", className: `c${b.isYou ? " you" : ""}`, title: b.name }, b.name))));
-    m.rows.forEach((r) => grid.append(row(
-      el("span", { role: "rowheader", className: "at-matrix-site" }, r.domain,
-        el("span", { className: `at-mx-basis b-${r.basis}`, title: r.basis === "snippet" ? "From the titles and snippets the engine sent" : r.basis === "page" ? "From the text of the pages themselves" : "Some pages read, the rest from their snippets" }, r.basis === "page" ? "page text" : r.basis === "mixed" ? "partly read" : "snippet")),
-      ...r.cells.map((c, j) => el("span", { role: "cell", className: `at-mx ${c || "none"}`, "aria-label": `${r.domain}, ${m.brands[j].name}: ${tr(c === "cited" ? "cited, names it" : c === "read" ? "read only, names it" : "doesn't name it")}` }, c === "cited" ? "cited" : c === "read" ? "read" : "")))));
-    box.append(el("div", { className: "at-scroll" }, grid));
-    box.append(el("div", { className: "ap-legend at-mx-legend" },
-      el("span", {}, el("i", { className: "at-mx cited" }), "cited, names the brand"), el("span", {}, el("i", { className: "at-mx read" }), "read only, names it"), el("span", {}, el("i", { className: "at-mx none" }), "doesn’t name it"),
-      m.more ? el("span", {}, `+ ${m.more} more sites`) : null,
-      el("span", { className: "ap-muted" }, m.pagesRead ? "“page text”: found in the page itself; “snippet”: only in what the engine showed" : "From the titles and snippets the engine sent; read the cited pages above for the pages themselves")));
-    sec.append(box);
+  const any = rows[0] ? rows[0].backing : null;
+  const total = any ? any.citedTotal : (pages.rows || []).length;
+  const read = any ? any.citedRead : 0;
+  // What was checked, said once.
+  const status = el("div", { className: "at-src-status" });
+  if (!rec.searched && !(rec.sources || []).length) status.append(el("span", {}, "Answered without searching: no page behind any brand."));
+  else if (!total) status.append(el("span", {}, "The answer cited no page."));
+  else {
+    status.append(el("span", {}, `${plural(total, "page")} cited · `, el("b", {}, read >= total ? "all read" : read ? `${read} read` : "none read yet"),
+      read < total ? ", so a brand may be on one without showing here" : ""));
+    if (read < total) status.append(atReadPagesButton(rec, "Read the cited pages"));
   }
+  sec.append(status);
+  if (rows.length || brands.dropped.length) {
+    const table = el("div", { className: "at-src-table", role: "table", "aria-label": "Where each brand came from" });
+    const row = (cls, ...cells) => el("div", { className: `at-src-row ${cls}`.trim(), role: "row" }, ...cells);
+    table.append(row("head", ...["Brand", "Mentioned", "On a cited page", "On pages read only"].map((t) => el("span", { role: "columnheader" }, t))));
+    rows.forEach((r) => {
+      const name = el("button", { className: "at-backing-name", type: "button", "data-focus-brand": r.name, "aria-pressed": "false", title: fmt("Show {brand} in the answer", { brand: r.name }) }, r.name);
+      name.onclick = () => atFocusBrandBtn(r.name);
+      const mine = products ? products.rows.filter((p) => p.brand && sameBrandUi(p.brand, r.name)) : [];
+      const onPage = mine.filter((p) => p.pages.length);
+      const prod = mine.length ? el("span", { className: "at-src-sub" }, `${plural(mine.length, "product")}, ${onPage.length ? `${onPage.length} on a cited page` : "none on a cited page"}`) : null;
+      const cited = el("span", { role: "cell", className: "at-src-cited" });
+      if (r.backing.pages.length) {
+        r.backing.pages.forEach((p) => {
+          const k = p.own ? "Your site" : pageKindOf(p.domain, p.url, p.title, ctxKinds).platform;
+          cited.append(el("a", { className: `at-backer${p.own ? " own" : ""}`, href: p.url || "#", target: "_blank", rel: "noreferrer", title: [p.title, p.url].filter(Boolean).join(" — ") },
+            el("span", { className: "at-backer-dot", style: `background:${AP_PLATFORM_COLOR[k] || "var(--kind-other)"}` }),
+            p.domain, el("span", { className: "ap-muted" }, ` · ${p.own ? "own site" : atPlatformOne(k)}${p.pos ? ` · #${p.pos}` : ""}`)));
+        });
+      } else cited.append(el("span", { className: "at-src-none" }, "none"));
+      const ro = r.backing.readPages.length;
+      table.append(row(r.isYou ? "mine" : "",
+        el("span", { role: "cell", className: "at-src-brand" }, el("span", {}, name, r.isYou ? el("span", { className: "ap-muted" }, " · you") : null), prod),
+        el("span", { role: "cell" }, `×${r.count || 1} · ${apOrd(r.position)}`),
+        cited,
+        el("span", { role: "cell", title: ro ? r.backing.readPages.map((p) => p.domain).join(", ") : "" }, ro ? plural(ro, "page") : "—")));
+    });
+    brands.dropped.forEach((d) => table.append(row("dropped",
+      el("span", { role: "cell", className: "at-src-brand" }, el("span", { className: "at-backing-name" }, d.name)),
+      el("span", { role: "cell", className: "ap-muted" }, "not this time"),
+      el("span", { role: "cell", className: "ap-muted" }, `was ${apOrd(d.was)} last time`),
+      el("span", { role: "cell" }, "—"))));
+    sec.append(el("div", { className: "at-scroll" }, table));
+  }
+  const silent = (pages.silent || []);
+  if (own && silent.length) sec.append(el("p", { className: "at-backing-silent" }, `Cited without mentioning ${own.name}: ${silent.join(", ")}`));
   return sec;
 }
 
@@ -3311,7 +3212,7 @@ function atBuiltSection(rec, { searches, pages, mentions, kind, engineLabel }) {
   sec.dataset.rail = "Searches it ran";
   // How the answer was built, as four numbers: searched, read, cited, named.
   const steps = el("ol", { className: "at-steps", "aria-label": "How the answer was built" });
-  [[searches.unpublished ? "?" : searches.count, "searches it ran"], [rec.sources.length, "pages it read"], [pages.rows.length, "pages it cited"], [mentions.filter((b) => b.count > 0).length, kind.id === "local" ? "places it named" : "brands it named"]]
+  [[searches.unpublished ? "?" : searches.count, "searches it ran"], [rec.sources.length, "pages it read"], [pages.rows.length, "pages it cited"], [mentions.filter((b) => b.count > 0).length, kind.id === "local" ? "places it named" : "brands it mentioned"]]
     .forEach(([v, l]) => steps.append(el("li", {}, el("b", {}, String(v)), el("span", {}, l))));
   sec.append(steps);
   if (searches.count) {
@@ -3327,7 +3228,7 @@ function atBuiltSection(rec, { searches, pages, mentions, kind, engineLabel }) {
     const perPage = searches.count ? (rec.sources.length / searches.count).toFixed(1) : "0";
     const yr = searches.rows.filter((q) => /\b20\d\d\b/.test(q.text)).length;
     const rd = searches.rows.filter((q) => /reddit/i.test(q.text)).length;
-    sec.append(el("p", { className: "ap-muted at-foot" }, `Average ${searches.avgWords} words per search · ${perPage} pages read per search · ${yr} with a year · ${rd} asking Reddit · ${searches.namingBrand} naming a brand`));
+    sec.append(el("p", { className: "ap-muted at-foot" }, `Average ${searches.avgWords} words per search · ${perPage} pages read per search · ${yr} with a year · ${rd} asking Reddit · ${searches.namingBrand} mentioning a brand`));
     // site: searches, stated even when there are none.
     const sc = searches.scoped;
     sec.append(el("p", { className: "at-scoped" }, sc.count
@@ -3709,7 +3610,7 @@ function sitesListEl(dv, { fnByUrl = new Map(), openCited = false, onCite = null
       el("span", { className: "site-name" },
         el("b", {}, d.domain),
         d.trusted ? el("span", { className: "site-pill", title: "Perplexity marks this site as trusted" }, "✓ Trusted") : null,
-        el("span", { className: "site-kind" }, el("i", { style: `background:var(${AP_KIND_VAR[d.kind] || "--kind-other"})` }), d.kind,
+        el("span", { className: "site-kind" }, el("i", { style: `background:${d.platform ? AP_PLATFORM_COLOR[d.platform] || "var(--kind-other)" : `var(${AP_KIND_VAR[d.kind] || "--kind-other"})`}` }), d.platform || d.kind,
           extra && extra.pos ? el("span", { className: "site-pos", title: "Its best place in the engine's results" }, ` · #${extra.pos}`) : null),
         extra && extra.names.length ? el("span", { className: "site-names", title: "Brands its pages name, in their titles or snippets" }, `names ${atList(extra.names.slice(0, 3))}${extra.names.length > 3 ? ` +${extra.names.length - 3}` : ""}`) : null),
       bar,
@@ -3727,6 +3628,7 @@ function sitesListEl(dv, { fnByUrl = new Map(), openCited = false, onCite = null
         el("span", { className: "site-page" },
           el("a", { href: pg.url || "#", target: "_blank", rel: "noreferrer", title: pg.url }, pg.title || displayUrl(pg.url) || d.domain),
           pg.url ? el("span", { className: "src-url" }, displayUrl(pg.url)) : null,
+          pg.content && pg.content !== "Other page" ? el("span", { className: "site-page-kind" }, pg.content) : null,
           meta && meta.text ? el("span", { className: "site-page-meta" }, meta.text) : null,
           meta && meta.expert ? el("span", { className: "site-page-meta x-only" }, meta.expert) : null)));
     });
@@ -3778,11 +3680,12 @@ const sameBrandUi = (a, b) => atNorm(a) === atNorm(b) || atNorm(a).startsWith(at
 
 function atPagesBar(rec) {
   const pr = rec.pagesRead;
-  const cited = new Set((rec.sources || []).filter((x) => x.outcome === "cited" && x.url).map((x) => x.url.replace(/#.*$/, ""))).size;
+  // AI Mode's bare home-page copies are not pages of their own (1.0.8: "10 of 15" for 9 pages).
+  const cited = new Set((rec.sources || []).filter((x) => x.outcome === "cited" && x.url && (x.title || !/^https?:\/\/[^/]+\/?$/i.test(x.url))).map((x) => x.url.replace(/#.*$/, ""))).size;
   if (!cited) return null;
   const bar = el("div", { className: "at-pages-bar" });
   const line = el("span", {}, pr
-    ? `Cited pages read: ${pr.read} of ${Math.min(cited, 15)}. Brands below come from the page text where a page was read, otherwise from the title and snippet the engine sent.`
+    ? `Cited pages read: ${Math.min(pr.read, cited, 15)} of ${Math.min(cited, 15)}. Brands below come from the page text where a page was read, otherwise from the title and snippet the engine sent.`
     : "Brands below come from the title and snippet the engine sent with each result. Read the cited pages to check what each page itself says.");
   const btn = el("button", { className: "at-btn sm", type: "button" }, pr ? "Read them again" : "Read the cited pages");
   btn.onclick = async () => {
@@ -3816,14 +3719,9 @@ function atSitesSection(rec, dv, { fnByUrl, pages, own, ctxKinds, positions, kno
   if (rec.platform === "chatgpt" && (rec.sources || []).length && !(rec.sources || []).some((x) => x.platformSpecific && x.platformSpecific.pipeline)) {
     sec.append(el("p", { className: "at-sites-note x-only" }, "Which index served each page: not sent. ChatGPT hasn’t sent it (labrador, bright, oxylabs, serp) since 21 July 2026."));
   }
-  // Cited pages by kind of site, as one bar.
-  if (pages.kinds.length) {
-    const bar = el("div", { className: "ap-kindbar at-kindbar", role: "img", "aria-label": `${tr("Cited pages by kind")}: ` + pages.kinds.map((k) => `${k.n} ${tr(k.label).toLowerCase()}`).join(", ") });
-    pages.kinds.forEach((k) => bar.append(el("span", { title: `${k.label} · ${k.n}`, style: `flex:${k.n} 1 0; background:var(${AP_KIND_VAR[k.label]})` })));
-    const legend = el("div", { className: "ap-legend" }, el("span", { className: "ap-muted" }, "Cited pages by kind:"));
-    pages.kinds.forEach((k) => legend.append(el("span", {}, el("i", { style: `background:var(${AP_KIND_VAR[k.label]})` }), `${tr(k.label)} · ${k.n}`)));
-    sec.append(bar, legend);
-  }
+  // Cited pages by platform and by content (1.0.8), where one bar by kind was.
+  const split = citedSplitEl(pages, "at-split");
+  if (split) sec.append(split);
   // The brands each site's pages name, from their titles and snippets.
   const brands = new Set(ctxKinds.brands.map((b) => b.toLowerCase()));
   const present = new Map((computeBrandMatrix(rec).sources || []).map((x) => [x.sourceIdx, x.presentBrands]));
@@ -4009,6 +3907,9 @@ function atMerchants(p) {
   return String((p && p.merchant) || "").split(/\s*(?:\+|·|,|\band\b)\s*/i).map((x) => x.trim()).filter((x) => x && !/^others?$/i.test(x));
 }
 // One site's kind, for a chip: "Retailers" → "Retailer".
+// One page’s platform, in a few words (1.0.8).
+const AT_PLATFORM_ONE = { "Your site": "your site", "Rival brand sites": "rival brand site", "Shops & marketplaces": "shop or marketplace", "Review & comparison sites": "review & comparison site", "News & magazines": "news or magazine", "Company blogs": "company blog", "Forums & Q&A": "forum or Q&A", "Video": "video", "Social": "social", "Reference": "reference", "Government & education": "government or education", "Other": "other" };
+function atPlatformOne(p) { return AT_PLATFORM_ONE[p] || String(p).toLowerCase(); }
 function atKindOne(k) { return k === "Forums & social" ? "Forum or social" : k === "Rival brand sites" ? "Rival brand site" : k === "Public & reference" ? "Public or reference site" : k === "Served by the engine" ? k : String(k).replace(/s$/, ""); }
 // Images the engine serves from its own servers say nothing about the site.
 function atProxied(u) { return /(^|\.)(images\.openai\.com|gstatic\.com|googleusercontent\.com|bing\.net|perplexity\.ai|x\.ai|grok\.com)$/i.test(atHost(u)); }
@@ -4084,7 +3985,7 @@ function adCardEl(a, { compact = false, products = 0 } = {}) {
     const site = a.siteCited ? [`Its site cited ${a.siteCited}×`, "good"] : a.siteRead ? [`Its site read ${a.siteRead}×, not cited`, "neutral"] : ["Its site not opened", "neutral"];
     // What ties it to the answer (0.60.0): where the answer named the
     // advertiser, and whether any product card already lists it as a store.
-    const named = a.place ? `Also named ${apOrd(a.place)} in the answer` : a.namedInAnswer ? "Also named in the answer" : "Not named in the answer";
+    const named = a.place ? `Also mentioned ${apOrd(a.place)} in the answer` : a.namedInAnswer ? "Also mentioned in the answer" : "Not mentioned in the answer";
     const cards = a.onCards && a.onCards.length ? `A store on card ${atList(a.onCards.map((c) => String(c.n)))}` : products ? "Not a store on any card" : "";
     card.append(el("div", { className: "ap-chips" },
       apPill(named, a.namedInAnswer ? "good" : "neutral"),
@@ -4115,7 +4016,7 @@ function atPlacesSection(rec, own) {
   const table = el("div", { className: "at-table at-place-table", role: "table", "aria-labelledby": "at-places-h" });
   table.append(el("div", { className: "at-tr at-th", role: "row" },
     el("span", { role: "columnheader" }, "Pin"), el("span", { role: "columnheader" }, "Place"), el("span", { role: "columnheader" }, "Rating"),
-    el("span", { role: "columnheader" }, "Kind"), el("span", { role: "columnheader" }, "Links on its card"), el("span", { role: "columnheader" }, "Named in the text"),
+    el("span", { role: "columnheader" }, "Kind"), el("span", { role: "columnheader" }, "Links on its card"), el("span", { role: "columnheader" }, "Mentioned in the text"),
     el("span", { role: "columnheader" }, "Listing from")));
   const answer = String(rec.answerText || "").toLowerCase();
   const feeds = new Map();
@@ -4196,7 +4097,7 @@ function atCmpSummary(main, cv, { own, n }) {
   const o = cv.overlap;
   const tiles = el("div", { className: "cv-tiles at-cmp-tiles" },
     ...[["Same brand first", o.sameFirst ? "Yes" : "No", n > 1 ? `across ${n} engines` : ""],
-      ["Brands named by all", `${o.brandsAll} of ${o.brands}`, "brands in any answer"],
+      ["Brands mentioned by all", `${o.brandsAll} of ${o.brands}`, "brands in any answer"],
       ["Sites cited by more than one", `${o.sitesShared} of ${o.sitesCited}`, "sites cited"],
       ["Similar searches", String(o.searchesShared), "run by more than one engine"],
       ["Products shown by more than one", `${o.productsShared} of ${o.products}`, "product cards"]].map(([l, v, sub]) =>
@@ -4211,7 +4112,7 @@ function atCmpSummary(main, cv, { own, n }) {
   const t = atSection("at-cmp-table", "Each engine in numbers", "");
   t.dataset.rail = "Each engine in numbers";
   const youRow = own ? cv.brandGrid.find((b) => b.isYou) : null;
-  const heads = ["Engine", "Named first", own ? own.name : null, "Answer", "Brands", "Mentions", "Products", "Searches", "site:", "Read", "Cited", "Ad"].filter(Boolean);
+  const heads = ["Engine", "Mentioned first", own ? own.name : null, "Answer", "Brands", "Mentions", "Products", "Searches", "site:", "Read", "Cited", "Ad"].filter(Boolean);
   const NUM = ["Brands", "Mentions", "Products", "Searches", "site:", "Read", "Cited"];
   const table = el("div", { className: `at-table at-cmp-engines wide${own ? " has-you" : ""}`, role: "table", "aria-labelledby": "at-cmp-table-h" });
   table.append(el("div", { className: "at-tr at-th", role: "row" }, ...heads.map((h) => el("span", { role: "columnheader", className: NUM.includes(h) ? "num" : "" }, h))));
@@ -4221,13 +4122,13 @@ function atCmpSummary(main, cv, { own, n }) {
     table.append(el("div", { className: "at-tr", role: "row" },
       el("span", { role: "rowheader", className: "ap-brand-name" }, el("i", { className: `at-eng-dot e-${e.id}`, "aria-hidden": "true" }), ` ${e.label}`, e.model ? el("span", { className: "ap-muted at-small" }, ` ${e.model}`) : null),
       el("span", { role: "cell" }, e.first),
-      own ? el("span", { role: "cell" }, el("span", { className: `at-rank-chip${pos === 1 ? " first" : pos ? "" : " none"}` }, pos ? apOrd(pos) : "not named")) : null,
+      own ? el("span", { role: "cell" }, el("span", { className: `at-rank-chip${pos === 1 ? " first" : pos ? "" : " none"}` }, pos ? apOrd(pos) : "not mentioned")) : null,
       el("span", { role: "cell", className: "ap-muted" }, `${e.kind}${d.chars ? ` · ${Math.max(1, Math.round(d.chars / 6))} words` : ""}${e.had.length ? ` · ${e.had.join(", ")}` : ""}`),
       ...[e.brands, d.mentionTotal, d.products, e.searches, e.searches === "none" ? "—" : d.siteSearches, e.read, e.cited].map((x) => el("span", { role: "cell", className: "num" }, String(x))),
       el("span", { role: "cell", className: e.ads.length ? "at-ad-cell" : "ap-muted" }, e.ads.length ? e.ads.join(", ") : e.adFormat ? "none" : "no ad format")));
   });
   t.append(el("div", { className: "at-scroll" }, table),
-    el("p", { className: "ap-muted at-foot" }, "Answer: the kind of answer and its length. Mentions: times any brand was named. site: searches limited to chosen sites."));
+    el("p", { className: "ap-muted at-foot" }, "Answer: the kind of answer and its length. Mentions: times any brand was mentioned. site: searches limited to chosen sites."));
   main.append(t);
 }
 
@@ -4239,18 +4140,18 @@ function atCmpBrands(main, cv, { head, gridRow, n }) {
   bsec.dataset.rail = "Where each brand came";
   const cols = `minmax(140px, 1.4fr) repeat(${n}, minmax(64px, 1fr)) 76px 64px`;
   const bg = el("div", { className: "at-grid-table", role: "table", style: `grid-template-columns:${cols}` });
-  bg.append(gridRow(el("span", { role: "columnheader" }, "Brand"), ...head(), el("span", { role: "columnheader", className: "num" }, "Named by"), el("span", { role: "columnheader", className: "num" }, "First in")));
+  bg.append(gridRow(el("span", { role: "columnheader" }, "Brand"), ...head(), el("span", { role: "columnheader", className: "num" }, "Mentioned by"), el("span", { role: "columnheader", className: "num" }, "First in")));
   const { rows, pager } = atCmpPaged("brands", cv.brandGrid, 15);
   rows.forEach((b) => bg.append(gridRow(
     el("span", { role: "rowheader", className: `ap-brand-name${b.isYou ? " you" : ""}` }, b.name + (b.isYou ? " · you" : "")),
     ...b.cells.map((c, i) => {
       const txt = atCmpMeasure === "mentions" ? (b.mentions[i] ? `×${b.mentions[i]}` : "—") : atCmpMeasure === "share" ? (b.share[i] ? `${b.share[i]}%` : "—") : (c ? apOrd(c) : "—");
-      return el("span", { role: "cell", className: `c pos${c === 1 ? " first" : c && c <= 3 ? " top" : c ? "" : " none"}`, "aria-label": `${cv.engines[i].label}: ${c ? apOrd(c) : "not named"}` }, txt);
+      return el("span", { role: "cell", className: `c pos${c === 1 ? " first" : c && c <= 3 ? " top" : c ? "" : " none"}`, "aria-label": `${cv.engines[i].label}: ${c ? apOrd(c) : "not mentioned"}` }, txt);
     }),
     el("span", { role: "cell", className: "num" }, `${b.namedBy} of ${n}`),
     el("span", { role: "cell", className: "num" }, String(b.firsts)))));
   bsec.append(el("div", { className: "at-scroll" }, bg), pager,
-    el("p", { className: "ap-muted at-foot" }, "Gold: named first in that answer. Share of mentions: that brand's mentions out of every brand mention in the answer."));
+    el("p", { className: "ap-muted at-foot" }, "Gold: mentioned first in that answer. Share of mentions: that brand's mentions out of every brand mention in the answer."));
   main.append(bsec);
 }
 
@@ -4640,15 +4541,15 @@ function renderAnalyzeLegacy(rec, root) {
 
       if (b.count > 0) {
         const pos = bIdx + 1;
-        const label = pos === 1 ? "Named first in the answer"
-          : pos === narratedCount ? "Named last in the answer"
-          : `Named ${pos}${["th","st","nd","rd"][(pos % 100 - 20) % 10] || ["th","st","nd","rd"][pos % 100] || "th"} in the answer`;
+        const label = pos === 1 ? "Mentioned first in the answer"
+          : pos === narratedCount ? "Mentioned last in the answer"
+          : `Mentioned ${pos}${["th","st","nd","rd"][(pos % 100 - 20) % 10] || ["th","st","nd","rd"][pos % 100] || "th"} in the answer`;
         head.append(el("span", {
           className: `brand-ordinal${pos === 1 ? " first" : ""}`,
           title: label,
         }, String(pos)));
       } else {
-        head.append(el("span", { className: "brand-ordinal muted-ordinal", title: "Shown in a card but never named in the answer" }, "–"));
+        head.append(el("span", { className: "brand-ordinal muted-ordinal", title: "Shown in a card but never mentioned in the answer" }, "–"));
       }
 
       const { rank, category } = extractRankAndCategory(b.brand, (b.passages || []).join(" "), rec.answerText || "");
@@ -4671,11 +4572,11 @@ function renderAnalyzeLegacy(rec, root) {
       // it in prose" — a real, useful signal distinct from actual absence, so
       // it gets its own badge instead of a confusing "×0" and no bar.
       if (b.count > 0) {
-        head.append(el("div", { className: "brand-meter", title: `Named ${b.count} time${b.count === 1 ? "" : "s"} in this answer` },
+        head.append(el("div", { className: "brand-meter", title: `Mentioned ${b.count} time${b.count === 1 ? "" : "s"} in this answer` },
           el("div", { className: "brand-meter-fill", style: `width:${Math.round((b.count / maxCount) * 100)}%` })));
         head.append(el("span", { className: "brand-count" }, `×${b.count}`));
       } else {
-        head.append(el("span", { className: "tag fetched brand-shown-tag", title: "Appeared in a product/place card but was not named in the written answer" }, "Shown, not named"));
+        head.append(el("span", { className: "tag fetched brand-shown-tag", title: "Appeared in a product/place card but was not mentioned in the written answer" }, "Shown, not mentioned"));
       }
       item.append(head);
 
@@ -5353,7 +5254,7 @@ function renderAnalyzeLegacy(rec, root) {
         });
         if (mix.unlabelled) line.append(el("span", {}, `${mix.unlabelled} not labelled`));
       } else {
-        line.append(el("span", { title: "ChatGPT sent result_source, naming the index behind each result, only from 21 May to 21 July 2026." },
+        line.append(el("span", { title: "ChatGPT sent result_source, mentioning the index behind each result, only from 21 May to 21 July 2026." },
           "not labelled — ChatGPT only named it from 21 May to 21 July 2026"));
       }
       if (mix.types.length) {
@@ -6468,7 +6369,7 @@ function downloadDetailedFormat(records, format) {
     // the cited, fetched domain and their urls". Each page's full address is
     // in its own column now, one per line inside the cell, with the brands
     // the answer named, the places on its map and any ad shown with it.
-    const HEAD = ["#", "Date", "Time", "Platform", "User Prompt", "Search Used", "Cited Sources", "Cited Count", "Cited URLs", "Fetched Sources", "Fetched Count", "Fetched URLs", "Total Sources", "Fan-Out Query", "Brands Named", "Places", "Ad Shown"];
+    const HEAD = ["#", "Date", "Time", "Platform", "User Prompt", "Search Used", "Cited Sources", "Cited Count", "Cited URLs", "Fetched Sources", "Fetched Count", "Fetched URLs", "Total Sources", "Fan-Out Query", "Brands Mentioned", "Places", "Ad Shown"];
     const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
     const pad = ",".repeat(HEAD.length - 1);
     let output = `CitoSkeleton Audit Log${pad}\n"Prompt-level tracking of AI search behaviour, cited vs. fetched sources, and query fan-out"${pad}\n${pad}\n${HEAD.join(",")}\n`;
@@ -6797,7 +6698,7 @@ function downloadDetailedFormat(records, format) {
       ]);
     });
   });
-  addSheet("Sources (full)", "Every cited and fetched source with its page title, URL and snippet. Pipeline is the index ChatGPT named for it (only sent 21 May to 21 July 2026).",
+  addSheet("Sources (full)", "Every cited and fetched source with its page title, URL and snippet. Pipeline is the index ChatGPT mentioned for it (only sent 21 May to 21 July 2026).",
     [60, 200, 120, 70, 70, 140, 240, 300, 90, 90, 400],
     ["Prompt #", "Prompt", "Captured", "Outcome", "Type", "Domain", "Page title", "URL", "Retrieval", "Pipeline", "Snippet"],
     sourceRows);
@@ -6819,12 +6720,12 @@ function downloadDetailedFormat(records, format) {
       brandRows.push([
         i + 1, r.userPrompt || "", stamp(r), b.brand || "", b.category || "",
         b.relation || "", typeof b.count === "number" ? b.count : 0,
-        (b.count || 0) === 0 ? "Shown, not named" : "Named in answer",
+        (b.count || 0) === 0 ? "Shown, not mentioned" : "Mentioned in answer",
         (b.passages && b.passages[0] ? b.passages[0] : "").slice(0, 400),
       ]);
     });
   });
-  addSheet("Brand Mentions", "Brands the model named, how often, and the surrounding sentence.",
+  addSheet("Brand Mentions", "Brands the model mentioned, how often, and the surrounding sentence.",
     [60, 200, 120, 180, 110, 90, 60, 130, 400],
     ["Prompt #", "Prompt", "Captured", "Brand", "Category", "Relation", "Mentions", "Status", "Context"],
     brandRows);
@@ -7127,14 +7028,14 @@ let cbHeaderNav = null;      // the board's section links, shown in the app bar
 
 // Setup's names for the board's views ("What this campaign should measure").
 const CS_MEASURE = {
-  mentions: ["Brand named in answers", "Visibility, share of voice, position"],
+  mentions: ["Brand mentioned in answers", "Visibility, share of voice, position"],
   citations: ["Your site cited", "Pages the engines cite, and the gaps"],
   products: ["Product cards and stores", "Card share, card position, where cards send buyers"],
   images: ["Images", "Which sites supply images, where clicks land"],
   local: ["Map listings", "Pin position and listing details, for places"],
 };
 const CB_FOCUS = [
-  ["mentions", "Mentions", "book", "Named in the answer text"],
+  ["mentions", "Mentions", "book", "Mentioned in the answer text"],
   ["citations", "Citations", "pages", "Its site used as a source"],
   ["products", "Product cards", "cart", "Product carousels, and where each card sends buyers"],
   ["images", "Images", "image", "Images in answers, and where a click lands"],
@@ -7365,8 +7266,8 @@ async function renderCampaignBoard(box, profile) {
     const banner = el("div", { className: "card auto-comp-banner" });
     if (countedNames.length) {
       banner.append(el("div", { className: "small" },
-        el("strong", { "data-term": "autoCompetitor" }, "Also named often, but not on your competitor list. "),
-        el("span", { className: "muted" }, `These ${countedNames.length} brand${countedNames.length === 1 ? " is" : "s are"} counted as competitors because the answers named ${countedNames.length === 1 ? "it" : "them"} most. Nothing has been saved to the campaign.`)));
+        el("strong", { "data-term": "autoCompetitor" }, "Also mentioned often, but not on your competitor list. "),
+        el("span", { className: "muted" }, `These ${countedNames.length} brand${countedNames.length === 1 ? " is" : "s are"} counted as competitors because the answers mentioned ${countedNames.length === 1 ? "it" : "them"} most. Nothing has been saved to the campaign.`)));
       const chips = el("div", { className: "tagline" });
       countedNames.forEach((n) => {
         const chip = el("span", { className: "tag tag-removable cb-sugg" }, n);
@@ -7579,14 +7480,14 @@ async function renderCampaignBrandDetail(box, profile) {
 
   /* --- head to head: one bar --- */
   const h = d.h2h;
-  const parts = [["them", h.themOnly, `Only ${them}`, `${you} missing from these answers`, "onlyThem"], ["both", h.both, "Both named", "shared answers", "bothNamed"],
+  const parts = [["them", h.themOnly, `Only ${them}`, `${you} missing from these answers`, "onlyThem"], ["both", h.both, "Both mentioned", "shared answers", "bothNamed"],
     ["you", h.youOnly, `Only ${you}`, `${them} missing`, "onlyYou"], ["none", h.neither, "Neither", "other brands only", "neitherNamed"]];
   const bar = el("div", { className: "cb-stack", role: "img", "aria-label": parts.map(([, n, l]) => `${l}: ${n}`).join(", ") });
   parts.forEach(([cls, n]) => { if (n) bar.append(el("span", { className: `vs-${cls}`, style: `flex:${n} 1 0` }, String(n))); });
   const legend = el("div", { className: "cb-stack-legend" });
   parts.forEach(([cls, n, label, sub, term]) => legend.append(el("div", { className: `cb-h2h-row ${cls}` },
     el("span", { className: "cb-leg-l", "data-term": term }, el("i", { className: `vs-${cls}` }), label), el("span", { className: "num" }, String(n)), el("span", { className: "muted small" }, sub))));
-  if (h.both) legend.append(el("div", { className: "cb-h2h-first" }, el("span", { className: "cb-leg-l", "data-term": "namedFirst" }, el("i", { className: "vs-first" }), `Named first · ${h.firstThem} vs ${h.firstYou}`), el("span", { className: "muted small" }, `${them} vs ${you}, when both appear`)));
+  if (h.both) legend.append(el("div", { className: "cb-h2h-first" }, el("span", { className: "cb-leg-l", "data-term": "namedFirst" }, el("i", { className: "vs-first" }), `Mentioned first · ${h.firstThem} vs ${h.firstYou}`), el("span", { className: "muted small" }, `${them} vs ${you}, when both appear`)));
   box.append(cbSection("cb-h2h", `Head to head, across ${h.answers} answers`, h.line, bar, legend));
 
   /* --- on each engine: where each is placed, and how often named --- */
@@ -7594,7 +7495,7 @@ async function renderCampaignBrandDetail(box, profile) {
   const maxPos = Math.max(5, ...d.byEngine.flatMap((e) => [e.them.avgPosition || 0, e.you.avgPosition || 0]).map(Math.ceil));
   const at = (v) => `${((v - 1) / (maxPos - 1)) * 100}%`;
   const et = el("div", { className: "cb-dots", role: "table", "aria-label": "On each engine" });
-  et.append(el("div", { className: "cb-tr cb-th", role: "row" }, el("span", { role: "columnheader" }, "Engine"), el("span", { role: "columnheader" }, "Named in"),
+  et.append(el("div", { className: "cb-tr cb-th", role: "row" }, el("span", { role: "columnheader" }, "Engine"), el("span", { role: "columnheader" }, "Mentioned in"),
     el("span", { role: "columnheader", className: "cb-dots-axis" }, el("span", {}, "Average position · 1st"), el("span", {}, ORDINAL(maxPos))), el("span", { role: "columnheader" })));
   d.byEngine.forEach((e) => {
     const tp = e.them.avgPosition, yp = e.you.avgPosition;
@@ -7651,7 +7552,7 @@ async function renderCampaignBrandDetail(box, profile) {
       btn.onclick = () => openCampaignDomain(profile, x.domain);
       list.append(el("div", { className: "cb-barrow" }, btn, cbBar(x.visibility, "src"), el("span", { className: "num" }, `${cbPct(x.visibility)} · ${x.citations}`)));
     });
-    box.append(cbSection("cb-vs-sources", `What the engines read when they named ${them}`, "share of the answers naming it that cited the site · citations", list));
+    box.append(cbSection("cb-vs-sources", `What the engines read when they mentioned ${them}`, "share of the answers mentioning it that cited the site · citations", list));
   }
 
   /* --- prompt by prompt: a verdict per engine, and a score --- */
@@ -7659,7 +7560,7 @@ async function renderCampaignBrandDetail(box, profile) {
   const verdictOf = (c) => {
     if (!c) return null;
     const pos = [c.you ? `${you} ${ORD(c.you)}` : "", c.them ? `${them} ${ORD(c.them)}` : ""].filter(Boolean).join(", ");
-    if (c.winner === "neither") return { k: "none", label: "Neither", sub: "not named" };
+    if (c.winner === "neither") return { k: "none", label: "Neither", sub: "not mentioned" };
     if (c.winner === "both") return { k: "both", label: "Both, no order", sub: pos };
     const only = c.winner === "them" ? !c.you : !c.them;
     const who = c.winner === "them" ? them : you;
@@ -7671,7 +7572,7 @@ async function renderCampaignBrandDetail(box, profile) {
   });
   const cells = rows.flatMap((x) => x.v.filter(Boolean));
   const tally = { you: cells.filter((x) => x.k === "you").length, them: cells.filter((x) => x.k === "them").length, both: cells.filter((x) => x.k === "both").length, none: cells.filter((x) => x.k === "none").length };
-  const FILTERS = [["all", "All prompts", rows.length], ["them", `Where ${them} beats ${you}`, rows.filter((x) => x.them > 0).length], ["none", "Where neither is named", rows.filter((x) => x.none).length]];
+  const FILTERS = [["all", "All prompts", rows.length], ["them", `Where ${them} beats ${you}`, rows.filter((x) => x.them > 0).length], ["none", "Where neither is mentioned", rows.filter((x) => x.none).length]];
   if (!FILTERS.some((f) => f[0] === cbVsFilter)) cbVsFilter = "all";
   const chips = el("div", { className: "cb-vs-filters", role: "group", "aria-label": "Show prompts" });
   FILTERS.forEach(([id, label, n]) => {
@@ -7679,13 +7580,13 @@ async function renderCampaignBrandDetail(box, profile) {
     c.onclick = () => { cbVsFilter = id; renderCampaigns(); };
     chips.append(c);
   });
-  const sbar = el("div", { className: "cb-stack thin", role: "img", "aria-label": `${you} ahead in ${tally.you}, ${them} ahead in ${tally.them}, neither named in ${tally.none}` });
+  const sbar = el("div", { className: "cb-stack thin", role: "img", "aria-label": `${you} ahead in ${tally.you}, ${them} ahead in ${tally.them}, neither mentioned in ${tally.none}` });
   [["you", tally.you], ["them", tally.them], ["both", tally.both], ["none", tally.none]].forEach(([k, n]) => { if (n) sbar.append(el("span", { className: `vv-${k}`, style: `flex:${n} 1 0` }, String(n))); });
   const sleg = el("div", { className: "cb-stack-legend inline" },
     el("span", {}, el("i", { className: "vv-you" }), el("b", {}, `${you} ahead`), ` in ${tally.you} of ${cells.length} answers`),
     el("span", {}, el("i", { className: "vv-them" }), el("b", {}, `${them} ahead`), ` in ${tally.them}`),
     tally.both ? el("span", {}, el("i", { className: "vv-both" }), el("b", {}, "Both, no order"), ` in ${tally.both}`) : null,
-    el("span", {}, el("i", { className: "vv-none" }), el("b", {}, "Neither named"), ` in ${tally.none}`));
+    el("span", {}, el("i", { className: "vv-none" }), el("b", {}, "Neither mentioned"), ` in ${tally.none}`));
   const shown = rows.filter((x) => cbVsFilter === "all" || (cbVsFilter === "them" ? x.them > 0 : x.none));
   const cols = `28px minmax(200px, 1fr) repeat(${d.engines.length}, 112px) 64px`;
   const g = el("div", { className: "cb-grid cb-prompt-grid cb-verdicts", role: "table", style: `grid-template-columns:${cols};min-width:${28 + d.engines.length * 112 + 64 + 220}px`, "aria-label": "Prompt by prompt: who came first" });
@@ -7744,7 +7645,7 @@ const EX_PDF_PAGES = [
 ];
 const EX_RAW = [["Answers", "answers", "tAnswers"], ["Mentions", "mentions", "tMentions"], ["Sources data", "pages", "tSources"], ["Engine searches", "searches", "tSearches"],
   ["Product cards", "products", "tProducts"], ["Store offers", "stores", "tOffers"], ["Images", "images", "tImages"], ["Head to head", "h2h", "tH2H"]];
-const EX_CSV = [["answers.csv", "answers", "One row per prompt × engine × run"], ["mentions.csv", "mentions", "One row per tracked brand an answer named"],
+const EX_CSV = [["answers.csv", "answers", "One row per prompt × engine × run"], ["mentions.csv", "mentions", "One row per tracked brand an answer mentioned"],
   ["pages.csv", "pages", "Every page opened; Cited = 1 when linked"], ["searches.csv", "searches", "Every search an engine ran"], ["products.csv", "products", "One row per product card"],
   ["stores.csv", "stores", "One row per store a card lists"], ["images.csv", "images", "One row per image"], ["head_to_head.csv", "h2h", "One row per answer × rival"]];
 
@@ -9521,7 +9422,7 @@ async function openUrlDetailModal(url, profile, since, until) {
 
   if (r.autoCompetitors && r.autoCompetitors.length) {
     body.append(el("div", { className: "muted small", style: "margin-bottom:8px" },
-      "No competitors configured — the brands below are the ones these answers named."));
+      "No competitors configured — the brands below are the ones these answers mentioned."));
   }
 
   body.append(el("div", { className: "modal-section-title" }, "Responses that pulled in this page"));
@@ -11414,7 +11315,7 @@ function renderOverTime(out, ot, { label, own, fmtAt, engineName }) {
     const s1 = sec("ot-changed", `What changed, ${apDate(c.from)} → ${apDate(c.to)}`);
     const tiles = el("div", { className: "at-kpis" });
     const tile = (k, v) => tiles.append(el("div", { className: "at-kpi" }, el("span", { className: "at-kpi-k" }, k), el("span", { className: "at-kpi-v" }, v)));
-    if (c.you) tile(`${own.name}’s place`, `${c.you.from ? apOrd(c.you.from) : "not named"} → ${c.you.to ? apOrd(c.you.to) : "not named"}`);
+    if (c.you) tile(`${own.name}’s place`, `${c.you.from ? apOrd(c.you.from) : "not mentioned"} → ${c.you.to ? apOrd(c.you.to) : "not mentioned"}`);
     tile("Cited sites kept", c.kept == null ? "—" : `${c.kept}%`);
     tile("Cited sites", `+${c.gained} · −${c.lost}`);
     tile("Searches", `${c.searches[0]} → ${c.searches[1]}`);
@@ -11427,7 +11328,7 @@ function renderOverTime(out, ot, { label, own, fmtAt, engineName }) {
   }
 
   if (ot.brandLines.length && ot.runs.length > 1) {
-    const s2 = sec("ot-brands", "Where each brand came, run by run", "higher is better · a gap means not named");
+    const s2 = sec("ot-brands", "Where each brand came, run by run", "higher is better · a gap means not mentioned");
     const maxPos = Math.max(3, ...ot.brandLines.flatMap((b) => b.positions));
     const W = 520, H = 40 + maxPos * 36, x0 = 40, x1 = W - 20;
     const xs = ot.runs.map((_, i) => (ot.runs.length === 1 ? (x0 + x1) / 2 : x0 + (i * (x1 - x0)) / (ot.runs.length - 1)));
@@ -11484,7 +11385,7 @@ function renderOverTime(out, ot, { label, own, fmtAt, engineName }) {
 
   const s6 = sec("ot-runs", "Run by run");
   const t = el("div", { className: "at-table ot-runs", role: "table" });
-  const heads = ["#", "When", "Engine", "Named first", own ? own.name : null, "Searches", "Read", "Cited", "Brands", "Words", ""].filter((h) => h !== null);
+  const heads = ["#", "When", "Engine", "Mentioned first", own ? own.name : null, "Searches", "Read", "Cited", "Brands", "Words", ""].filter((h) => h !== null);
   t.append(el("div", { className: `at-tr at-th${own ? " has-you" : ""}`, role: "row" }, ...heads.map((h) => el("span", { role: "columnheader" }, h))));
   ot.runs.forEach((r) => {
     const open = el("button", { className: "at-btn sm", type: "button" }, "Open");
@@ -11494,7 +11395,7 @@ function renderOverTime(out, ot, { label, own, fmtAt, engineName }) {
       el("span", { role: "cell" }, fmtAt(r.at)),
       el("span", { role: "cell" }, el("i", { className: `at-eng-dot e-${r.platform}` }), ` ${engineName(r.platform)}`),
       el("span", { role: "cell" }, r.first || "—"),
-      own ? el("span", { role: "cell" }, el("span", { className: `at-rank-chip${r.you === 1 ? " first" : r.you ? "" : " none"}` }, r.you ? apOrd(r.you) : "not named")) : null,
+      own ? el("span", { role: "cell" }, el("span", { className: `at-rank-chip${r.you === 1 ? " first" : r.you ? "" : " none"}` }, r.you ? apOrd(r.you) : "not mentioned")) : null,
       el("span", { role: "cell" }, r.searched ? (r.searches ? String(r.searches) : "not shown") : "none"),
       el("span", { role: "cell" }, String(r.read)), el("span", { role: "cell" }, String(r.cited)),
       el("span", { role: "cell" }, String(r.brands)), el("span", { role: "cell" }, r.words ? String(r.words) : "—"),
@@ -11594,7 +11495,7 @@ function renderCompare() {
   });
   const bCard = matrixCard(
     "Brand mentions over time",
-    "How many times each brand was named in the answer, at each run. “shown” = appeared in a product card but was never named.",
+    "How many times each brand was mentioned in the answer, at each run. “shown” = appeared in a product card but was never mentioned.",
     brandRows, { nameHeader: "Brand" }
   );
   if (bCard) out.append(bCard);
@@ -12130,7 +12031,7 @@ document.addEventListener("mouseover", (e) => {
     el("p", { className: "fs-lead" }, "It shows which brands and websites the AI engines recommend, and where yours stands. Everything stays on this computer."),
     el("ol", { className: "fs-steps" },
       step(1, "Ask an AI engine anything", "Use ChatGPT, Gemini, Perplexity, Grok or Google AI Mode as you normally do. Each answer is saved here by itself.", abEngineChips(true)),
-      step(2, "Open it here", "Analyze shows what the engine searched, the sites it cited and the brands it named."),
+      step(2, "Open it here", "Analyze shows what the engine searched, the sites it cited and the brands it mentioned."),
       step(3, "Track your brand", "A campaign asks the same questions on every engine and measures your brand against your competitors.", camp),
       step(4, "Optional: the built-in AI", "", aiSlot)),
     el("div", { className: "fs-foot" }, ok));
