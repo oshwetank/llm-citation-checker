@@ -95,6 +95,10 @@ const grok = run("grok", /flat feet/);
 check("Grok: banks named only as bank-offer examples are not brands", !names(grok).some((b) => /ICICI|Axis/.test(b)) && names(grok).includes("ASICS"), names(grok).join(", "));
 const ppx = run("perplexity", /flat feet/);
 check("Perplexity: ASICS models sharing the maker's name make ASICS the brand", names(ppx).includes("ASICS") && !names(ppx).some((b) => /^ASICS Gel|^Jadeite$/.test(b)), names(ppx).join(", "));
+check("…and a product line written with its version (\"Saucony Guide 18/19\") is its maker's", names(ppx).includes("Saucony") && !names(ppx).includes("Saucony Guide"), names(ppx).join(", "));
+check("Grok: models written after \"certain\" (\"certain Nimbus or Novablast\") are not brands", !names(grok).some((b) => /^(?:Nimbus|Novablast)$/.test(b)), names(grok).join(", "));
+const sized = detectBrands("**Dulux Weathershield Max** is the pick. A **Weathershield Max** 1 Litre can covers 12 sq m; **Dulux Promise** is cheaper.", "", { prompt: "dulux exterior paint price" }).brands.map((x) => x.brand);
+check("a pack size is not a version (\"Weathershield Max 1 Litre\" stays whole)", !sized.includes("Weathershield"), sized.join(", "));
 
 console.log("\nAI Mode's text");
 check("&middot; is a middle dot", decodeEntities("YouTube&middot;Create") === "YouTube·Create");

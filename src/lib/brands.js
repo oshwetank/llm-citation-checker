@@ -2686,6 +2686,42 @@ export function detectBrands(answerText, plainText, ctx = {}) {
         for (const r of list) if (r !== keep) results.splice(results.indexOf(r), 1);
       }
     }
+    // A product line named with its maker, the maker never written alone
+    // (Perplexity, 1.0.8): "Saucony Guide" is also written "Saucony Guide
+    // 18/19" (a version after it), "Decathlon Kalenji Support" ends in a
+    // product word. The maker is the first word, unless that is an ordinary
+    // word that needs the next ("New Balance 860" stays New Balance).
+    for (const r of results) {
+      if (isTracked(r.brand) || r.renamedFromLine) continue;
+      const w = r.brand.split(/\s+/);
+      // "Bigin by Zoho": the maker is after "by", not first.
+      if (w.length < 2 || /\sby\s/i.test(r.brand)) continue;
+      const head = w[0];
+      if (!/^\p{Lu}[\p{L}]{2,}$/u.test(head) || isNoise(head) || LABEL_WORDS.has(head.toLowerCase()) || COMMON_NAME_WORDS.has(head.toLowerCase())) continue;
+      if (results.some((o) => o !== r && o.brand.toLowerCase() === head.toLowerCase())) continue;
+      const esc = escapeRegExp(r.brand);
+      // On the same line: an address on the next line is no version ("Manickam Traders⏎311, 312, …").
+      // A pack size is no version either ("Weathershield Max 1 Litre").
+      const versioned = new RegExp(`${esc}[ \\t]+\\d[\\d/.]*(?![\\p{L}\\d,])(?![ \\t]*(?:l|litres?|liters?|ltrs?|kgs?|g|gm|ml|pcs?|pack|ft|feet|inch(?:es)?|cm|mm|m|%|x)\\b)`, "iu").test(flat);
+      // Only a version after the name. A name ending in a product word was
+      // tried and dropped: "Total Project Cost", "Delhi Waterproofing
+      // Contractors", "Platinum Interior Emulsion" (corpus check, 1.0.8).
+      if (!versioned) continue;
+      // Written in lowercase elsewhere, the head is a word, not a maker.
+      if (new RegExp(`(?<![\\p{L}])${escapeRegExp(head.toLowerCase())}(?![\\p{L}])`, "u").test(flat)) continue;
+      r.extraNames = [...(r.extraNames || []), { name: r.brand, count: r.count }];
+      r.brand = head;
+      r.renamedFromLine = true;
+    }
+    for (const r of results) delete r.renamedFromLine;
+    // "certain Nimbus or Novablast" (Grok, 1.0.8): models of something,
+    // written after "certain", are not a brand of their own.
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      if (/\s/.test(r.brand) || isTracked(r.brand)) continue;
+      const hits = [...flat.matchAll(wordRe(r.brand, "gu"))];
+      if (hits.length && hits.every((m) => /\bcertain\s+(?:\p{Lu}[\p{L}\d-]*\s*(?:,|or|and)\s+){0,3}$/iu.test(flat.slice(Math.max(0, m.index - 60), m.index)))) results.splice(i, 1);
+    }
     // A one-word result that is part of another result's name ("Jadeite" of
     // "ASICS Gel-Kayano/Jadeite") is that product, written short.
     for (let i = results.length - 1; i >= 0; i--) {
