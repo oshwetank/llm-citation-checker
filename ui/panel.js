@@ -35,6 +35,7 @@ import { loadLang, chosenLang, tr, fmt, dateLocale, translatePage, uiLang, LANGS
 import { checklist, examplePrompts } from "../src/lib/onboarding.js";
 import { extractBrandAspects } from "../src/lib/aspects.js";
 import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
+import { readRecordsLocal } from "../src/lib/recordLight.js";
 import { pageKindOf } from "../src/lib/pageKind.js";
 import { renderCampaignView, CV_SECTIONS, sectionCounts, resetCampaignViewState } from "./campaignView.js";
 import { renderCampaignDash, resetCampaignDash } from "./campaignDash.js";
@@ -75,7 +76,9 @@ setDateLocale(uiLang());
 // nothing ever got the chance to render. Resolving with {ok:false} instead
 // means callers see an ordinary failed response and load() can show a real
 // message instead of silently doing nothing.
-const send = (msg) =>
+// The stored answers are read straight from the database (1.0.8): through a
+// message they took 2.5 s and held up every other request while the panel opened.
+const sendMessage = (msg) =>
   new Promise((resolve) => {
     try {
       chrome.runtime.sendMessage(msg, (r) => resolve(r || { ok: false }));
@@ -83,6 +86,9 @@ const send = (msg) =>
       resolve({ ok: false, error: String(err && err.message ? err.message : err) });
     }
   });
+const send = (msg) => (msg && msg.type === "get-records"
+  ? readRecordsLocal().then((records) => (records ? { ok: true, records } : sendMessage(msg)))
+  : sendMessage(msg));
 
 /* A half-updated install: these screens, and the background that actually
  * runs campaigns, loaded from different builds. The manifest can't reveal it

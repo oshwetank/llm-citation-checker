@@ -22,6 +22,7 @@ let data = null;       // dashRecords() for profileId
 let S = DASH_DEFAULTS();
 let searching = null;  // the query being searched
 let keysOn = false;
+let inflight = null;   // { id, at, p }: the campaign-dash request in flight
 const FOCUSABLE = "button, input, [tabindex]";
 
 /** Forget the page state (another campaign was opened). */
@@ -41,7 +42,10 @@ export async function renderCampaignDash(box, profile, deps) {
   host.classList.add("cdash-host");
   host.textContent = "";
   host.append(Object.assign(document.createElement("div"), { className: "card", textContent: "Loading the dashboard…" }));
-  const r = await D.send({ type: "campaign-dash", profileId: profile.id });
+  // One request per campaign at a time (1.0.8): opening Campaigns drew the
+  // page twice, and both asked for the same rows at once.
+  if (!inflight || inflight.id !== profile.id || Date.now() - inflight.at > 3000) inflight = { id: profile.id, at: Date.now(), p: D.send({ type: "campaign-dash", profileId: profile.id }) };
+  const r = await inflight.p;
   if (host !== box) return { ok: false };
   if (!r || !r.ok) {
     host.textContent = "";

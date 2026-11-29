@@ -15,6 +15,7 @@
 import { probeIsRead } from "./lib/geminiChannel.js";
 import { createAiService } from "./aiService.js";
 import { db } from "./lib/db.js";
+import { toLight } from "./lib/recordLight.js";
 import {
   turnBudgetMs, legEta, runTookMs, INTER_PROMPT_MIN_MS, INTER_PROMPT_MAX_MS, nextGapMs,
   CONCURRENT_TABS_PER_ENGINE, tabsForEngine, LEG_START_STAGGER_MS, shardPrompts,
@@ -454,6 +455,7 @@ async function addGoogleEnginesOnce() {
 chrome.runtime.onInstalled.addListener((details) => {
   if (details && details.reason === "update") repairOnce().catch((e) => logErr("repair", e));
   if (details && details.reason === "update") addGoogleEnginesOnce().catch((e) => logErr("addGoogleEngines", e));
+  if (details && details.reason === "update") startRedetect().catch((e) => logErr("redetect", e));
   // An update or reload of the extension is the same browser session: its
   // tabs keep their ids. Chrome clears session storage all the same, so the
   // run's session nonce no longer matched and a run in flight was restored
@@ -1330,6 +1332,50 @@ async function reprocessSignedOutChatGpt() {
   return n;
 }
 
+/* Old answers read again with this version's rules (1.0.8). One message
+ * that re-read all 9,000-odd captures ran past the 5 minutes Chrome gives a
+ * worker for one event and never finished, so old answers kept brands like
+ * "Weight" and shop names. Now the minute heartbeat reads them in slices of
+ * about 40 s, oldest first, keeps its place in storage, and waits while a
+ * campaign run is going. Started once by the update to 1.0.8. */
+const REDETECT_KEY = "redetect108";
+const REDETECT_SLICE_MS = 40000;
+async function startRedetect() {
+  const got = await chrome.storage.local.get(REDETECT_KEY);
+  if (got[REDETECT_KEY]) return;
+  await chrome.storage.local.set({ [REDETECT_KEY]: { cursor: 0, startedAt: Date.now(), done: false } });
+  redetectTick().catch((e) => logErr("redetect", e));
+}
+let redetecting = false;
+async function redetectTick() {
+  if (redetecting) return;
+  const got = await chrome.storage.local.get(REDETECT_KEY);
+  const st = got[REDETECT_KEY];
+  if (!st || st.done) return;
+  const snap = (await chrome.storage.local.get(LOADER_STATE_KEY))[LOADER_STATE_KEY];
+  if (snap && snap.running) return; // a run's answers come first
+  redetecting = true;
+  try {
+    const settings = await getSettings();
+    const timed = await db.getAllKeysSortedByTime("raw", Number.MAX_SAFE_INTEGER);
+    const seen = new Set(timed);
+    const ids = [...timed, ...(await db.getAllKeys("raw")).filter((k) => !seen.has(k))];
+    const t0 = Date.now();
+    let i = st.cursor || 0;
+    for (; i < ids.length && Date.now() - t0 < REDETECT_SLICE_MS; i++) {
+      try { const row = await db.get("raw", ids[i]); if (row) await deriveAndStore(row, undefined, settings); } catch (_) { /* keep going */ }
+    }
+    const done = i >= ids.length;
+    await chrome.storage.local.set({ [REDETECT_KEY]: { ...st, cursor: i, total: ids.length, done, ...(done ? { finishedAt: Date.now() } : {}) } });
+    if (done) {
+      logEvent("repair:redetect108", "capture", `read ${ids.length} stored captures again with 1.0.8's rules`, { count: ids.length });
+      broadcast({ type: "capture-updated" });
+    }
+  } finally {
+    redetecting = false;
+  }
+}
+
 async function reprocessAll() {
   const settings = await getSettings();
   // Oldest first, so copies of one answer merge in the order they arrived
@@ -1664,6 +1710,8 @@ chrome.alarms?.onAlarm?.addListener((alarm) => {
     heartbeatTick().catch((err) => logErr("heartbeatTick", err));
     // Answers left in the AI queue by a closed browser are picked up again.
     aiSvc.kick();
+    // Old answers read again with 1.0.8's rules, a slice a minute.
+    redetectTick().catch((err) => logErr("redetect", err));
   }
 });
 
@@ -3675,12 +3723,7 @@ function latestRunsOf(all) {
 
 // Strip heavy fields for list/aggregate views. The full record (with answerText)
 // is fetched per capture by `get-record` when Analyze opens it.
-function toLight(r) {
-  const { answerText, platformSpecific, ...rest } = r;
-  const ps = platformSpecific || {};
-  const { reasoning, ...psLight } = ps;
-  return { ...rest, platformSpecific: psLight, hasAnswerText: !!(answerText && answerText.length) };
-}
+// toLight() moved to src/lib/recordLight.js (1.0.8), shared with the panel's own read.
 
 const EXT_BASE = chrome.runtime.getURL("");
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
