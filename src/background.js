@@ -447,7 +447,11 @@ async function addGoogleEnginesOnce() {
   for (const p of await db.getAll("profiles")) {
     const engines = Array.isArray(p.engines) ? p.engines : [];
     const add = ["aimode", "aio"].filter((e) => !engines.includes(e));
-    if (add.length) await db.put("profiles", { ...p, engines: [...engines, ...add] });
+    if (!add.length) continue;
+    const next = [...engines, ...add];
+    // Logged like any setup change, so Runs & setup changes shows when they joined.
+    const changes = p.locked ? [...(p.changes || []), { at: Date.now(), kind: "engines", detail: `${engines.join(", ")} → ${next.join(", ")}` }] : p.changes;
+    await db.put("profiles", { ...p, engines: next, changes });
   }
   await chrome.storage.local.set({ [GOOGLE_ENGINES_KEY]: Date.now() });
 }
@@ -4574,6 +4578,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           // Brands the answers mention that aren't on the list, offered on the
           // Competitive set page (1.0.8: the classic board's Brands tab had them).
           const listed = new Set([profile.brand && profile.brand.name, ...(profile.competitors || []).map((c) => c && c.name)].filter(Boolean).map((n) => String(n).toLowerCase()));
+          // The run history and the setup's changes (1.0.8, "Runs & setup changes").
+          data.history = {
+            runs: runs.map((r) => ({ id: r.id, startedAt: r.startedAt || 0, finishedAt: r.finishedAt || null, status: r.status || "", engines: r.engines || [], expected: r.expected || 0, captured: r.captured || 0, failed: r.failed || 0, tookMs: runTookMs(r) })),
+            changes: (profile.changes || []).map((c) => ({ at: c.at, kind: c.kind, name: c.name, detail: c.detail })),
+          };
           data.suggested = autoCompetitorsFrom(all, profile).map((b) => b.name).filter((n) => !listed.has(String(n).toLowerCase())).slice(0, 12);
           sendResponse({ ok: true, data });
           break;

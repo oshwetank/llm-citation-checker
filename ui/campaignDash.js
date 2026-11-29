@@ -25,6 +25,9 @@ let keysOn = false;
 let inflight = null;   // { id, at, p }: the campaign-dash request in flight
 const FOCUSABLE = "button, input, [tabindex]";
 
+/** Open one of the dashboard's pages (1.0.8: the campaign bar's "24 of 25 captured" opens Runs). */
+export function openDashPage(page) { if (data) set({ page, drawer: null, open: null }); else S = Object.assign({}, S, { page }); }
+
 /** Forget the page state (another campaign was opened). */
 export function resetCampaignDash() { S = DASH_DEFAULTS(); data = null; profileId = null; searching = null; }
 
@@ -83,7 +86,7 @@ function draw() {
   const focusAt = active ? [...host.querySelectorAll(FOCUSABLE)].indexOf(active) : -1;
   let vals;
   try {
-    vals = dashModel(data, S, { set, toast: (m) => D.toast(m, "info"), openCapture: (id) => D.openCapture(id), addCompetitors: (names) => D.addCompetitors && D.addCompetitors(names) });
+    vals = dashModel(data, S, { set, toast: (m) => D.toast(m, "info"), openCapture: (id) => D.openCapture(id), addCompetitors: (names) => D.addCompetitors && D.addCompetitors(names), retryMissing: D.retryMissing ? () => D.retryMissing() : null });
   } catch (e) {
     // A page that can't be worked out goes back to the overview rather than leaving the tab blank.
     console.error("campaign dashboard:", e);

@@ -38,7 +38,7 @@ import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
 import { readRecordsLocal } from "../src/lib/recordLight.js";
 import { pageKindOf } from "../src/lib/pageKind.js";
 import { renderCampaignView, CV_SECTIONS, sectionCounts, resetCampaignViewState } from "./campaignView.js";
-import { renderCampaignDash, resetCampaignDash } from "./campaignDash.js";
+import { renderCampaignDash, resetCampaignDash, openDashPage } from "./campaignDash.js";
 import { initDisplaySettings } from "./displaySettings.js";
 import { initAiSettings } from "./aiSettings.js";
 import { renderAsk } from "./askView.js";
@@ -7190,6 +7190,8 @@ async function renderCampaignDashView(box, profile) {
   box.append(host);
   const r = await renderCampaignDash(host, profile, {
     send, openCapture, toast: showToast,
+    // Retry from the Runs page: the bar's own Retry button, with its confirm (1.0.8).
+    retryMissing: () => { const b = document.getElementById("cpRetryMissing"); if (b) b.click(); else showToast("Nothing is missing from the last run."); },
     // The Competitive set page's suggestions (1.0.8).
     addCompetitors: async (names) => {
       const res = await send({ type: "geo-competitor-add", profileId: profile.id, names });
@@ -9076,6 +9078,16 @@ function renderCampaignHead(profile) {
     `${plural(vol.prompts, "prompt")} × ${plural(vol.engines, "engine")}`,
     profile.lastRunAt ? fmt("last run {when}", { when: fmtWhen(profile.lastRunAt) }) : "not run yet",
   ].filter(Boolean).join(" · ");
+  // How the last run went, one click from the top: opens Runs & setup changes (1.0.8, approved mockup).
+  const lastRunLink = el("button", { type: "button", className: "linkbtn cp-runs-link", id: "cpRunsLink" });
+  const lastRunBit = el("span", { hidden: true }, " · ", lastRunLink);
+  lastRunLink.onclick = () => openDashPage("runs");
+  if (profile.lastRunAt && !inPopup()) send({ type: "geo-run-list", profileId: profile.id }).then((r) => {
+    const last = r && r.ok ? (r.runs || [])[0] : null;
+    if (!last || last.status === "running") return;
+    lastRunLink.textContent = fmt("{captured} of {expected} captured ›", { captured: last.captured || 0, expected: last.expected || 0 });
+    lastRunBit.hidden = false;
+  });
 
   const edit = el("button", { className: "btn ghost cp-btn", type: "button", "aria-expanded": campaignManageOpen ? "true" : "false" }, campaignManageOpen ? "Close setup" : "Edit setup");
   edit.onclick = () => {
@@ -9182,7 +9194,7 @@ function renderCampaignHead(profile) {
   head.append(el("div", { className: "cp-title" },
     inPopup()
       ? el("div", { className: "cp-name" }, el("h1", { id: "cpName" }, profile.name || "Campaign"), el("span", { className: "cp-sub" }, sub))
-      : el("div", { className: "cp-name cp-name-pick" }, renderCampaignPicker(profile), el("span", { className: "cp-sub" }, sub)),
+      : el("div", { className: "cp-name cp-name-pick" }, renderCampaignPicker(profile), el("span", { className: "cp-sub" }, sub, lastRunBit)),
     inPopup() ? null : missing,
     actions));
 

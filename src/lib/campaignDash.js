@@ -22,7 +22,8 @@
  * answers that linked its own site. Failed answers and usage limits are never
  * counted (answerKind "noanswer").
  */
-import { brandPresence, normName, domainOfUrl, domainMatches, usageLimitOf } from "./geo.js";
+import { brandPresence, normName, domainOfUrl, domainMatches, usageLimitOf, changeText } from "./geo.js";
+import { formatDuration } from "./pacing.js";
 import { cardIsBrand } from "./campaignBoard.js";
 import { siteKindOf, normDomain, KIND_GROUPS } from "./siteKind.js";
 import { answerKind, adsView } from "./analyzeView.js";
@@ -174,14 +175,14 @@ export const DASH_PAGES = [
   ["Visibility", [["overview", "Overview"], ["prompts", "Prompt rankings"], ["gaps", "Gaps"], ["tags", "Tags"]]],
   ["Sources", [["citations", "Your site"], ["sources", "Source analysis"], ["community", "Reddit & YouTube"], ["impact", "Source impact"]]],
   ["Answers", [["products", "Products & shopping"], ["searches", "Engine searches"], ["search", "Answer search"]]],
-  ["Go deeper", [["h2h", "Head to head"], ["changes", "Run vs run"], ["compset", "Competitive set"], ["stability", "Agreement & stability"], ["funnel", "Read → cited → mentioned"], ["content", "Content & freshness"], ["surfaces", "Ads, images & local"], ["intent", "Search intent"], ["social", "Social vs web"], ["exclusive", "Engine-only sites"]]],
+  ["Go deeper", [["h2h", "Head to head"], ["changes", "Run vs run"], ["runs", "Runs & setup changes"], ["compset", "Competitive set"], ["stability", "Agreement & stability"], ["funnel", "Read → cited → mentioned"], ["content", "Content & freshness"], ["surfaces", "Ads, images & local"], ["intent", "Search intent"], ["social", "Social vs web"], ["exclusive", "Engine-only sites"]]],
 ];
 export const DASH_PAGE_IDS = DASH_PAGES.flatMap(([, items]) => items.map(([id]) => id));
 const NAVICON = {
   overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", prompts: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", gaps: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", tags: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
   citations: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20", sources: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7", community: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", impact: "M22 12h-4l-3 9L9 3l-3 9H2",
   products: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0", searches: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35", search: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M11.5 17a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM13.3 16.3 15 18",
-  h2h: "M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5", changes: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2", compset: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  h2h: "M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5", changes: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2", runs: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", compset: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
   stability: "M12 3v18M7 21h10M3 7h18M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z", funnel: "M3 4h18l-7 9v6l-4 2v-8z", content: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
   surfaces: "M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6", intent: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z", social: "M17 8h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2v4l-4-4H9a2 2 0 0 1-2-2v-1M15 4H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2v4l4-4h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z", exclusive: "M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
 };
@@ -341,7 +342,7 @@ export function dashModel(data, S0, act) {
   const R = { tr: EC(), gt: EC(), pt: EC(), trendTabs: [], gapTabs: [], lb: { rows: [], s: {} }, ts: { rows: [] }, hm: { head: [], rows: [] }, ak: { rows: [] }, gp: { top: [], rows: [], pg: PG }, oc: { rows: [] }, gs: { tabs: [], rows: [] }, pr: { rows: [], c: {}, s: {}, show: [], engHead: [], colOpts: [], pg: PG }, tg: { chart: EC(), rows: [], s: {} }, ci: { chart: EC(), metricTabs: [], tabs: [], rows: [] }, cg: { rows: [] }, cbt: { rows: [] }, sk: { rows: [] }, bb: { ticks: [], x: [], dots: [] }, sd: { chart: EC(), tabs: [], rows: [], s: {}, h: {}, pg: PG }, ac: { rows: [], pg: PG }, cm: { chart: EC(), tabs: [], subs: [], thTabs: [], threads: [], videos: [] }, im: { tabs: [], rows: [], s: {}, pg: PG }, la: { rows: [], pg: PG }, pd: { scope: [], rows: [], s: {}, dest: [], tiles: [], pg: PG, ranges: [], ptrows: [], pruns: [] }, pb: { ticks: [], x: [], dots: [] }, fo: { engines: [], tiles: [], rows: [], pg: PG }, sq: { sugg: [], rows: [] }, q: S.q || "", qi: { rows: [], legend: [], engines: [] }, so: { chart: EC(), overall: [], vs: [], platforms: [], legend: [], engines: [] }, ex: { cards: [], head: [], rows: [], tabs: [], list: [], pg: PG }, hh: { rivalOpts: [], engines: [], tags: [], lose: [], qMe: [], qThem: [] }, ch: { pickA: [], pickB: [], tabs: [], rows: [], engines: [], up: [], down: [], pg: PG }, cs: { dist: [], legend: [], head: [], rows: [], crowd: [] }, sb: { same: [], sameN: "", noSame: false, tabs: [], rows: [], engHead: [], hist: [], runHead: [], flipE: [], pg: PG, hpg: PG }, fn: { stages: [], engines: [], pages: [], kinds: [] }, ct: { mism: [], mmSub: "", types: [], bands: [], engines: [], pages: [], pg: PG }, sf: { tabs: [], ads: [], hosts: [], imgTiles: [], places: [], locTiles: [] } };
 
   /* ---- chrome ---- */
-  const LEDES = { overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which sites cite rivals instead.", sources: "Every site the engines cited or read, what kind it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited sites go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which sites moved.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand sites.", exclusive: "Sites only one engine cites, and how much the engines’ sources overlap." };
+  const LEDES = { overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which sites cite rivals instead.", sources: "Every site the engines cited or read, what kind it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited sites go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which sites moved.", runs: "Every run of this campaign and every change to its setup, newest first, so a jump in a number can be read against what changed.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand sites.", exclusive: "Sites only one engine cites, and how much the engines’ sources overlap." };
   const TITLES = Object.fromEntries(DASH_PAGES.flatMap(([, items]) => items));
   const NEW = new Set(DASH_PAGES[3][1].map(([id]) => id));
   R.nav = DASH_PAGES.map(([label, items]) => ({ label, items: items.map(([id, l]) => { const lk = id === "changes" && LOCK.changes.on; return { label: l, cnt: lk ? "2 runs" : id === "prompts" ? PROMPTS.length : id === "tags" ? TAGS.length || "" : "", lk, tip: lk ? LOCK.changes.msg : l, cls: (page === id ? "on" : "") + (lk ? " locked" : ""), cur: page === id ? "page" : null, icon: NAVICON[id], go: lk ? () => act.toast(LOCK.changes.msg) : go(id) }; }) }));
@@ -733,6 +734,50 @@ export function dashModel(data, S0, act) {
     };
     const vb = mb.b[view.id], va = ma.b[view.id];
     R.kpis = [kp("Visibility", fp(vb.vis), "was " + fp(va.vis) + " in Run " + (A + 1), noisy(dlt(vb.vis, va.vis, "pts"), vb.present, mb.n, va.present, ma.n), "Visibility in the second run, against the first."), kp("Gained", f0(cnt("Gained")), "prompt × engine pairs now mentioning " + view.name, null, "Answered in both runs; mentioned only in the second."), kp("Lost", f0(cnt("Lost")), "pairs that stopped mentioning it", null, "Answered in both runs; mentioned only in the first."), kp("Took first", f0(cnt("Took first")), "now mentioned first", null, "Mentioned first in the second run, not in the first."), kp("Lost first", f0(cnt("Lost first")), "no longer mentioned first", null, "Mentioned first in the first run, lower in the second.")];
+  }
+
+  // Runs & setup changes (1.0.8, approved mockup https://claude.ai/artifact/TuYKCnmYRHXQjQAMw9bqNg):
+  // the run history and the setup's changes the classic board had, as one timeline.
+  if (page === "runs") {
+    const H = data.history || { runs: [], changes: [] };
+    const asc = [...H.runs].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
+    const withAnswers = new Map(RUNS.map((r, i) => [r.id, i]));
+    const latest = asc.length ? asc[asc.length - 1] : null;
+    const at = (t) => { const d = new Date(t); return dlab(t) + ", " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    const ST = { done: ["Done", "ok"], stopped: ["Stopped", "warn"], failed: ["Failed", "bad"], running: ["Running", "run"] };
+    const all = [
+      ...asc.map((r) => {
+        const [label, pc] = ST[r.status] || [r.status || "—", ""];
+        const missing = Math.max(0, (r.expected || 0) - (r.captured || 0));
+        const retryable = latest && r.id === latest.id && r.status !== "running" && missing > 0 && !!act.retryMissing;
+        return {
+          t: r.startedAt || 0, kind: "run", isRun: true, cls: "", when: at(r.startedAt || 0), title: withAnswers.has(r.id) ? "Run " + (withAnswers.get(r.id) + 1) : r.status === "running" ? "Run in progress" : "No answers captured", // the numbers the rest of the dashboard uses
+          sub: (r.engines || []).map((e) => (ENG_BY.get(e) || { label: e }).label).join(", "), status: label, pc: "rh-" + pc,
+          captured: f0(r.captured || 0) + " / " + f0(r.expected || 0), pct: pct(r.captured || 0, r.expected || 0).toFixed(1),
+          took: r.tookMs != null ? formatDuration(r.tookMs) : "—",
+          canView: withAnswers.has(r.id) && r.status !== "running", view: () => set({ run: String(withAnswers.get(r.id)), page: "overview" }),
+          canRetry: retryable, retryLabel: r.status === "stopped" ? "Continue this run" : "Retry " + missing + " missing", retry: () => act.retryMissing && act.retryMissing(),
+        };
+      }),
+      ...(H.changes || []).map((c) => ({ t: c.at || 0, kind: "change", isRun: false, cls: "rh-change", when: dlab(c.at || 0), title: changeText(c), sub: "", status: "Setup change", pc: "rh-chg", captured: "", pct: "0", took: "", canView: false, canRetry: false })),
+    ].sort((a, b) => b.t - a.t);
+    const f = S.rhf || "all";
+    const shown = all.filter((r) => f === "all" || (f === "runs" ? r.isRun : !r.isRun));
+    const pg = pager("rh", shown.length, 12);
+    const done = asc.filter((r) => r.status === "done" && r.tookMs != null).map((r) => r.tookMs).sort((a, b) => a - b);
+    const med = done.length ? done[Math.floor((done.length - 1) / 2)] : null;
+    const cap = asc.reduce((s, r) => s + (r.captured || 0), 0), exp = asc.reduce((s, r) => s + (r.expected || 0), 0);
+    const nChanges = (H.changes || []).length;
+    R.kpis = [
+      kp("Runs", f0(asc.length), asc.length ? "since " + dlab(asc[0].startedAt || 0) + " · " + f0(RUNS.length) + " with answers" : "none yet", null, "Every run of this campaign, finished, stopped or failed."),
+      kp("Answers captured", exp ? fp(pct(cap, exp)) : "—", f0(cap) + " of " + f0(exp) + " asked", null, "Answers stored ÷ prompts sent, over every run."),
+      kp("Usual run time", med != null ? formatDuration(med) : "—", "median of the finished runs", null, "How long a finished run took, the middle one of them."),
+      kp("Setup changes", f0(nChanges), "since it was set up", null, "Competitors, engines, the brand or what it measures, changed after tracking started."),
+    ];
+    const chip = (id, label) => ({ label, cls: f === id ? "on" : "", pressed: f === id ? "true" : "false", go: () => set({ rhf: id, pg: Object.assign({}, S.pg, { rh: 0 }) }) });
+    R.rh = { cols: "130px minmax(170px,1.7fr) 110px minmax(150px,1.2fr) 80px minmax(170px,1.1fr)", none: !shown.length, pg,
+      filters: [chip("all", "All · " + all.length), chip("runs", "Runs · " + asc.length), chip("changes", "Setup changes · " + nChanges)],
+      rows: shown.slice(pg.from, pg.to) };
   }
 
   if (page === "compset") {

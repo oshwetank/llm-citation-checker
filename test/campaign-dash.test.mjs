@@ -112,6 +112,39 @@ const provided = new Set();
 for (const page of DASH_PAGE_IDS) Object.keys(model(big, { page, drawer: 0 })).forEach((k) => provided.add(k));
 const missing = [...roots].filter((r) => !provided.has(r));
 check("every value the template reads is worked out", !missing.length, missing.join(", "));
+// Runs & setup changes (1.0.8, approved mockup): every run, the setup's
+// changes between them, numbered as the rest of the dashboard numbers runs.
+console.log("\nruns & setup changes");
+{
+  const t = (d) => Date.UTC(2026, 10, d, 10);
+  const withHistory = Object.assign(JSON.parse(JSON.stringify(data)), {
+    history: {
+      runs: [
+        { id: "r1", startedAt: t(20), status: "done", engines: ["chatgpt"], expected: 4, captured: 4, failed: 0, tookMs: 120000 },
+        { id: "rx", startedAt: t(21), status: "stopped", engines: ["chatgpt"], expected: 4, captured: 0, failed: 0, tookMs: 1000 },
+        { id: "r2", startedAt: t(23), status: "done", engines: ["chatgpt", "perplexity"], expected: 8, captured: 7, failed: 1, tookMs: 240000 },
+      ],
+      changes: [{ at: t(22), kind: "competitor-added", name: "Lumi" }],
+    },
+  });
+  let retried = 0, setTo = null;
+  const a2 = { ...act, set: (patch) => { setTo = patch; }, retryMissing: () => { retried++; } };
+  const R = dashModel(JSON.parse(JSON.stringify(withHistory)), Object.assign(DASH_DEFAULTS(), { page: "runs", run: "all" }), a2);
+  check("the page is in the menu", DASH_PAGE_IDS.includes("runs"));
+  check("newest first, the setup change between the runs it came after", R.rh.rows.map((r) => r.title).join(" | ") === "Run 2 | Added competitor Lumi | No answers captured | Run 1", R.rh.rows.map((r) => r.title).join(" | "));
+  check("a run that captured nothing is not given a run number", R.rh.rows[2].status === "Stopped" && !R.rh.rows[2].canView);
+  check("its counts and time", R.rh.rows[0].captured === "7 / 8" && R.rh.rows[0].took === "4m 0s", JSON.stringify(R.rh.rows[0]));
+  check("the latest run, one answer short, offers Retry 1 missing", R.rh.rows[0].canRetry && R.rh.rows[0].retryLabel === "Retry 1 missing" && !R.rh.rows[3].canRetry);
+  R.rh.rows[0].retry();
+  check("which asks the page to retry", retried === 1);
+  R.rh.rows[3].view();
+  check("View this run points the dashboard at that run", setTo && setTo.run === "0" && setTo.page === "overview", JSON.stringify(setTo));
+  check("the tiles: runs, captured, usual time, setup changes", R.kpis.map((k) => k.label).join("|") === "Runs|Answers captured|Usual run time|Setup changes" && R.kpis[0].value === "3" && R.kpis[3].value === "1", JSON.stringify(R.kpis.map((k) => k.value)));
+  const onlyChanges = dashModel(JSON.parse(JSON.stringify(withHistory)), Object.assign(DASH_DEFAULTS(), { page: "runs", run: "all", rhf: "changes" }), a2);
+  check("the filter shows the setup changes alone", onlyChanges.rh.rows.length === 1 && !onlyChanges.rh.rows[0].isRun);
+  check("the template has the page", DASH_TEMPLATE.includes("{{is.runs}}") && DASH_TEMPLATE.includes("{{rh.rows}}"));
+}
+
 const code = ["ui/campaignDash.js", "ui/dcRender.js"].map((f) => readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
 check("values are written as text, never as HTML", !/innerHTML|insertAdjacentHTML|outerHTML\s*=/.test(code));
 

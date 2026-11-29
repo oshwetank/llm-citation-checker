@@ -63,7 +63,7 @@ try {
   // 1.0.8: 1.0.7 builds the page off-screen first, and the switch was lost from its header.
   check("no Dashboard / Classic board switch (1.0.8: the dashboard is the only results view)", await page.evaluate(() => !document.querySelector(".cb-mode")));
   const nav = await page.$$eval(".cd-navi", (bs) => bs.map((b) => b.getAttribute("aria-label")));
-  check("its menu lists every page", nav.length === 21, nav.length);
+  check("its menu lists every page (22 with Runs & setup changes, 1.0.8)", nav.length === 22, nav.length);
 
   console.log("\nevery page");
   const bad = [];
