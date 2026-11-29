@@ -86,9 +86,13 @@ const sendMessage = (msg) =>
       resolve({ ok: false, error: String(err && err.message ? err.message : err) });
     }
   });
-const send = (msg) => (msg && msg.type === "get-records"
-  ? readRecordsLocal().then((records) => (records ? { ok: true, records } : sendMessage(msg)))
-  : sendMessage(msg));
+// Counted (window.__citoRecordLoads): the tests that check the list isn't
+// reloaded on every capture counted "get-records" messages, which no longer go out.
+const send = (msg) => {
+  if (!(msg && msg.type === "get-records")) return sendMessage(msg);
+  window.__citoRecordLoads = (window.__citoRecordLoads || 0) + 1;
+  return readRecordsLocal().then((records) => (records ? { ok: true, records } : sendMessage(msg)));
+};
 
 /* A half-updated install: these screens, and the background that actually
  * runs campaigns, loaded from different builds. The manifest can't reveal it
