@@ -132,8 +132,10 @@ console.log("\nauth-check: the gate is wired in BEFORE anything is created");
   const { readFileSync } = await import("node:fs");
   const bg = readFileSync(new URL("../src/background.js", import.meta.url), "utf8");
 
-  const fnStart = bg.indexOf("async function loaderStart(");
-  check("loaderStart() found in background.js", fnStart !== -1);
+  // 1.0.9: loaderStart takes the one-start claim and runs the body,
+  // loaderStartClaimed, where the gate lives (ISM-01).
+  const fnStart = bg.indexOf("async function loaderStartClaimed(");
+  check("loaderStart() found in background.js", fnStart !== -1 && bg.includes("async function loaderStart("));
 
   if (fnStart !== -1) {
     // Bound the search to loaderStart's own body so a later unrelated

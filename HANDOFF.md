@@ -38,6 +38,24 @@ The store's version was 0.36. 1.0.0 is the first release since; the store pack i
 - **The update test now tests the update.** `test/upgrade-capture.test.mjs` used to load the new build over the old one in the same profile, and Chrome kept running the old service-worker script: every check after the "update" tested the old background. The profile's stored worker scripts are now dropped between the runs (as a store update does) and the test checks that `build-info` answers with this build. CI runs it from v0.80.0 and from v0.36.0 (`--from 4d5a046`).
 - **Help for a first-time user** (`src/lib/onboarding.js`, tested by `getting-started.test` and `onboarding-ui.test`): Get started on the Dashboard (five steps, ticked by what was done; `cito-gs-*` in localStorage), "Based on N answers…" and **What to do next** on a campaign's overview, example prompts in setup (**Fill in examples**), `ui/help.html` (linked from Get started and About), and the welcome guide's **What's changed** step for an update from before 0.80 (`citoUpdatedFrom`, recorded on update by `background.js`). All of it is translated; the language picker marks the five translations beta.
 
+## Release 1.0.9: run and page state fixes (30 Nov 2026)
+
+From a state audit the owner approved (ISM-01 to ISM-03). Each fix has a test that fails on 1.0.8's code and passes now.
+
+- **Run lifecycle (ISM-01, `src/background.js`, `src/lib/runPhase.js`).**
+  - `runPhase()` names the run's phase (idle, starting, running, cooling, paused, parked) from the loader's flags, and `canRun()` says which actions each phase allows.
+  - `loaderStart` claims `loaderStarting` before the sign-in check, so a second start is refused with `busy: true`. The queue puts a refused campaign back at the front.
+  - `loaderRunLeg` numbers each dispatch (`leg.dispatchSeq`) and re-checks it after every wait (`legDispatchStale`). A Pause, Stop or newer dispatch that lands meanwhile leaves the prompt unsent.
+  - Resume runs one at a time (`loaderResume`, chained). Pause and Stop bump `loader.controlSeq`, which a Resume in progress checks; tabs it opened for a run that was stopped are closed.
+  - When only one engine was cooling down, Resume no longer re-sends the other engines' current prompts.
+  - Tests: `run-phase.test`, `run-lifecycle.test`.
+- **Campaign switch (ISM-02, `ui/panel.js`).**
+  - The page-wide `cpFromBroadcast` flag is gone. `load()` and `loadGeo()` take `{ reason: "broadcast" }`, and a refresh after a capture keeps the page only when the page on screen (`cpShownId`) is the running campaign's.
+  - The picker's dimming always ends.
+  - Test: `campaign-switch-ui.test`.
+- **Dashboard request (ISM-03, `ui/campaignDash.js`).** Only a request still on its way is shared; the 3 s reuse is gone. The panel drops the request in flight when a run ends (`forgetCampaignDashRequest`). Test: `campaign-switch-ui.test`.
+- **Deferred:** the turn loop in `content-iso.js` `begin()` (14 flags; no bug found). Rewriting it would risk the capture reliability the live runs showed.
+
 ## Release 1.0.8: the campaign dashboard (29 Nov 2026)
 
 Built on 1.0.7 (PR #37's branch, merged in), since that is what the owner runs.
