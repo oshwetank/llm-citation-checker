@@ -38,7 +38,7 @@ import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
 import { readRecordsLocal } from "../src/lib/recordLight.js";
 import { pageKindOf } from "../src/lib/pageKind.js";
 import { renderCampaignView, CV_SECTIONS, sectionCounts, resetCampaignViewState } from "./campaignView.js";
-import { renderCampaignDash, resetCampaignDash, openDashPage } from "./campaignDash.js";
+import { renderCampaignDash, resetCampaignDash, openDashPage, forgetCampaignDashRequest } from "./campaignDash.js";
 import { initDisplaySettings } from "./displaySettings.js";
 import { initAiSettings } from "./aiSettings.js";
 import { renderAsk } from "./askView.js";
@@ -934,7 +934,9 @@ async function openCapture(captureId) {
   renderAnalyze();
 }
 
-async function load() {
+// opts.reason "broadcast": a refresh after a capture, not the reader's own
+// action (ISM-02) — see loadGeo.
+async function load(opts = {}) {
   // Every fetch below is a full chrome.runtime.sendMessage round trip to the
   // service worker (which may need to cold-start after being idle — MV3
   // service workers get killed after ~30s), and get-records specifically
@@ -949,7 +951,7 @@ async function load() {
   const recordsP = send({ type: "get-records" });
   const projectsP = send({ type: "project-list" });
   const statsP = send({ type: "stats" });
-  const geoP = loadGeo(); // self-contained: fetches its own data, renders Campaigns itself
+  const geoP = loadGeo(opts); // self-contained: fetches its own data, renders Campaigns itself
 
   const res = await recordsP;
   // res.error (set by send()'s catch, not a normal "no records yet" reply)
@@ -1436,8 +1438,7 @@ function refreshFromBroadcast() {
     refreshPending = null;
     const scroller = activeScroller();
     const y = scroller ? scroller.scrollTop : 0;
-    cpFromBroadcast = true;
-    try { await load(); } finally { cpFromBroadcast = false; } // awaits geoP, so the Campaigns tab has rendered before we restore
+    await load({ reason: "broadcast" }); // awaits geoP, so the Campaigns tab has rendered before we restore
     if (scroller && scroller.scrollTop !== y) scroller.scrollTop = y; // see withScrollPreserved
   }, 400);
 }
@@ -6853,7 +6854,12 @@ function relTime(ts) {
 }
 const fmtPct = (n) => (n == null ? "—" : `${Number(n).toFixed(Number(n) >= 10 ? 0 : 1)}%`);
 
-async function loadGeo() {
+async function loadGeo({ reason } = {}) {
+  // Only a refresh after a capture may leave the page as it is. It used to
+  // be a page-wide flag, set for as long as that refresh waited, so a
+  // campaign picked from the menu meanwhile was never drawn either: the old
+  // campaign stayed on screen, dimmed, under the new one's name (ISM-02).
+  const fromBroadcast = reason === "broadcast";
   const pr = await send({ type: "geo-profile-list", includeDeleted: true });
   const all = pr.ok ? pr.profiles : [];
   GEO_PROFILES = all.filter((p) => !p.deletedAt);
@@ -6870,17 +6876,19 @@ async function loadGeo() {
   // page shows (the board leaves the running run out), so the page isn't
   // rebuilt: rebuilding it on every capture bounced the reader back to the
   // top (0.62.2, reported). Progress keeps updating on its own poll.
-  if (cpFromBroadcast && cpHolding(active) && document.getElementById("cpHead")) return;
+  // Held only when the page on screen is this campaign's.
+  if (fromBroadcast && cpHolding(active) && cpShownId === active.id && document.getElementById("cpHead")) return;
   // A new capture never changes a setup form either. While a run went on,
   // setting up or editing another campaign was rebuilt every 2–3 s by the
   // run's captures: a half-typed competitor, prompts pasted but not yet
   // added, and the cursor were all lost (live run, 23 Nov 2026).
-  if (cpFromBroadcast && cpSetupOnScreen()) return;
+  if (fromBroadcast && cpSetupOnScreen()) return;
   renderCampaigns();
 }
 function cpSetupOnScreen() { return !!document.querySelector("#loader .cs-card-details"); }
 // A run for this campaign is in progress (renderLoaderStatus keeps cpLive).
-let cpFromBroadcast = false; // set while refreshFromBroadcast's load() runs
+// The campaign whose page is on screen (set when it is swapped in).
+let cpShownId = null;
 function cpHolding(profile) { return !!(profile && cpLive.live && cpLive.profileId === profile.id); }
 
 // The campaign header's menus (⋯, Run's ▾), 1.0.7: one open at a time,
@@ -6908,12 +6916,13 @@ function renderCampaigns() { withScrollPreserved(renderCampaignsImpl); }
 let cpBuild = 0;
 /** An element by id in the page being built (off the page until it's swapped in), else in the page. */
 function cpFind(node, id) { let top = node; while (top.parentNode) top = top.parentNode; return top.querySelector ? top.querySelector("#" + id) : document.getElementById(id); }
-function swapWhenReady(root, stage, sc, y) {
+function swapWhenReady(root, stage, sc, y, shownId = null) {
   const id = ++cpBuild;
   const pending = [...stage.querySelectorAll("#campaignResults")].map((b) => b.__ready).filter(Boolean);
   const put = () => {
     if (id !== cpBuild) return;
     root.replaceChildren(...stage.childNodes);
+    cpShownId = shownId;
     if (sc && y > 0 && sc.scrollTop !== y) sc.scrollTop = y;
   };
   // A first visit has nothing to keep on screen: the head shows at once.
@@ -6929,7 +6938,8 @@ function renderCampaignsImpl() {
   const sc = activeScroller();
   cpScrollY = sc ? sc.scrollTop : 0;
   const root = document.createElement("div");
-  try { renderCampaignsInto(root); } finally { swapWhenReady(live, root, sc, cpScrollY); }
+  const shownId = geoActive()?.id || null;
+  try { renderCampaignsInto(root); } finally { swapWhenReady(live, root, sc, cpScrollY, shownId); }
 }
 function renderCampaignsInto(root) {
   const profile = geoActive();
@@ -7003,7 +7013,9 @@ function renderCampaignPicker(profile, { compact = false } = {}) {
         el("span", { className: "cp-pick-name" }, p.name || "Untitled"), el("span", { className: "cp-pick-sub" }, sub), el("span", { className: "cp-pick-tick", "aria-hidden": "true" }, on ? "✓" : ""));
       // Until the other campaign is drawn, this one can't be acted on: Run
       // on the old page started the old campaign (1.0.8, live test).
-      b.onclick = () => { close(); if (on) return; document.getElementById("cpHead")?.classList.add("cp-switching"); geoActiveId = p.id; campaignManageOpen = false; loadGeo(); };
+      // The dimming always ends (ISM-02): if nothing was drawn (the load
+      // failed), the old page is usable again rather than stuck dimmed.
+      b.onclick = () => { close(); if (on) return; document.getElementById("cpHead")?.classList.add("cp-switching"); geoActiveId = p.id; campaignManageOpen = false; const b0 = cpBuild; loadGeo().finally(() => { if (cpBuild === b0) document.getElementById("cpHead")?.classList.remove("cp-switching"); }); };
       menu.append(b);
     });
     menu.append(el("div", { className: "cp-pick-sep", role: "separator" }));
@@ -10303,6 +10315,9 @@ function renderLoaderStatus(s) {
   if (!s || !s.total) { loaderWasRunning = false; return; }
 
   if (!s.running) {
+    // A dashboard request sent while the run was going must not be reused
+    // for the finished run's page (ISM-03).
+    if (loaderWasRunning) forgetCampaignDashRequest();
     if (loaderWasRunning) {
       // Only shown when THIS popup instance actually watched the run go
       // running -> finished live — a nice-to-have flourish, not the primary

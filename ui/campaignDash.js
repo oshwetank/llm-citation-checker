@@ -29,7 +29,10 @@ const FOCUSABLE = "button, input, [tabindex]";
 export function openDashPage(page) { if (data) set({ page, drawer: null, open: null }); else S = Object.assign({}, S, { page }); }
 
 /** Forget the page state (another campaign was opened). */
-export function resetCampaignDash() { S = DASH_DEFAULTS(); data = null; profileId = null; searching = null; }
+export function resetCampaignDash() { S = DASH_DEFAULTS(); data = null; profileId = null; searching = null; inflight = null; }
+
+/** Never reuse the request in flight: a run just ended, so its rows are out of date (ISM-03). */
+export function forgetCampaignDashRequest() { inflight = null; }
 
 /**
  * Draw the dashboard for one campaign into `box`.
@@ -47,7 +50,8 @@ export async function renderCampaignDash(box, profile, deps) {
   host.append(Object.assign(document.createElement("div"), { className: "card", textContent: "Loading the dashboard…" }));
   // One request per campaign at a time (1.0.8): opening Campaigns drew the
   // page twice, and both asked for the same rows at once.
-  if (!inflight || inflight.id !== profile.id || Date.now() - inflight.at > 3000) inflight = { id: profile.id, at: Date.now(), p: D.send({ type: "campaign-dash", profileId: profile.id }) };
+  // Only a request still on its way is shared (ISM-03): one that has come back may be older than the last answers saved, so the next draw asks again.
+  if (!inflight || inflight.id !== profile.id || inflight.done) { const req = { id: profile.id, at: Date.now(), done: false }; req.p = Promise.resolve(D.send({ type: "campaign-dash", profileId: profile.id })).finally(() => { req.done = true; }); inflight = req; }
   const r = await inflight.p;
   if (host !== box) return { ok: false };
   if (!r || !r.ok) {
