@@ -6,52 +6,36 @@
 (() => {
   // Google (1.0.6): only AI Mode's pages (/search?udm=50); an ordinary
   // results page is left alone.
-  // AI Overviews (1.0.8): an ordinary results page only when a campaign run
-  // opened it (its markers, or this tab already a run's tab): your own
-  // searches are never read.
+  // AI Overviews: an ordinary results page a campaign run opened (its markers,
+  // or this tab already a run's tab), and, since 1.1.0 (owner, 3 Dec 2026),
+  // your own first-page web searches: not Images, News, Web-only (udm/tbm) or
+  // page 2 onwards. Pause capture stops these like any other.
   const runSearch = location.pathname === "/search" && (/[?&]lcfc=1(?:&|$)/.test(location.search) || (() => { try { return !!sessionStorage.getItem("lcfcFired"); } catch (_) { return false; } })());
   // 1.0.10, asked for by the owner ("in a normal Google search … the tool
   // was not able to record" the overview): your own searches' AI Overviews
   // are saved too, read off the page as a run reads them (below). Only the
   // overview box is read, never the results; nothing is sent without one.
   if (/(^|.)google.[a-z.]+$/i.test(location.hostname) && !/(^|.)gemini.google.com$/i.test(location.hostname)
-    && !(location.pathname === "/search" && /[?&]udm=50(?:&|$)/.test(location.search)) && !runSearch) {
-    if (location.pathname === "/search") watchOwnOverview();
-    return;
+    && !(location.pathname === "/search" && /[?&]udm=50(?:&|$)/.test(location.search)) && !runSearch && !ownQuery()) return;
+  const ownSearch = /(^|\.)google\.[a-z.]+$/i.test(location.hostname) && !runSearch && !!ownQuery()
+    // Private windows: your searches there are not read.
+    && !(chrome.extension && chrome.extension.inIncognitoContext);
+  function ownQuery() {
+    if (location.pathname !== "/search") return "";
+    const p = new URLSearchParams(location.search);
+    if (p.has("udm") || p.has("tbm") || Number(p.get("start")) > 0) return "";
+    return (p.get("q") || "").trim();
   }
-
-  /*
-   * An AI Overview on a search you made yourself (1.0.10): the "All" results
-   * only (no tbm= or udm=, where Google writes none). The box,
-   * [data-scope-id="turn"][data-aioc], is sent once its text has stopped
-   * growing (five reads 0.7 s apart, about a minute at most), as a run sends
-   * it ("aio-dom"), once per question and answer: Back or a reload of the
-   * same page sends nothing new.
-   */
-  function watchOwnOverview() {
-    const params = new URLSearchParams(location.search);
-    if (!params.get("q") || params.get("tbm") || params.get("udm")) return;
-    const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-    let len = -1, stable = 0, tries = 0;
-    const tick = () => {
-      if (++tries > 90) return;
-      const box = document.querySelector('[data-scope-id="turn"][data-aioc]');
-      const text = box ? String(box.innerText || "") : "";
-      if (text.length <= 40) { len = -1; stable = 0; return void setTimeout(tick, 700); }
-      if (text.length !== len) { len = text.length; stable = 0; return void setTimeout(tick, 700); }
-      if (++stable < 5) return void setTimeout(tick, 700);
-      const key = `cito-aio:${params.get("q")}:${hash(text)}`;
-      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (_) { /* no storage: send */ }
-      try {
-        chrome.runtime.sendMessage({
-          type: "raw-conversation",
-          payload: { url: location.href, reqBody: null, transport: "aio-dom", raw: box.outerHTML, end: "page", capturedAt: Date.now(), pageUrl: location.href },
-        }, () => void chrome.runtime.lastError);
-      } catch (_) { /* the extension was reloaded: this page is cut off from it */ }
-    };
-    const start = () => setTimeout(tick, 700);
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
-    else start();
+  // The overview's own words. Read without styles: in a tab not yet painted
+  // innerText is their CSS. Google paints an empty shell first.
+  const AIO_NOT_AVAILABLE_RE = /(An AI Overview is not available for this search|Can.t generate an AI overview[^\n.]*)/i;
+  function aioOwnText(box, q) {
+    if (!box) return "";
+    const c = (box.querySelector('[data-subtree="aimc"]') || box).cloneNode(true);
+    c.querySelectorAll("style,script,svg,button").forEach((n) => n.remove());
+    let t = c.textContent || "";
+    if (q) t = t.split(q).join("");
+    return t.replace(/AI Overview|AI Mode reply for|Show more/g, "").trim();
   }
   // Shared marker published by the MAIN-world script for this page load. Read it
   // LAZILY: both content scripts run at document_start and their relative order
@@ -253,6 +237,12 @@
     // The engine's own submit request left the page (content-main.js's
     // SUBMIT_RE) — proof the prompt went out; see submittedWhy.
     if (data.type === "engine-submit") {
+      // Gemini (3 Dec 2026): an upload counts as this turn's send only when it
+      // carries this turn's question.
+      if (typeof data.text === "string" && pageFacts.wantQ) {
+        const bare = (v) => String(v).replace(/\s+/g, "");
+        if (!bare(data.text).includes(bare(pageFacts.wantQ).slice(0, 60))) return;
+      }
       engineSubmit.at = Date.now();
       engineSubmit.via = String(data.via || "").slice(0, 10);
       engineSubmit.q = typeof data.q === "string" ? data.q : null;
@@ -1003,7 +993,10 @@
       // even before anything is typed (see submittedWhy).
       const GRACE_AFTER_COMPOSER = 8;  // ~3.2s
       const GEMINI_OWN_SEND_TICKS = 25; // ~10s: Gemini sends ?q= itself
-      const MAX_WAIT_TICKS = 75;       // ~30s for the composer to appear
+      // 3 Dec 2026: 30 s and 18 s were too short on a busy computer. With the
+      // page's CPU slowed, every ChatGPT and Gemini turn gave up before the page
+      // was ready to take the question. Only a turn that would fail waits longer.
+      const MAX_WAIT_TICKS = 160;      // ~64s for the question to go out
       const AIMODE_WAIT_TICKS = 50;    // ~20s for Google to send ?q= itself (AI Mode)
       // Was 20 (~8s). Real failures traced to "send control never accepted
       // the prompt" showed the button simply never found within that window
@@ -1015,7 +1008,7 @@
       // possibility on a backgrounded tab a run doesn't bring to the
       // foreground — meaningfully more chances before this turn is recorded
       // as a failure.
-      const MAX_SEND_TICKS = 45;       // ~18s of submit attempts once text is in
+      const MAX_SEND_TICKS = 110;       // ~18s of submit attempts once text is in
       /* Space the send attempts out, and cap them. Each click or Enter the
        * page accepts is a SUBMISSION, and a hidden tab can take seconds to
        * act on one — Chrome runs a background page's work slowly — while
@@ -1078,6 +1071,8 @@
       let tosTicks = 0;           // ticks spent on grok.com's /tos-gate
       let submitTried = 0;
       let sentOk = false;
+      let inertTicks = 0;         // ticks the question sat typed with a send button that stayed off
+      let inertRetypes = 0;
       const aio = { reported: false, len: -1, stable: 0 }; // AI Overviews: the box's growth
       let sentWhy = "";
       let watchTicks = 0;
@@ -1152,18 +1147,25 @@
         if (plat === "aio") {
           if (!aio.reported) { aio.reported = true; T("sent", "nav"); if (pageFacts.onAsked) pageFacts.onAsked(); reportSent(token); }
           const box = document.querySelector('[data-scope-id="turn"][data-aioc]');
-          const len = box ? (box.innerText || "").length : 0;
+          // Google paints an empty shell first ("AI Overview", "AI Mode reply
+          // for …"): stored as an overview with no words (3 Dec 2026). Only
+          // the answer's own words count.
+          const refused = box && (box.textContent || "").match(AIO_NOT_AVAILABLE_RE);
+          const own = refused ? "" : aioOwnText(box, q);
+          const len = own.length;
           if (box && len > 40) {
             if (len === aio.len) aio.stable++; else { aio.stable = 0; aio.len = len; }
-            if (aio.stable < 5) return;
+            // The first paragraph comes, a pause, then the rest (3 Dec 2026).
+            if (aio.stable < (document.readyState === "complete" ? 12 : 40)) return;
             T("aio", "box");
             tellWorker({ type: "raw-conversation", payload: { url: location.href, reqBody: null, transport: "aio-dom", raw: box.outerHTML, end: "page", capturedAt: Date.now(), pageUrl: location.href } });
             stopLoop();
             return;
           }
           const results = document.querySelector("#search, #rso, #botstuff");
-          if (results && ticks > 30) {
-            const notice = (document.body.innerText.match(/(An AI Overview is not available for this search|Can.t generate an AI overview[^\n]*)/i) || [])[0] || "";
+          if (box && ticks > 75) { stopLoop(); giveUp("the AI Overview never finished loading"); return; }
+          if ((!box || refused) && results && ticks > 30 && (document.readyState === "complete" || ticks > 60)) {
+            const notice = (refused && refused[0]) || (document.body.innerText.match(/(An AI Overview is not available for this search|Can.t generate an AI overview[^\n]*)/i) || [])[0] || "";
             const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
             T("aio", notice ? "unavailable" : "none");
             tellWorker({ type: "raw-conversation", payload: { url: location.href, reqBody: null, transport: "aio-dom", raw: `<html><head><title>${esc(q)} - Google Search</title></head><body data-cito-aio="none">${esc(notice)}</body></html>`, end: "page", capturedAt: Date.now(), pageUrl: location.href } });
@@ -1253,6 +1255,8 @@
         // filled with the question is a send on its way: another 10 s.
         if (plat === "gemini" && !viaLcfcq && prefilled && !injected && ticks - composerSeenTick < GEMINI_OWN_SEND_TICKS * 2) return;
         if (ticks - composerSeenTick < GRACE_AFTER_COMPOSER && !prefilled) return;
+        // Not into a page that is still loading: the box shows before the page can use it.
+        if (!injected && !prefilled && document.readyState !== "complete" && ticks - composerSeenTick < 60) return;
         // The page said it sent ("prepare") a moment ago: give that 8 s to
         // show before doing anything, so a real send is never doubled. After
         // that, a question still sitting in the box was not sent (1.0.2).
@@ -1322,6 +1326,24 @@
         // is present but inert" are different bugs with different fixes, and a
         // generic failure conflates them.
         if (sendTicks === 1) T(send ? (isUsable(send) ? "send-ready" : "send-inert") : "send-missing");
+        // Typed into a page that wasn't ready yet: the text shows in the box, but
+        // the page doesn't know it, so its send button stays off and Enter does
+        // nothing (ChatGPT, 3 Dec 2026). Nothing has gone out: type it again.
+        // Gemini shows no send button at all until it knows the text.
+        const deaf = (plat === "chatgpt" && send && !isUsable(send)) || (plat === "gemini" && !send);
+        inertTicks = deaf && !engineSubmit.at ? inertTicks + 1 : 0;
+        // Further apart each time, so a slow page isn't kept busy retyping.
+        if (inertTicks >= [12, 24, 36][inertRetypes]) {
+          inertRetypes++;
+          inertTicks = 0;
+          T("retype");
+          clearComposer(box);
+          injected = false;
+          submitTried = 0;
+          sendTicks = 0;
+          attempts = 0;
+          return;
+        }
         const mayAttempt = Date.now() - lastAttemptAt >= RETRY_GAP_MS && attempts < MAX_SEND_ATTEMPTS;
         const attempted = () => { lastAttemptAt = Date.now(); attempts++; };
         if (isUsable(send) && submitTried === 0) {
@@ -2800,4 +2822,54 @@
     document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest('button[aria-label*="Send" i], .send-button, [data-test-id="send-button"]')) asked("click"); }, true);
     pageFacts.onAsked = () => asked("run");
   })();
+
+  /* Your own searches: the same box, read when its text stops growing; no box
+   * once the page has loaded is "no overview shown", a record too. Nothing is
+   * typed, clicked or sent to Google. */
+  if (ownSearch) watchOwnSearch();
+  function watchOwnSearch() {
+    let q = ownQuery(), ticks = 0, len = -1, stable = 0, done = false;
+    const key = () => `citoAio:${q}`;
+    const seen = () => {
+      try {
+        const nav = performance.getEntriesByType("navigation")[0];
+        return !!sessionStorage.getItem(key()) && !!nav && (nav.type === "reload" || nav.type === "back_forward");
+      } catch (_) { return false; }
+    };
+    const send = (raw) => {
+      done = true;
+      try { sessionStorage.setItem(key(), "1"); } catch (_) { /* unavailable */ }
+      tellWorker({ type: "raw-conversation", payload: { url: location.href, reqBody: null, transport: "aio-dom", raw, end: "page", capturedAt: Date.now(), pageUrl: location.href } });
+    };
+    const boxNow = () => document.querySelector('[data-scope-id="turn"][data-aioc]');
+    const sendBox = (box) => send(box.outerHTML.replace(/^<div /, '<div data-cito-origin="own" '));
+    const tick = () => {
+      const now = ownQuery();
+      // Another search without a page load: start over for it.
+      if (now !== q) { q = now; ticks = 0; len = -1; stable = 0; done = false; return; }
+      if (done || !q || seen()) return;
+      ticks++;
+      const box = boxNow();
+      const refused = box && (box.textContent || "").match(AIO_NOT_AVAILABLE_RE);
+      const n = refused ? 0 : aioOwnText(box, q).length;
+      if (box && n > 40) {
+        if (n === len) stable++; else { stable = 0; len = n; }
+        // The first paragraph comes, a pause, then the rest.
+        if (stable >= (document.readyState === "complete" ? 12 : 40) || ticks > 150) sendBox(box);
+        return;
+      }
+      const results = document.querySelector("#search, #rso, #botstuff");
+      if ((!box || refused) && results && ticks > 30 && (document.readyState === "complete" || ticks > 60)) {
+        const notice = refused || ((document.body && document.body.innerText) || "").match(/(An AI Overview is not available for this search|Can.t generate an AI overview[^\n]*)/i);
+        const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+        send(`<html><head><title>${esc(q)} - Google Search</title></head><body data-cito-aio="none" data-cito-origin="own">${esc(notice ? notice[0] : "")}</body></html>`);
+        return;
+      }
+      // Still loading or an empty shell after a minute: leave it.
+      if (ticks > 150) done = true;
+    };
+    setInterval(tick, 400);
+    // Leaving early (a result clicked): keep what the overview already said.
+    window.addEventListener("pagehide", () => { const box = boxNow(); if (!done && q === ownQuery() && !seen() && aioOwnText(box, q).length > 40) sendBox(box); });
+  }
 })();

@@ -24,7 +24,7 @@ const PRICE_RANGE_RE = new RegExp(`(?:${PRICE_RE.source})\\s*[-–—]\\s*\\S*\\
 import { makeRecord, makeSource } from "../schema.js";
 import { walk, isHttpUrl, domainOf } from "../lib/deep.js";
 import { detectBrands } from "../lib/brands.js";
-import { isChannelText, readGeminiChannel, channelPrompt, channelPlaceDetails } from "../lib/geminiChannel.js";
+import { isChannelText, readGeminiChannel, channelPrompt, channelPlaceDetails, placeCites } from "../lib/geminiChannel.js";
 
 export const ADAPTER_VERSION = "gemini@0.4.0";
 
@@ -456,15 +456,29 @@ async function adaptChannel(rawCapture, opts, diag) {
     diag.usedFallback = true;
     diag.notes.push("webchannel: no answer in the frames (a status frame, or the stream was cut)");
   }
-  const { text: answer, cards } = stripCardPlaceholders(r ? r.answer : "");
-  const sources = (r ? r.sources : []).map((s) => makeSource({
-    url: s.url,
-    domain: domainOf(s.url),
-    title: s.title,
-    outcome: "cited",
-    type: "citation",
-    platformSpecific: s.via ? { via: s.via } : {},
-  }));
+  const { text: plain, cards } = stripCardPlaceholders(r ? r.answer : "");
+  // Which sentence each page was cited for (1.0.9): [[cite:URL]] right after
+  // it, as Perplexity and Grok store theirs. Everything that reads the words
+  // (brands, length) reads `answer`, the same text without them.
+  const placed = r && r.cites && r.cites.length ? placeCites(plain, r.cites) : null;
+  const answer = plain;
+  const marked = placed ? placed.text : plain;
+  const citeBy = new Map();
+  for (const c of (r && r.cites) || []) { if (!citeBy.has(c.url)) citeBy.set(c.url, []); citeBy.get(c.url).push(c); }
+  const sources = (r ? r.sources : []).map((s) => {
+    const cs = citeBy.get(s.url.replace(/#:~:text=[\s\S]*$/, "")) || [];
+    const passages = [...new Set(cs.map((c) => c.passage).filter(Boolean))];
+    const site = (cs.find((c) => c.site) || {}).site;
+    return makeSource({
+      url: s.url,
+      domain: domainOf(s.url),
+      title: s.title || (cs.find((c) => c.title) || {}).title || null,
+      snippet: passages[0] || null,
+      outcome: "cited",
+      type: "citation",
+      platformSpecific: { ...(s.via ? { via: s.via } : {}), ...(site ? { site } : {}), ...(cs.length ? { inline: true } : {}), ...(passages.length > 1 ? { passages: passages.slice(0, 6) } : {}) },
+    });
+  });
   const products = (r ? r.products : []).map((p) => ({
     name: p.name,
     price: p.price,
@@ -529,9 +543,10 @@ async function adaptChannel(rawCapture, opts, diag) {
     entities,
     brandMentions,
     answerChars: answer.length,
-    answerText: answer,
+    answerText: marked,
     platformSpecific: {
       transport: "webchannel",
+      ...(placed ? { citeMarks: placed.placed, citeMissed: placed.missed || undefined } : {}),
       ...(cards.length ? { cards } : {}),
       ...(r && r.searchLabels.length ? { searchLabels: r.searchLabels } : {}),
       ...(r && r.location ? { location: r.location } : {}),

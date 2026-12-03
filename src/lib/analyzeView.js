@@ -20,6 +20,8 @@
 import { wordRe } from "./textMatch.js";
 import { analyzeFanout, parseQueryOperators } from "./fanout.js";
 import { computeBrandMatrix, sameBrand } from "./funnel-omitted.js";
+import { couldBeWord, nameHits, namedByData } from "./nameUse.js";
+import { sortedNames, NAMES_VERSION } from "./brandVerdict.js";
 import { normalizeMentions } from "./mention-list.js";
 import { siteKindOf, isBrandSite, normDomain, KIND_GROUPS } from "./siteKind.js";
 import { extractBrandAspects } from "./aspects.js";
@@ -63,6 +65,11 @@ export function knownVendors(rec) {
 
 /** What led the answer, from what the capture actually holds. */
 export function answerKind(rec) {
+  // AI Overviews: Google showed no overview for this search. A finding, not a
+  // missing answer; the id stays "noanswer" (nothing to count) and the label
+  // says which. "unavailable" is Google's own notice that it couldn't make one.
+  const ov = rec.platform === "aio" && rec.platformSpecific && rec.platformSpecific.overview;
+  if (ov && ov !== "shown" && !((rec.answerChars || 0) > 0)) return { id: "noanswer", label: ov === "unavailable" ? "Overview unavailable" : "No overview shown", overview: ov };
   // Nothing came back (1.0.2): an engine's usage-limit notice, a turn cut off
   // before any text. Grok's free-tier limit was stored this way on every turn
   // after the tenth of a live run (22 Nov 2026), and Analyze called each one
@@ -159,10 +166,17 @@ export function searchesView(rec, brandNames = []) {
 // XpressBees, and Blue Dart)"). Counted the way the board counts — the name
 // as written, whole words — and placed where the answer first names it.
 function cleanBrands(rec, knownBrands, tracked = []) {
-  const list = normalizeMentions(rec.brandMentions || [], knownBrands || []);
   const text = String(rec.answerText || "").replace(/\[\[cite:[^\]]*\]\]/g, "");
+  // "Boost calories" is not the brand Boost (1.1.0): nameUse.js.
+  const data = namedByData(rec);
+  // Shops, sources and ordinary words are not brands (1.1.0, brandVerdict.js).
+  // An answer stored before it, or seen from a campaign with its own names, is sorted here.
+  const sorted = text && (rec.namesChecked !== NAMES_VERSION || tracked.length) ? sortedNames(rec, tracked) : rec;
+  const list = normalizeMentions(sorted.brandMentions || [], knownBrands || [])
+    .filter((b) => !(b.count > 0) || !text || !couldBeWord(b.brand, text) || nameHits(text, b.brand, data).length > 0);
   for (const name of new Set((tracked || []).filter(Boolean).map((n) => String(n).trim()))) {
     if (!name || list.some((b) => sameBrand(b.brand, name))) continue;
+    if (couldBeWord(name, text) && !nameHits(text, name, data).length) continue;
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const hits = [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "giu"))];
     if (!hits.length) continue;

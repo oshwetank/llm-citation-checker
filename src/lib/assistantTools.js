@@ -14,6 +14,7 @@
  * headline numbers. A campaign may be left out when there is only one (or
  * the latest is meant): small models often forget to name it.
  */
+import { brandsOf } from "./brandVerdict.js";
 import { computeMetrics, trackedBrandsOf, normName } from "./geo.js";
 import { siteKindOf, normDomain } from "./siteKind.js";
 import { textHas } from "./textMatch.js";
@@ -79,8 +80,8 @@ function latestRunRecs(records, runs, profile) {
   for (const g of done) { const rs = mine.filter((r) => r.runId === g.id || (r.geo && r.geo.runId === g.id)); if (rs.length) return { run: g, recs: rs }; }
   return { run: null, recs: mine };
 }
-const brandsNamed = (r) => (r.brandMentions || []).filter((m) => m && m.brand && (m.count || 0) > 0).map((m) => m.brand);
-const firstBrand = (r) => { const b = [...(r.brandMentions || [])].filter((m) => (m.count || 0) > 0).sort((a, b) => (a.firstIndex ?? 1e15) - (b.firstIndex ?? 1e15))[0]; return b ? b.brand : null; };
+const brandsNamed = (r) => brandsOf(r).filter((m) => m && m.brand && (m.count || 0) > 0).map((m) => m.brand);
+const firstBrand = (r) => { const b = [...brandsOf(r)].filter((m) => (m.count || 0) > 0).sort((a, b) => (a.firstIndex ?? 1e15) - (b.firstIndex ?? 1e15))[0]; return b ? b.brand : null; };
 const ref = (r) => ({ id: r.captureId, engine: r.platform, prompt: clip(r.userPrompt, 90) });
 
 /**
@@ -145,7 +146,7 @@ export function runTool(name, args = {}, data = {}) {
         const r = records.find((x) => x.captureId === a.id);
         if (!r) throw new Error(`No answer with id ${a.id}.`);
         return { ok: true, refs: [ref(r)], result: { id: r.captureId, engine: r.platform, date: new Date(r.capturedAt || 0).toISOString().slice(0, 10), prompt: r.userPrompt || "", answer: clip(r.answerText, 1500),
-          brands: (r.brandMentions || []).slice(0, 12).map((m) => ({ brand: m.brand, mentions: m.count })), cited: [...new Set((r.sources || []).filter((s) => s.outcome === "cited").map((s) => normDomain(s.domain || s.url)))].slice(0, 12),
+          brands: brandsOf(r).slice(0, 12).map((m) => ({ brand: m.brand, mentions: m.count })), cited: [...new Set((r.sources || []).filter((s) => s.outcome === "cited").map((s) => normDomain(s.domain || s.url)))].slice(0, 12),
           ...(r.ai && r.ai.market ? { market: r.ai.market.country || null } : {}), ...(r.ai && r.ai.lang ? { language: r.ai.lang } : {}) } };
       }
       case "compare_brands": {
@@ -153,7 +154,7 @@ export function runTool(name, args = {}, data = {}) {
         if (names.length < 1) throw new Error("Name at least one brand.");
         let rs = records.filter(answered);
         if (a.campaign) rs = recsOf(rs, needCampaign());
-        const per = (sub) => names.map((n) => ({ brand: n, answers: sub.filter((r) => brandsNamed(r).some((b) => normName(b) === normName(n)) || textHas(r.answerText, n)).length, mentions: sub.reduce((s, r) => s + ((r.brandMentions || []).find((m) => normName(m.brand) === normName(n)) || { count: 0 }).count, 0), namedFirst: sub.filter((r) => normName(firstBrand(r)) === normName(n)).length }));
+        const per = (sub) => names.map((n) => ({ brand: n, answers: sub.filter((r) => brandsNamed(r).some((b) => normName(b) === normName(n)) || textHas(r.answerText, n)).length, mentions: sub.reduce((s, r) => s + (brandsOf(r).find((m) => normName(m.brand) === normName(n)) || { count: 0 }).count, 0), namedFirst: sub.filter((r) => normName(firstBrand(r)) === normName(n)).length }));
         const byEngine = Object.fromEntries(ENGINES.map((e) => [e, rs.filter((r) => r.platform === e)]).filter(([, v]) => v.length).map(([e, v]) => [e, { answers: v.length, brands: per(v) }]));
         return { ok: true, result: { answers: rs.length, brands: per(rs), byEngine } };
       }

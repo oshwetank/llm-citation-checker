@@ -825,7 +825,8 @@ console.log("\nA tab bounced to a login page says SO, instead of 'composer never
 
 console.log("\nNothing usable on the page: report the failure, never hang silently");
 {
-  const r = await run(`<div>nothing usable here</div>`, { waitMs: 34000 });
+  // The wait for a composer is ~64 s since 1.1.0 (slow computers).
+  const r = await run(`<div>nothing usable here</div>`, { waitMs: 72000 });
   check("no submission happened", r.submits === 0, `submits=${r.submits}`);
   check("a failure reason was reported to the run", r.gaveUp.length === 1, JSON.stringify(r.gaveUp));
   check("the reason names the real problem", /composer never appeared/.test(r.gaveUp[0] || ""), r.gaveUp[0]);

@@ -31,6 +31,8 @@
  *                  worse than the honest gap. See SENTIMENT_NOTE.
  */
 import { wordRe } from "./textMatch.js";
+import { couldBeWord, nameHits, namedByData } from "./nameUse.js";
+import { brandsOf } from "./brandVerdict.js";
 
 export const MAX_PROFILES = 3;
 
@@ -451,20 +453,29 @@ export function brandPresence(rec, trackedBrands) {
     // Visibility, and a name glued to another ("DTDC & Delhivery") took both
     // brands' mentions: DTDC read 5.9% share of voice for 12.9% (live
     // campaign, 22 Nov 2026). The larger of the two counts is kept.
+    // "Boost" the drink or the verb (1.1.0): for a name that is also an ordinary
+    // word, only the places it is used as a name count, the detector's included.
+    const word = !!key && mayHold(plainLow, String(b.name)) && couldBeWord(b.name, plain);
     let textCount = 0;
     if (key) {
       const nm = String(b.name);
       const upper = /[A-Z]/.test(nm);
-      if (mayHold(plainLow, nm)) for (const m of plain.matchAll(wordRe(nm, "gi"))) if (!(upper && m[0] === m[0].toLowerCase())) textCount++;
+      if (mayHold(plainLow, nm)) {
+        if (word) textCount = nameHits(plain, nm, namedByData(rec)).length;
+        else for (const m of plain.matchAll(wordRe(nm, "gi"))) if (!(upper && m[0] === m[0].toLowerCase())) textCount++;
+      }
     }
-    const count = Math.max(hit ? Number(hit.count) || 0 : 0, textCount);
+    const count = word ? textCount : Math.max(hit ? Number(hit.count) || 0 : 0, textCount);
     // Where the brand first appears in the prose, which sets its rank.
     //
     // Prefer the detector's own index: it already resolved overlaps and
     // aliases. A "shown but not named" hit carries MAX_SAFE_INTEGER as a sort
     // sentinel, not a real offset, so it must not become a position.
     let idx = -1;
-    if (hit && Number.isFinite(hit.firstIndex) && hit.firstIndex < Number.MAX_SAFE_INTEGER) {
+    if (word) {
+      const h = nameHits(text, String(b.name), namedByData(rec))[0];
+      if (h) idx = h.index;
+    } else if (hit && Number.isFinite(hit.firstIndex) && hit.firstIndex < Number.MAX_SAFE_INTEGER) {
       idx = hit.firstIndex;
     } else if (key) {
       // Fallback for a tracked brand the detector didn't surface. Whole-word on
@@ -488,7 +499,7 @@ export function brandPresence(rec, trackedBrands) {
     }
     // Present if the detector found it at all — including a count-0 carousel
     // appearance — or if the name occurs as a whole word in the answer text.
-    const present = !!hit || idx >= 0;
+    const present = word ? idx >= 0 || (!!hit && !(hit.count > 0)) : !!hit || idx >= 0;
     // domainMatches, with each side cleaned once.
     const ofBrand = (s) => s.d && (s.d === dom || s.d.endsWith("." + dom));
     const citedSource = dom ? srcDoms.some((s) => s.cited && ofBrand(s)) : false;
@@ -542,12 +553,14 @@ export function autoCompetitorsFrom(records, profile, limit = 8) {
   // collapse onto, and the most important root of all is the user's own
   // brand. Without it "Motorola Edge 70 Fusion" became a rival of Motorola,
   // taking a share of voice off its own maker.
+  // Only brands can be rivals: shops, sources and ordinary words are sorted out (1.1.0).
+  const trackedHere = [profile && profile.brand && profile.brand.name, ...[...configured.values()]].filter(Boolean);
   const spelling = new Map(); // key -> name
   const roots = new Set();    // keys that exist only to absorb SKUs
   if (ownKey) { spelling.set(ownKey, profile.brand.name); roots.add(ownKey); }
   for (const [key, name] of configured) { spelling.set(key, name); roots.add(key); }
   for (const rec of records || []) {
-    for (const b of rec.brandMentions || []) {
+    for (const b of brandsOf(rec, trackedHere)) {
       const name = String(b.brand || "").trim();
       const key = normName(name);
       if (!key) continue;
@@ -581,7 +594,7 @@ export function autoCompetitorsFrom(records, profile, limit = 8) {
   const used = new Map(); // key -> answers that name it as written
   for (const rec of records || []) {
     const once = new Set();
-    for (const b of rec.brandMentions || []) {
+    for (const b of brandsOf(rec, trackedHere)) {
       const k = normName(String(b.brand || "").trim());
       if (k && !once.has(k)) { once.add(k); used.set(k, (used.get(k) || 0) + 1); }
     }
@@ -599,7 +612,7 @@ export function autoCompetitorsFrom(records, profile, limit = 8) {
   const seenIn = new Map(); // key -> { name, responses }
   for (const rec of records || []) {
     const perResponse = new Set();
-    for (const b of rec.brandMentions || []) {
+    for (const b of brandsOf(rec, trackedHere)) {
       // A count-0 entry was shown in a carousel but never written about; it is
       // still a real competitor appearance, so it counts here.
       const key = canon.get(normName(b.brand));
@@ -798,11 +811,17 @@ export function runDue(profile, now = Date.now()) {
  * "unlimitedStorage" is already granted, and losing measurement data is far
  * worse than using more disk. Storage usage is shown in the About tab.
  */
+/** An AI Overview read off your own Google search (1.1.0). They arrive with
+ * every search, so they are pruned among themselves and never count against
+ * the answers you asked for. */
+export const isOwnSearch = (rec) => !!(rec && !rec.geo && rec.platformSpecific && rec.platformSpecific.origin === "own");
+export const OWN_SEARCH_MAX = 500;
+
 export function isPrunableCapture(rec) {
   if (!rec) return false;
   // Legacy records predate the geo bag entirely and have no key at all; those
   // are ad-hoc by definition (see the isTracked note elsewhere in this file).
-  return !rec.geo;
+  return !rec.geo && !isOwnSearch(rec);
 }
 
 /**

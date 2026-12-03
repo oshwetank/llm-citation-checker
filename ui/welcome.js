@@ -11,6 +11,8 @@
  * SIGNUP_KEY) and sent to the developer's server by the worker once that
  * exists (0.82.0); nothing is sent from this page.
  */
+import { initTooltips } from "./tooltip.js";
+initTooltips();
 import { checkEmail } from "../src/lib/emailCheck.js";
 import { loadLang, chosenLang, tr, translatePage } from "./i18n.js";
 import { WHATS_CHANGED, cameFromBeforeRedesign } from "../src/lib/onboarding.js";
@@ -66,13 +68,13 @@ const ART = {
     R(20, 30, 210, 150, "card"), T(40, 62, "You asked an AI:", "t s"), T(40, 86, "“best linen shirt?”", "t b"),
     R(40, 104, 150, 14, "bar a"), R(40, 126, 120, 14, "bar"), R(40, 148, 90, 14, "bar"),
     ["path", { d: "M238 105 L282 105", class: "arrow" }], ["path", { d: "M274 97 L284 105 L274 113", class: "arrow" }],
-    C(340, 105, 62, "lens"), T(305, 92, "Zento #1", "t chip1"), T(305, 114, "Kovo #2", "t chip2"), T(305, 136, "3 sites cited", "t s"),
+    C(340, 105, 62, "lens"), T(305, 92, "Zento #1", "t chip1"), T(305, 114, "Kovo #2", "t chip2"), T(305, 136, "3 domains cited", "t s"),
     L(386, 150, 410, 178, "handle"),
-  ], "An AI answer goes in; the brands it mentioned and the sites it cited come out"),
+  ], "An AI answer goes in; the brands it mentioned and the domains it cited come out"),
   analyze: () => svg(420, 240, [
     R(20, 20, 380, 200, "card"), T(40, 50, "One answer, taken apart", "t b"),
     R(40, 66, 160, 64, "tile"), T(52, 90, "Brands mentioned", "t s"), T(52, 116, "Zento · Kovo · Lumora", "t"),
-    R(220, 66, 160, 64, "tile"), T(232, 90, "Sites cited", "t s"), T(232, 116, "stylelab · fabricdesk", "t"),
+    R(220, 66, 160, 64, "tile"), T(232, 90, "Domains cited", "t s"), T(232, 116, "stylelab · fabricdesk", "t"),
     R(40, 144, 160, 60, "tile"), T(52, 168, "Searches it ran", "t s"), T(52, 192, "“linen shirt 2026”", "t"),
     R(220, 144, 160, 60, "tile"), T(232, 168, "Pictures & places", "t s"), R(232, 178, 30, 18, "pic", 4), R(268, 178, 30, 18, "pic", 4), R(304, 178, 30, 18, "pic", 4),
   ], "Analyze shows the brands, sites, searches and pictures behind one answer"),

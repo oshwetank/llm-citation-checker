@@ -32,6 +32,7 @@ import { BRAND_MARKS, brandSlug, letterBadge } from "./logos.js";
 import { parsePrice, formatMoney } from "./money.js";
 import { classifyQuery, parseQueryOperators, titleMatchesQueries } from "./fanout.js";
 import { wordRe } from "./textMatch.js";
+import { promptType } from "./promptType.js";
 
 /* ---------- engines: the same marks the extension draws (ui/panel.js ENGINE_ICON_SVG) ---------- */
 export const DASH_ENGINES = [
@@ -143,12 +144,14 @@ export function dashRecords(records, { brands = [], prompts = [], runs = [], eng
       const site = normDomain(pl.website || "");
       return { name: String(pl.name || "").trim(), rating: Number(pl.rating) || null, pos: i + 1, brand: b ? b.id : null, site: !!(b && b.domain && site && domainMatches(site, b.domain)) };
     }).filter((x) => x.name);
-    rows.push({ id: rec.captureId, run, p, e: rec.platform, tags: (rec.geo && rec.geo.tags && rec.geo.tags.length ? rec.geo.tags : pr[p].tags) || [], kind, brands: named, sources, products, queries, ads, images, places, snips });
+    rows.push({ id: rec.captureId, at, run, p, e: rec.platform, tags: (rec.geo && rec.geo.tags && rec.geo.tags.length ? rec.geo.tags : pr[p].tags) || [], kind, brands: named, sources, products, queries, ads, images, places, snips });
   }
   // Only runs with answers count as runs: a run that captured nothing would be an empty point on every chart.
   const used = [...new Set(rows.map((r) => r.run))].sort((a, b) => a - b);
   const re = new Map(used.map((old, i) => [old, i]));
   rows.forEach((r) => { r.run = re.get(r.run); });
+  // Branded or Informational (1.0.9): does the prompt name the own brand, a tracked rival or a brand's web-address label.
+  pr.forEach((p) => { p.info = promptType(p.text, brands) === "informational"; });
   const tags = [...new Set(pr.flatMap((p) => p.tags))];
   const engs = DASH_ENGINES.map((e) => e.id).filter((id) => engines.includes(id) || rows.some((r) => r.e === id));
   return { brands: bl, prompts: pr, tags, engines: engs, runs: used.map((i) => ({ id: runsAsc[i].id, startedAt: runsAsc[i].startedAt || 0 })), recs: rows };
@@ -174,20 +177,20 @@ export function dashSearch(records, q, limit = 300) {
 export const DASH_PAGES = [
   ["Visibility", [["overview", "Overview"], ["prompts", "Prompt rankings"], ["gaps", "Gaps"], ["tags", "Tags"]]],
   ["Sources", [["citations", "Your site"], ["sources", "Source analysis"], ["community", "Reddit & YouTube"], ["impact", "Source impact"]]],
-  ["Answers", [["products", "Products & shopping"], ["searches", "Engine searches"], ["search", "Answer search"]]],
-  ["Go deeper", [["h2h", "Head to head"], ["changes", "Run vs run"], ["runs", "Runs & setup changes"], ["compset", "Competitive set"], ["stability", "Agreement & stability"], ["funnel", "Read → cited → mentioned"], ["content", "Content & freshness"], ["surfaces", "Ads, images & local"], ["intent", "Search intent"], ["social", "Social vs web"], ["exclusive", "Engine-only sites"]]],
+  ["Answers", [["products", "Products & shopping"], ["searches", "Engine searches"], ["fanmap", "Prompts & fan-outs"], ["search", "Answer search"]]],
+  ["Go deeper", [["h2h", "Head to head"], ["changes", "Run vs run"], ["runs", "Runs & setup changes"], ["compset", "Competitive set"], ["stability", "Agreement & stability"], ["funnel", "Read → cited → mentioned"], ["content", "Content & freshness"], ["surfaces", "Ads, images & local"], ["intent", "Search intent"], ["social", "Social vs web"], ["exclusive", "Engine-only domains"]]],
 ];
 export const DASH_PAGE_IDS = DASH_PAGES.flatMap(([, items]) => items.map(([id]) => id));
 const NAVICON = {
   overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", prompts: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", gaps: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", tags: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
   citations: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20", sources: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7", community: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", impact: "M22 12h-4l-3 9L9 3l-3 9H2",
-  products: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0", searches: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35", search: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M11.5 17a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM13.3 16.3 15 18",
+  products: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0", searches: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35", fanmap: "M12 3v6M12 9 5 15M12 9l7 6M5 15v6M19 15v6M12 9v12", search: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M11.5 17a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM13.3 16.3 15 18",
   h2h: "M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5", changes: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2", runs: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", compset: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
   stability: "M12 3v18M7 21h10M3 7h18M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z", funnel: "M3 4h18l-7 9v6l-4 2v-8z", content: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
   surfaces: "M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6", intent: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z", social: "M17 8h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2v4l-4-4H9a2 2 0 0 1-2-2v-1M15 4H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2v4l4-4h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z", exclusive: "M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
 };
 
-export const DASH_DEFAULTS = () => ({ page: "overview", run: "latest", cmp: "prev", engines: null, tags: [], intents: [], kinds: [], view: null, open: null, metric: "vis", gran: "run", hidden: {}, sort: {}, pg: {}, tab: {}, drawer: null, q: "", pinned: false, cols: { tag: true, intent: true, engines: true, runs: true, pos: true, cited: true, first: true }, kindOff: {}, rival: null, runA: null, runB: null });
+export const DASH_DEFAULTS = () => ({ page: "overview", run: "latest", cmp: "prev", engines: null, tags: [], intents: [], kinds: [], view: null, open: null, metric: "vis", gran: "run", hidden: {}, sort: {}, pg: {}, tab: {}, drawer: null, q: "", pinned: false, cols: { tag: true, intent: true, engines: true, runs: true, pos: true, cited: true, first: true }, kindOff: {}, rival: null, runA: null, runB: null, seg: "all", fseg: "all", fopen: [], urlPop: null });
 
 // A brand's tile: its Simple Icons mark on its own colour (logos.js), else a letter badge, as the extension draws them.
 function brandTile(b) {
@@ -223,6 +226,9 @@ export function dashModel(data, S0, act) {
   const engMark = (id) => { const e = engOf(id); return { label: e.label, d: e.d, st: e.st }; };
   const lg = brandTile;
   const ptext = (p) => (PROMPTS[p] ? PROMPTS[p].text : "");
+  // Branded or Informational (1.0.9): dashRecords() reads each prompt's text against the tracked brands.
+  const infoP = (p) => !!(PROMPTS[p] && PROMPTS[p].info);
+  const typeBits = (p) => (infoP(p) ? { typeLabel: "Informational", typeCls: "read" } : { typeLabel: "Branded", typeCls: "you" });
   const ptag = (r) => (r.tags && r.tags[0]) || (PROMPTS[r.p] && PROMPTS[r.p].tags[0]) || "—";
   const intentOfP = (p) => themeIdOf(ptext(p));
 
@@ -251,7 +257,10 @@ export function dashModel(data, S0, act) {
   const page = DASH_PAGE_IDS.includes(S.page) ? S.page : "overview";
 
   // Answers in view, and the ones they are compared with.
-  const baseNoKind = (r) => engs.includes(r.e) && (!S.tags.length || r.tags.some((t) => S.tags.includes(t))) && (!S.intents.length || S.intents.includes(intentOfP(r.p)));
+  if (S.seg !== "b" && S.seg !== "i") S.seg = "all";
+  if (S.fseg !== "b" && S.fseg !== "i") S.fseg = "all";
+  const segOn = page === "overview" && S.seg !== "all";
+  const baseNoKind = (r) => engs.includes(r.e) && (!S.tags.length || r.tags.some((t) => S.tags.includes(t))) && (!S.intents.length || S.intents.includes(intentOfP(r.p))) && (!segOn || (S.seg === "i") === infoP(r.p));
   const base = (r) => baseNoKind(r) && (!S.kinds.length || S.kinds.includes(r.kind));
   const pick = (list) => {
     const pair = (r) => r.p + "|" + r.e;
@@ -297,11 +306,18 @@ export function dashModel(data, S0, act) {
   const n = M.n, nameN = me.present;
   const latestIn = runIdx.length > 1 ? "Latest answers · " + runSpan(runIdx) : RUNS[runIdx[0]] ? "Run " + (runIdx[0] + 1) + " · " + dlab(RUNS[runIdx[0]].startedAt) : "No answers";
   const runLabel = S.run === "latest" ? (runIdx.length > 1 ? "Latest answers" : "Latest run · " + (RUNS[NR - 1] ? dlab(RUNS[NR - 1].startedAt) : "")) : S.run === "last4" ? "Last 4 runs" : S.run === "all" ? (NR === 1 ? "All runs (1)" : "All " + NR + " runs") : "Run " + (+S.run + 1) + " · " + dlab(RUNS[+S.run].startedAt);
-  const cmpLabel = crA ? runSpan(crA) : "Nothing";
+  const cmpLabel = LOCK.cmp.on ? "Needs 2 runs" : crA ? runSpan(crA) : "Nothing";
   const cmpShort = crA ? "vs " + runSpan(crA).toLowerCase() : null;
   const foot = "Based on " + f0(n) + " answers · " + (S.run === "latest" ? latestIn : runLabel) + " · " + engs.length + " engine" + (engs.length === 1 ? "" : "s") + (cmpShort ? " · Δ " + cmpShort : "");
   const go = (pg) => () => set({ page: pg, open: null });
-  const openPrompt = (pi) => (ev) => { if (ev && ev.stopPropagation) ev.stopPropagation(); set({ drawer: pi }); };
+  // A prompt opens its newest answer in Analyze (1.0.9); the engine-by-engine drawer stays behind the "All engines" button.
+  const newestOf = (pi) => { let best = null, any = null; for (const r of data.recs) { if (r.p !== pi) continue; const later = (b) => !b || (r.at || 0) > (b.at || 0) || ((r.at || 0) === (b.at || 0) && r.run > b.run); if (later(any)) any = r; if (engs.includes(r.e) && later(best)) best = r; } return best || any; };
+  const openAnalyze = (pi) => { const r = newestOf(pi); if (r) act.openCapture(r.id); else act.toast("No answer is stored for that prompt."); };
+  const stop = (ev) => { if (ev && ev.stopPropagation) ev.stopPropagation(); };
+  const openPrompt = (pi) => (ev) => { stop(ev); openAnalyze(pi); };
+  const openAll = (pi) => (ev) => { stop(ev); set({ drawer: pi }); };
+  // A cited page opens the full-screen popup of where it was cited.
+  const openUrl = (u) => (ev) => { stop(ev); set({ urlPop: u }); };
   const tabsOf = (key, opts, def) => { const cur = (S.tab && S.tab[key]) || def; return { cur, list: opts.map(([id, label]) => ({ label, cls: cur === id ? "on" : "", go: () => set({ tab: Object.assign({}, S.tab, { [key]: id }) }) })) }; };
   const sorter = (tid, keys, def) => { const cur = (S.sort && S.sort[tid]) || def; const s = {}; keys.forEach((k) => { s[k] = { ar: cur.k === k ? (cur.d > 0 ? "↑" : "↓") : "", go: () => set({ sort: Object.assign({}, S.sort, { [tid]: { k, d: cur.k === k ? -cur.d : k === "text" || k === "pos" ? 1 : -1 } }), pg: Object.assign({}, S.pg, { [tid]: 0 }) }) }; }); return { s, cur }; };
   const pager = (tid, total, per = 10) => { const p = Math.min((S.pg && S.pg[tid]) || 0, Math.max(0, Math.ceil(total / per) - 1)); const goTo = (d) => () => set({ pg: Object.assign({}, S.pg, { [tid]: p + d }) }); return { from: p * per, to: p * per + per, label: total ? p * per + 1 + "–" + Math.min(total, p * per + per) + " of " + total : "0 rows", prev: goTo(-1), next: goTo(1), noPrev: p === 0, noNext: (p + 1) * per >= total }; };
@@ -342,7 +358,7 @@ export function dashModel(data, S0, act) {
   const R = { tr: EC(), gt: EC(), pt: EC(), trendTabs: [], gapTabs: [], lb: { rows: [], s: {} }, ts: { rows: [] }, hm: { head: [], rows: [] }, ak: { rows: [] }, gp: { top: [], rows: [], pg: PG }, oc: { rows: [] }, gs: { tabs: [], rows: [] }, pr: { rows: [], c: {}, s: {}, show: [], engHead: [], colOpts: [], pg: PG }, tg: { chart: EC(), rows: [], s: {} }, ci: { chart: EC(), metricTabs: [], tabs: [], rows: [] }, cg: { rows: [] }, cbt: { rows: [] }, sk: { rows: [] }, bb: { ticks: [], x: [], dots: [] }, sd: { chart: EC(), tabs: [], rows: [], s: {}, h: {}, pg: PG }, ac: { rows: [], pg: PG }, cm: { chart: EC(), tabs: [], subs: [], thTabs: [], threads: [], videos: [] }, im: { tabs: [], rows: [], s: {}, pg: PG }, la: { rows: [], pg: PG }, pd: { scope: [], rows: [], s: {}, dest: [], tiles: [], pg: PG, ranges: [], ptrows: [], pruns: [] }, pb: { ticks: [], x: [], dots: [] }, fo: { engines: [], tiles: [], rows: [], pg: PG }, sq: { sugg: [], rows: [] }, q: S.q || "", qi: { rows: [], legend: [], engines: [] }, so: { chart: EC(), overall: [], vs: [], platforms: [], legend: [], engines: [] }, ex: { cards: [], head: [], rows: [], tabs: [], list: [], pg: PG }, hh: { rivalOpts: [], engines: [], tags: [], lose: [], qMe: [], qThem: [] }, ch: { pickA: [], pickB: [], tabs: [], rows: [], engines: [], up: [], down: [], pg: PG }, cs: { dist: [], legend: [], head: [], rows: [], crowd: [] }, sb: { same: [], sameN: "", noSame: false, tabs: [], rows: [], engHead: [], hist: [], runHead: [], flipE: [], pg: PG, hpg: PG }, fn: { stages: [], engines: [], pages: [], kinds: [] }, ct: { mism: [], mmSub: "", types: [], bands: [], engines: [], pages: [], pg: PG }, sf: { tabs: [], ads: [], hosts: [], imgTiles: [], places: [], locTiles: [] } };
 
   /* ---- chrome ---- */
-  const LEDES = { overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which sites cite rivals instead.", sources: "Every site the engines cited or read, what kind it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited sites go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which sites moved.", runs: "Every run of this campaign and every change to its setup, newest first, so a jump in a number can be read against what changed.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand sites.", exclusive: "Sites only one engine cites, and how much the engines’ sources overlap." };
+  const LEDES = { overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which domains cite rivals instead.", sources: "Every domain the engines cited or read, what type it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited domains go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", fanmap: "Every prompt, with the searches each engine ran to answer it.", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which domains moved.", runs: "Every run of this campaign and every change to its setup, newest first, so a jump in a number can be read against what changed.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand domains.", exclusive: "Domains only one engine cites, and how much the engines’ sources overlap." };
   const TITLES = Object.fromEntries(DASH_PAGES.flatMap(([, items]) => items));
   const NEW = new Set(DASH_PAGES[3][1].map(([id]) => id));
   R.nav = DASH_PAGES.map(([label, items]) => ({ label, items: items.map(([id, l]) => { const lk = id === "changes" && LOCK.changes.on; return { label: l, cnt: lk ? "2 runs" : id === "prompts" ? PROMPTS.length : id === "tags" ? TAGS.length || "" : "", lk, tip: lk ? LOCK.changes.msg : l, cls: (page === id ? "on" : "") + (lk ? " locked" : ""), cur: page === id ? "page" : null, icon: NAVICON[id], go: lk ? () => act.toast(LOCK.changes.msg) : go(id) }; }) }));
@@ -418,7 +434,7 @@ export function dashModel(data, S0, act) {
     const tcols = "minmax(140px,1.4fr) minmax(110px,1fr) 70px minmax(120px,1.4fr)";
     R.ts = { cols: tcols, foot: "Cited pages in " + f0(n) + " answers", rows: top.map((x) => ({ d: x.d, k: x.k, kc: KINDC[x.k], n: f0(x.n), w: pct(x.n, mx).toFixed(1), share: fp(pct(x.ans, n)), cols: tcols })) };
     const perE = engsX.map((e) => metrics(now.filter((r) => r.e === e.id)));
-    R.hm = { cols: "minmax(120px,1.2fr) " + engsX.map(() => "minmax(64px,1fr)").join(" "), head: engsX.map(emk), rows: BR.map((b) => ({ name: b.name, ...lg(b), fw: b.id === view.id ? 700 : 400, cells: perE.map((m) => { const v = m.n ? m.b[b.id].vis : null; const c = heatC(v); return { v: v == null ? "—" : Math.round(v) + "%", bg: c.bg, fg: c.fg }; }) })) };
+    R.hm = { cols: "minmax(120px,1.2fr) " + engsX.map(() => "minmax(64px,1fr)").join(" "), head: engsX.map(emk), rows: BR.map((b) => ({ name: b.name, ...lg(b), fw: b.id === view.id ? 600 : 400, cells: perE.map((m) => { const v = m.n ? m.b[b.id].vis : null; const c = heatC(v); return { v: v == null ? "—" : Math.round(v) + "%", bg: c.bg, fg: c.fg }; }) })) };
     const leaders = engsX.map((e, i) => { if (!perE[i].n) return null; const best = BR.slice().sort((a, b) => (perE[i].b[b.id].vis || 0) - (perE[i].b[a.id].vis || 0))[0]; return best && (perE[i].b[best.id].vis || 0) > 0 ? { e: e.label, b: best } : null; }).filter(Boolean);
     const mine = leaders.filter((l) => l.b.id === view.id).map((l) => l.e), theirs = leaders.filter((l) => l.b.id !== view.id);
     R.hm.note = (theirs.length ? theirs.map((l) => l.e + " leans to " + l.b.name).join(", ") + ". " : "") + (mine.length ? view.name + " leads on " + mine.join(" and ") + "." : view.name + " leads on no engine in this view.");
@@ -451,11 +467,40 @@ export function dashModel(data, S0, act) {
       const oc = BR.filter((b) => b.id !== view.id).map((b) => { let k = 0; now.forEach((r) => { const t = r.brands.find((x) => x.id === b.id); if (!t) return; const y = r.brands.find((x) => x.id === view.id); if (!y || ahead(t, y)) k++; }); return { b, k }; }).sort((a, b) => b.k - a.k);
       const mx = oc.length ? oc[0].k || 1 : 1; const occ = "minmax(140px,1.2fr) minmax(160px,1.6fr) 110px";
       R.oc = { cols: occ, rows: oc.map((x) => ({ name: x.b.name, ...lg(x.b), n: f0(x.k), w: pct(x.k, mx).toFixed(1), share: fp(pct(x.k, n)), cols: occ })) };
-      const gst = tabsOf("gs", [["pages", "Pages"], ["sites", "Sites"]], "pages");
+      const gst = tabsOf("gs", [["pages", "Pages"], ["sites", "Domains"]], "pages");
       const agg = new Map(); gapRecs.forEach((r) => r.sources.forEach((s) => { if (!s.cited || s.k === "Your site") return; const key = gst.cur === "pages" ? s.url : s.d; const e = agg.get(key) || { s, n: 0, ps: new Set() }; e.n++; e.ps.add(r.p); agg.set(key, e); }));
       const gcols = "minmax(220px,2fr) 120px 70px 70px";
-      R.gs = { tabs: gst.list, cols: gcols, h1: gst.cur === "pages" ? "Page" : "Site", rows: [...agg.values()].sort((a, b) => b.n - a.n).slice(0, 10).map((e) => ({ title: gst.cur === "pages" ? e.s.title : e.s.d, sub: gst.cur === "pages" ? e.s.url : "", full: e.s.url, k: e.s.k, n: f0(e.n), p: e.ps.size, cols: gcols })) };
+      R.gs = { tabs: gst.list, cols: gcols, h1: gst.cur === "pages" ? "Page" : "Domain", rows: [...agg.values()].sort((a, b) => b.n - a.n).slice(0, 10).map((e) => ({ title: gst.cur === "pages" ? e.s.title : e.s.d, sub: gst.cur === "pages" ? e.s.url : "", full: e.s.url, isUrl: gst.cur === "pages", noUrl: gst.cur !== "pages", openUrl: openUrl(e.s.url), k: e.s.k, n: f0(e.n), p: e.ps.size, cols: gcols })) };
     }
+  }
+
+
+  /* ---- Overview, by kind of prompt (1.0.9): All, Branded (the same cards, branded prompts only), Informational ---- */
+  const nBr = PROMPTS.filter((_, i) => !infoP(i)).length, nIn = PROMPTS.length - nBr;
+  R.seg = { show: page === "overview", tabs: [["all", "All prompts", PROMPTS.length], ["b", "Branded", nBr], ["i", "Informational", nIn]].map(([id, l, k]) => ({ label: l + " · " + k, cls: S.seg === id ? "on" : "", go: () => set({ seg: id, open: null, pg: {} }) })) };
+  R.segOn = segOn;
+  R.io = { title: "", domains: [], engines: [], tags: [], cols: "", tcols: "" };
+  if (page === "overview" && S.seg === "i") {
+    R.is.overview = false; R.is.info = n > 0;
+    R.pageLede = "Prompts that name no brand: who the engines trust, and whether " + view.name + " comes up on its own.";
+    const pagesPer = now.reduce((a, r) => a + new Set(r.sources.filter((x) => x.cited).map((x) => x.url)).size, 0);
+    R.kpis = [
+      kp("Surfaced unprompted", fp(me.vis), f0(nameN) + " of " + f0(n) + " answers mention " + view.name, noisy(dlt(me.vis, mp && mp.vis, "pts"), nameN, n, mp ? mp.present : null, MP ? MP.n : 0), "Answers that mention the brand although the prompt names none."),
+      kp("Your site linked", fp(pct(me.cit, n)), f0(me.cit) + " answers linked " + (ownDom || "its site"), null, "Answers that linked the brand’s own website (cited, not just read)."),
+      kp("Pages cited per answer", f1(pagesPer / Math.max(1, n)), "on informational prompts", null, "Distinct pages cited ÷ answers."),
+      kp("Informational prompts", f0(nIn), "of " + f0(PROMPTS.length) + ", no brand or product named", null, "Prompts that name neither the brand, a tracked rival nor a brand’s web address."),
+    ];
+    const dm = new Map(); now.forEach((r) => { const seen = new Set(); r.sources.forEach((x) => { if (!x.cited || seen.has(x.d)) return; seen.add(x.d); dm.set(x.d, (dm.get(x.d) || 0) + 1); }); });
+    const dTop = [...dm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10), dMx = dTop.length ? dTop[0][1] : 1;
+    const tm = new Map(); now.forEach((r) => { const t = ptag(r); const e = tm.get(t) || { t, n: 0, own: 0, ps: new Set() }; e.n++; e.ps.add(r.p); if (r.brands.some((x) => x.id === view.id)) e.own++; tm.set(t, e); });
+    const tRows = [...tm.values()].sort((a, b) => a.own / a.n - b.own / b.n || b.n - a.n);
+    R.io = {
+      domTitle: "Domains the engines trust", missTitle: "Where " + view.name + " doesn’t come up",
+      dcols: "minmax(0,1fr) minmax(0,1fr)", tcols: "minmax(0,2fr) 90px minmax(0,1.2fr)",
+      domains: dTop.map(([d, c]) => ({ d, n: f0(c), w: pct(c, dMx).toFixed(1) })),
+      engines: engsX.map((e) => { const l = now.filter((r) => r.e === e.id); const k = l.filter((r) => r.brands.some((x) => x.id === view.id)).length; return { ...emk(e), el: e.label, ed: e.d, est: e.st, v: l.length ? fp(pct(k, l.length)) : "—", w: l.length ? pct(k, l.length).toFixed(1) : "0", dcols: "minmax(0,1fr) minmax(0,1fr)" }; }),
+      tags: tRows.map((e) => ({ t: e.t, p: e.ps.size, v: f0(e.own) + " of " + f0(e.n), w: pct(e.own, e.n).toFixed(1), tcols: "minmax(0,2fr) 90px minmax(0,1.2fr)" })),
+    };
   }
 
   // The newest answer in view for a prompt on an engine.
@@ -485,7 +530,7 @@ export function dashModel(data, S0, act) {
     const colDefs = [["tag", "Tag", "Primary tag from your prompt sheet"], ["intent", "Intent", "What the prompt asks for"], ["engines", "Rank on each engine", "Newest answer in view"], ["runs", "Runs mentioned", "Runs in which any engine mentioned the brand"], ["pos", "Avg position", "When mentioned in the text"], ["cited", "Site cited", "Answers linking " + (ownDom || "its site")], ["first", "Mentioned first", "Brand most often mentioned first"]];
     R.pr = { cols, c: C, s: so.s, show: showT.list, engHead: engsX.map(emk), pg, foot: rows.length + " prompts · " + foot, colCount: Object.values(C).filter(Boolean).length + "/7",
       colOpts: colDefs.map(([k, l, s]) => ({ label: l, sub: s, on: !!C[k], cls: C[k] ? "on" : "", go: () => set({ cols: Object.assign({}, S.cols, { [k]: !C[k] }) }) })),
-      rows: rows.slice(pg.from, pg.to).map((r) => ({ text: r.text, tag: r.tag, intent: r.intent, cells: r.cells, runs: r.runs + " of " + NR, runsW: pct(r.runs, NR).toFixed(0), pos: f1(r.pos), cited: r.cited ? r.cited + " of " + r.n : "—", first: r.first, firstCls: r.firstOwn ? "you" : "", open: openPrompt(r.pi), c: C, cols })) };
+      rows: rows.slice(pg.from, pg.to).map((r) => ({ text: r.text, tag: r.tag, intent: r.intent, cells: r.cells, runs: r.runs + " of " + NR, runsW: pct(r.runs, NR).toFixed(0), pos: f1(r.pos), cited: r.cited ? r.cited + " of " + r.n : "—", first: r.first, firstCls: r.firstOwn ? "you" : "", open: openPrompt(r.pi), openAll: openAll(r.pi), ...typeBits(r.pi), c: C, cols })) };
     const firstN = (list) => list.filter((r) => { const f = firstOf(r); return f && f.id === view.id; }).length;
     R.kpis = [KP.vis, KP.pos, kp("Prompts mentioned", f0(new Set(now.filter((r) => r.brands.some((x) => x.id === view.id)).map((r) => r.p)).size), "of " + new Set(now.map((r) => r.p)).size + " prompts, by at least one engine", null, "Prompts where at least one engine mentioned the brand."), kp("Mentioned first", f0(firstN(now)), "answers where " + view.name + " came first", prev ? dlt(firstN(now), firstN(prev) * (n / Math.max(1, prev.length)), "n") : null, "Answers where the brand was the first tracked brand mentioned."), KP.cit];
   }
@@ -515,11 +560,11 @@ export function dashModel(data, S0, act) {
     const cols = "minmax(240px,2fr) minmax(160px,1.2fr) minmax(130px,1.2fr) 90px";
     let rows = [], heads;
     const group = (keyOf) => { const m = new Map(); ownC.forEach(({ r, s }) => { const k = keyOf(r, s); const e = m.get(k) || { n: 0, engs: new Set(), urls: new Set(), ps: new Set() }; e.n++; e.engs.add(r.e); e.urls.add(s.url); e.ps.add(r.p); m.set(k, e); }); return [...m.entries()].sort((a, b) => b[1].n - a[1].n); };
-    if (tb.cur === "prompts") { rows = group((r) => r.p).map(([p, e]) => ({ a: ptext(p), engs: [...e.engs].map(engMark), b: "", c: e.n, d: e.urls.size + " page" + (e.urls.size === 1 ? "" : "s") })); heads = { h1: "Prompt", h2: "Engines", h3: "Citations", h4: "Pages used" }; }
-    if (tb.cur === "urls") { rows = group((r, s) => s.url).map(([u, e]) => ({ a: u, engs: [...e.engs].map(engMark), b: "", c: e.n, d: e.ps.size + " prompts" })); heads = { h1: "Page", h2: "Engines", h3: "Citations", h4: "Prompts" }; }
+    if (tb.cur === "prompts") { rows = group((r) => r.p).map(([p, e]) => ({ a: ptext(p), open: openPrompt(p), engs: [...e.engs].map(engMark), b: "", c: e.n, d: e.urls.size + " page" + (e.urls.size === 1 ? "" : "s") })); heads = { h1: "Prompt", h2: "Engines", h3: "Citations", h4: "Pages used" }; }
+    if (tb.cur === "urls") { rows = group((r, s) => s.url).map(([u, e]) => ({ a: u, openUrl: openUrl(u), engs: [...e.engs].map(engMark), b: "", c: e.n, d: e.ps.size + " prompts" })); heads = { h1: "Page", h2: "Engines", h3: "Citations", h4: "Prompts" }; }
     if (tb.cur === "sections") { rows = group((r, s) => { const seg = s.url.split("/").filter(Boolean)[1]; return seg ? "/" + seg.split(/[?#]/)[0] : "/ (home)"; }).map(([sec, e]) => ({ a: sec, engs: [...e.engs].map(engMark), b: "", c: e.n, d: e.urls.size + " pages" })); heads = { h1: "Section (first part of the path)", h2: "Engines", h3: "Citations", h4: "Pages" }; }
     const mx = Math.max(1, ...rows.map((r) => r.c));
-    R.ci = Object.assign(heads, { noSite: !ownDom, chart: cchart, metricTabs: mt.list, tabs: tb.list, cols, empty: !rows.length, tabNote: tb.cur === "sections" ? "Sections are read from the URL path; no setup needed." : foot, rows: rows.slice(0, 10).map((r) => Object.assign(r, { w: pct(r.c, mx).toFixed(1), c: f0(r.c), cols })) });
+    R.ci = Object.assign(heads, { noSite: !ownDom, chart: cchart, metricTabs: mt.list, tabs: tb.list, cols, empty: !rows.length, tabNote: tb.cur === "sections" ? "Sections are read from the URL path; no setup needed." : foot, rows: rows.slice(0, 10).map((r) => Object.assign(r, { isPrompt: tb.cur === "prompts", isUrl: tb.cur === "urls", noUrl: tb.cur === "sections", w: pct(r.c, mx).toFixed(1), c: f0(r.c), cols })) });
     const g = new Map(); now.forEach((r) => { if (r.brands.some((x) => x.id === view.id) || !r.brands.length) return; const rivalsHere = r.brands.map((x) => (bOf(x.id) || { name: x.id }).name); r.sources.forEach((s) => { if (!s.cited || s.k === "Your site" || s.k === "Rival brand sites") return; const e = g.get(s.d) || { d: s.d, k: s.k, n: 0, riv: new Map() }; e.n++; rivalsHere.forEach((nm) => e.riv.set(nm, (e.riv.get(nm) || 0) + 1)); g.set(s.d, e); }); });
     const gc = "minmax(140px,1.2fr) minmax(160px,1.6fr) 90px";
     R.cg = { cols: gc, rows: [...g.values()].sort((a, b) => b.n - a.n).slice(0, 8).map((e) => ({ d: e.d, kc: KINDC[e.k], rivals: [...e.riv.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([nm]) => nm), n: e.n, cols: gc })) };
@@ -541,27 +586,30 @@ export function dashModel(data, S0, act) {
     const topD = [...dNow.values()].sort((a, b) => b.cited - a.cited).slice(0, 12);
     const bubs = topD.map((e) => { const p = dPrev && dPrev.get(e.s.d); return { e, ch: p && p.cited ? ((e.cited - p.cited * scale) / (p.cited * scale)) * 100 : null }; });
     const ext = Math.max(20, ...bubs.map((b) => Math.abs(b.ch || 0))) * 1.15, ymax = Math.max(1, ...topD.map((e) => e.cited)) * 1.15;
-    R.bb = { sub: cmpShort ? "Change " + cmpShort : "Pick a comparison to see change", zero: 50, ticks: [0, 0.25, 0.5, 0.75, 1].map((f) => ({ top: (100 - f * 100).toFixed(1), label: f0(ymax * f) })), x: [-1, -0.5, 0, 0.5, 1].map((f) => ({ left: (50 + f * 50).toFixed(1), label: (f > 0 ? "+" : "") + Math.round(ext * f) + "%" })), dots: bubs.map(({ e, ch }) => ({ x: (50 + ((ch || 0) / ext) * 50).toFixed(1), y: (100 - (e.cited / ymax) * 100).toFixed(1), s: Math.round(18 + Math.sqrt(pct(e.ans, n)) * 7), color: KINDC[e.s.k], ini: e.s.d[0].toUpperCase(), tip: e.s.d + " · " + e.cited + " citations · " + (ch == null ? "no comparison" : (ch >= 0 ? "+" : "") + Math.round(ch) + "%") })), foot: "Top 12 sites by citations · colour = kind of site" };
+    R.bb = { sub: cmpShort ? "Change " + cmpShort : "Pick a comparison to see change", zero: 50, ticks: [0, 0.25, 0.5, 0.75, 1].map((f) => ({ top: (100 - f * 100).toFixed(1), label: f0(ymax * f) })), x: [-1, -0.5, 0, 0.5, 1].map((f) => ({ left: (50 + f * 50).toFixed(1), label: (f > 0 ? "+" : "") + Math.round(ext * f) + "%" })), dots: bubs.map(({ e, ch }) => ({ x: (50 + ((ch || 0) / ext) * 50).toFixed(1), y: (100 - (e.cited / ymax) * 100).toFixed(1), s: Math.round(18 + Math.sqrt(pct(e.ans, n)) * 7), color: KINDC[e.s.k], ini: e.s.d[0].toUpperCase(), tip: e.s.d + " · " + e.cited + " citations · " + (ch == null ? "no comparison" : (ch >= 0 ? "+" : "") + Math.round(ch) + "%") })), foot: "Top 12 domains by citations · colour = type of domain" };
     const top6 = topD.slice(0, 6).map((e) => e.s.d);
     const dchart = line("dom", top6.map((d, i) => ({ id: d, label: d, color: PALETTE[i], vals: bucketRecs.map((rs) => (rs.length ? rs.reduce((a, r) => a + r.sources.filter((s) => s.cited && s.d === d).length, 0) : null)) })), { fmt: f0, floor: 0 });
-    const tb = tabsOf("sd", [["domains", "Sites"], ["urls", "Pages"], ["prompts", "Prompts"]], "domains");
+    const tb = tabsOf("sd", [["domains", "Domains"], ["urls", "Pages"], ["prompts", "Prompts"]], "domains");
     let m, mp2, h;
-    if (tb.cur === "domains") { m = dNow; mp2 = dPrev; h = { a: "Site", b: "Kind", e: "Cited in", g: "Avg order" }; }
+    if (tb.cur === "domains") { m = dNow; mp2 = dPrev; h = { a: "Domain", b: "Type", e: "Cited in", g: "Avg order" }; }
     if (tb.cur === "urls") { m = agg(now, (s) => s.url); mp2 = prev ? agg(prev, (s) => s.url) : null; h = { a: "Page", b: "Page type", e: "Cited in", g: "Avg order" }; }
-    if (tb.cur === "prompts") { m = new Map(); now.forEach((r) => { const e = m.get(r.p) || { p: r.p, cited: 0, read: 0, ans: 0, doms: new Set(), urls: new Set(), engs: new Set() }; r.sources.forEach((s) => { if (kindOff[s.k]) return; if (s.cited) { e.cited++; e.doms.add(s.d); e.urls.add(s.url); } else e.read++; }); e.ans++; e.engs.add(r.e); m.set(r.p, e); }); mp2 = null; h = { a: "Prompt", b: "Sites cited", e: "Pages cited", g: "Answers" }; }
+    if (tb.cur === "prompts") { m = new Map(); now.forEach((r) => { const e = m.get(r.p) || { p: r.p, cited: 0, read: 0, ans: 0, doms: new Set(), urls: new Set(), engs: new Set() }; r.sources.forEach((s) => { if (kindOff[s.k]) return; if (s.cited) { e.cited++; e.doms.add(s.d); e.urls.add(s.url); } else e.read++; }); e.ans++; e.engs.add(r.e); m.set(r.p, e); }); mp2 = null; h = { a: "Prompt", b: "Domains cited", e: "Pages cited", g: "Answers" }; }
     let rows = [...m.entries()].map(([k, e]) => { const p = mp2 && mp2.get(k); return { k, e, ch: mp2 ? (p ? e.cited - Math.round(p.cited * scale) : e.cited) : null }; });
     const so = sorter("sd", ["cited", "chg", "share", "read"], { k: "cited", d: -1 });
     const kf = { cited: (r) => r.e.cited, chg: (r) => (r.ch == null ? -1e9 : r.ch), share: (r) => (tb.cur === "prompts" ? r.e.urls.size : r.e.ans), read: (r) => r.e.read };
     rows.sort((a, b) => (kf[so.cur.k](a) - kf[so.cur.k](b)) * so.cur.d);
     const pg = pager("sd", rows.length); const mx = Math.max(1, ...rows.map((r) => r.e.cited));
     const cols = "minmax(220px,2fr) minmax(110px,1fr) minmax(120px,1.2fr) 80px 84px 84px 80px 110px";
-    R.sd = { chart: dchart, tabs: tb.list, h, s: so.s, cols, pg, note: tb.cur === "urls" ? "Page type is read from the URL (list, review, comparison, product page…)" : "Read only = opened while searching, never linked", rows: rows.slice(pg.from, pg.to).map(({ e, ch }) => ({ a: tb.cur === "prompts" ? ptext(e.p) : tb.cur === "urls" ? e.s.url : e.s.d, full: tb.cur === "prompts" ? "" : e.s.url, b: tb.cur === "prompts" ? e.doms.size + " sites" : tb.cur === "urls" ? pageTypeOf("https://" + e.s.url) : e.s.k, kc: tb.cur === "prompts" ? "transparent" : KINDC[e.s.k], c: f0(e.cited), w: pct(e.cited, mx).toFixed(1), d: ch == null ? "—" : ch === 0 ? "0" : (ch > 0 ? "+" : "") + ch, dc: ch == null || ch === 0 ? "same" : ch > 0 ? "up" : "down", e: tb.cur === "prompts" ? e.urls.size + " pages" : fp(pct(e.ans, n)), f: f0(e.read), g: tb.cur === "prompts" ? e.ans : f1(avg(e.pos)), engs: [...e.engs].map(engMark), cols })) };
+    R.sd = { chart: dchart, tabs: tb.list, h, s: so.s, cols, pg, note: tb.cur === "urls" ? "Page type is read from the URL (list, review, comparison, product page…)" : "Read only = opened while searching, never linked", rows: rows.slice(pg.from, pg.to).map(({ e, ch }) => ({ isUrl: tb.cur === "urls", isPrompt: tb.cur === "prompts", noUrl: tb.cur === "domains", openUrl: tb.cur === "urls" ? openUrl(e.s.url) : null, open: tb.cur === "prompts" ? openPrompt(e.p) : null, a: tb.cur === "prompts" ? ptext(e.p) : tb.cur === "urls" ? e.s.url : e.s.d, full: tb.cur === "prompts" ? "" : e.s.url, b: tb.cur === "prompts" ? e.doms.size + " domains" : tb.cur === "urls" ? pageTypeOf("https://" + e.s.url) : e.s.k, kc: tb.cur === "prompts" ? "transparent" : KINDC[e.s.k], c: f0(e.cited), w: pct(e.cited, mx).toFixed(1), d: ch == null ? "—" : ch === 0 ? "0" : (ch > 0 ? "+" : "") + ch, dc: ch == null || ch === 0 ? "same" : ch > 0 ? "up" : "down", e: tb.cur === "prompts" ? e.urls.size + " pages" : fp(pct(e.ans, n)), f: f0(e.read), g: tb.cur === "prompts" ? e.ans : f1(avg(e.pos)), engs: [...e.engs].map(engMark), cols })) };
     const log = []; now.forEach((r) => r.sources.forEach((s) => { if (!kindOff[s.k]) log.push({ r, s }); }));
     log.sort((a, b) => b.r.run - a.r.run || a.r.p - b.r.p || a.s.pos - b.s.pos);
     const lpg = pager("ac", log.length); const lc = "minmax(200px,1.6fr) 110px 70px minmax(220px,2fr) 60px 90px 130px";
-    R.ac = { cols: lc, pg: lpg, sub: f0(log.length) + " sources · " + f0(log.filter((x) => x.s.cited).length) + " cited, " + f0(log.filter((x) => !x.s.cited).length) + " read only", rows: log.slice(lpg.from, lpg.to).map(({ r, s }) => { const em = engMark(r.e); return { prompt: ptext(r.p), open: openPrompt(r.p), el: em.label, ed: em.d, est: em.st, run: "Run " + (r.run + 1), url: s.url, pos: s.pos, o: s.cited ? "Cited" : "Read only", oc: s.cited ? "cited" : "read", tag: ptag(r), cols: lc }; }) };
+    R.ac = { cols: lc, pg: lpg, sub: f0(log.length) + " sources · " + f0(log.filter((x) => x.s.cited).length) + " cited, " + f0(log.filter((x) => !x.s.cited).length) + " read only", rows: log.slice(lpg.from, lpg.to).map(({ r, s }) => { const em = engMark(r.e); return { prompt: ptext(r.p), open: openPrompt(r.p), openUrl: openUrl(s.url), el: em.label, ed: em.d, est: em.st, run: "Run " + (r.run + 1), url: s.url, pos: s.pos, o: s.cited ? "Cited" : "Read only", oc: s.cited ? "cited" : "read", tag: ptag(r), cols: lc }; }) };
+    const mpm = new Map(); now.forEach((r) => r.sources.forEach((s) => { if (!s.cited || kindOff[s.k]) return; const e = mpm.get(s.url) || { s, n: 0, ps: new Set() }; e.n++; e.ps.add(r.p); mpm.set(s.url, e); }));
+    const mrows = [...mpm.values()].sort((a, b) => b.ps.size - a.ps.size || b.n - a.n), mpg = pager("mp", mrows.length, 8), mcols = "minmax(260px,2.4fr) 150px 90px 110px";
+    R.mp = { cols: mcols, pg: mpg, none: !mrows.length, rows: mrows.slice(mpg.from, mpg.to).map((e) => ({ url: e.s.url, title: e.s.title, d: e.s.d, p: e.ps.size, n: e.n, openUrl: openUrl(e.s.url), cols: mcols })) };
     const read = now.reduce((a, r) => a + r.sources.filter((s) => !s.cited).length, 0);
-    R.kpis = [kp("Cited pages", f0(tot), "links in " + f0(n) + " answers", prev ? dlt(tot, prev.reduce((a, r) => a + r.sources.filter((s) => s.cited).length, 0) * scale, "n") : null, "Every page the engines linked in their answers."), kp("Read only", f0(read), "pages opened, never linked", null, "Pages the engine opened while searching but did not cite: the gap between read and credited."), kp("Sites cited", f0(dNow.size), "different domains", null, "Distinct domains cited."), kp("Per answer", f1(tot / Math.max(1, n)), "cited pages, on average", null, "Cited pages ÷ answers."), KP.srcv];
+    R.kpis = [kp("Cited pages", f0(tot), "links in " + f0(n) + " answers", prev ? dlt(tot, prev.reduce((a, r) => a + r.sources.filter((s) => s.cited).length, 0) * scale, "n") : null, "Every page the engines linked in their answers."), kp("Read only", f0(read), "pages opened, never linked", null, "Pages the engine opened while searching but did not cite: the gap between read and credited."), kp("Domains cited", f0(dNow.size), "different domains", null, "Distinct domains cited."), kp("Per answer", f1(tot / Math.max(1, n)), "cited pages, on average", null, "Cited pages ÷ answers."), KP.srcv];
   }
 
   if (page === "community") {
@@ -582,14 +630,14 @@ export function dashModel(data, S0, act) {
     const vids = [...vm.values()].sort((a, b) => b.n - a.n); const vmx = vids.length ? vids[0].n : 1;
     const yc = "minmax(240px,2fr) minmax(160px,1.2fr) minmax(110px,1fr) 70px 90px 110px";
     const ansRed = new Set(red.map((x) => x.r.id)).size, ansYt = new Set(yt.map((x) => x.r.id)).size;
-    R.cm = { tabs: tb.list, isReddit: tb.cur === "reddit", isYt: tb.cur === "yt", chart: cmchart, subCols: sc, noSubs: !subs.length, noVids: !vids.length, subs: subs.slice(0, 10).map(([s, e]) => ({ name: s, n: e.n, w: pct(e.n, mx).toFixed(1), threads: e.th.size, share: fp(pct(e.ans.size, n)), you: e.ans.size ? fp(pct(e.you, e.ans.size)) : "—", cols: sc })), thTabs: tt.list, thCols: thc, threads: th.slice(0, 10).map((e) => ({ title: e.s.title, url: e.s.url, sub: e.s.sub, n: e.n, first: "Run " + (firstCit.get(e.s.url) + 1), cols: thc })), noThreads: !th.length, noThMsg: tt.cur === "new" && NR < 2 ? LOCK.newth.msg : tt.cur === "new" ? "No thread was cited for the first time in this period." : "No Reddit thread was cited in these answers.", ytCols: yc, videos: vids.slice(0, 10).map((e) => ({ title: e.s.title, url: e.s.url, n: e.n, w: pct(e.n, vmx).toFixed(1), p: e.ps.size, engs: [...e.engs].map(engMark), you: fp(pct(e.you, e.ans.size)), cols: yc })) };
+    R.cm = { tabs: tb.list, isReddit: tb.cur === "reddit", isYt: tb.cur === "yt", chart: cmchart, subCols: sc, noSubs: !subs.length, noVids: !vids.length, subs: subs.slice(0, 10).map(([s, e]) => ({ name: s, n: e.n, w: pct(e.n, mx).toFixed(1), threads: e.th.size, share: fp(pct(e.ans.size, n)), you: e.ans.size ? fp(pct(e.you, e.ans.size)) : "—", cols: sc })), thTabs: tt.list, thCols: thc, threads: th.slice(0, 10).map((e) => ({ title: e.s.title, url: e.s.url, openUrl: openUrl(e.s.url), sub: e.s.sub, n: e.n, first: "Run " + (firstCit.get(e.s.url) + 1), cols: thc })), noThreads: !th.length, noThMsg: tt.cur === "new" && NR < 2 ? LOCK.newth.msg : tt.cur === "new" ? "No thread was cited for the first time in this period." : "No Reddit thread was cited in these answers.", ytCols: yc, videos: vids.slice(0, 10).map((e) => ({ title: e.s.title, url: e.s.url, openUrl: openUrl(e.s.url), n: e.n, w: pct(e.n, vmx).toFixed(1), p: e.ps.size, engs: [...e.engs].map(engMark), you: fp(pct(e.you, e.ans.size)), cols: yc })) };
     R.kpis = tb.cur === "reddit"
       ? [kp("Subreddits cited", f0(sm.size), "different communities", null, "Distinct subreddits among cited Reddit threads."), kp("Top subreddit", subs[0] ? subs[0][0] : "—", subs[0] ? subs[0][1].n + " citations" : "", null, "The subreddit cited most often."), kp("Answers citing Reddit", f0(ansRed), fp(pct(ansRed, n)) + " of " + f0(n) + " answers", null, "Answers that linked at least one Reddit thread."), kp("Threads cited", f0(thm.size), "different threads", null, "Distinct Reddit threads cited.")]
       : [kp("Videos cited", f0(vm.size), "different videos", null, "Distinct YouTube videos cited."), kp("Answers citing YouTube", f0(ansYt), fp(pct(ansYt, n)) + " of " + f0(n) + " answers", null, "Answers that linked at least one video."), kp("Top video", vids[0] ? vids[0].n + " citations" : "—", vids[0] ? vids[0].s.title : "", null, "The video cited most often.")];
   }
 
   if (page === "impact") {
-    const tb = tabsOf("im", [["sites", "Sites"], ["pages", "Pages"]], "sites");
+    const tb = tabsOf("im", [["sites", "Domains"], ["pages", "Pages"]], "sites");
     const key = (s) => (tb.cur === "sites" ? s.d : s.url);
     const m = new Map(); now.forEach((r) => { const seen = new Set(); r.sources.forEach((s) => { if (!s.cited) return; const k = key(s); if (seen.has(k)) return; seen.add(k); const e = m.get(k) || { s, n: 0, named: 0, pos: [] }; e.n++; const y = r.brands.find((x) => x.id === view.id); if (y) { e.named++; if (y.rank != null) e.pos.push(y.rank); } m.set(k, e); }); });
     const overall = me.vis || 0;
@@ -598,12 +646,12 @@ export function dashModel(data, S0, act) {
     const kf = { n: (r) => r.e.n, vis: (r) => r.vis, imp: (r) => r.imp }; rows.sort((a, b) => (kf[so.cur.k](a) - kf[so.cur.k](b)) * so.cur.d);
     const pg = pager("im", rows.length); const mx = Math.max(1, ...rows.map((r) => r.e.n));
     const cols = "minmax(240px,2fr) minmax(120px,1fr) minmax(120px,1.2fr) 120px 90px 120px";
-    R.im = { tabs: tb.list, s: so.s, cols, pg, h1: tb.cur === "sites" ? "Site" : "Page", foot: view.name + " is mentioned in " + fp(overall) + " of all answers in view. Sites cited fewer than 3 times are left out.", rows: rows.slice(pg.from, pg.to).map(({ e, vis, imp }) => ({ a: tb.cur === "sites" ? e.s.d : e.s.url, full: e.s.url, k: e.s.k, kc: KINDC[e.s.k], n: e.n, w: pct(e.n, mx).toFixed(1), vis: fp(vis), imp: (imp >= 0 ? "+" : "−") + Math.abs(Math.round(imp)) + " pts", ic: Math.abs(imp) < 0.5 ? "same" : imp > 0 ? "up" : "down", pos: f1(avg(e.pos)), cols })) };
+    R.im = { tabs: tb.list, s: so.s, cols, pg, h1: tb.cur === "sites" ? "Domain" : "Page", foot: view.name + " is mentioned in " + fp(overall) + " of all answers in view. Domains cited fewer than 3 times are left out.", rows: rows.slice(pg.from, pg.to).map(({ e, vis, imp }) => ({ isUrl: tb.cur !== "sites", noUrl: tb.cur === "sites", openUrl: openUrl(e.s.url), a: tb.cur === "sites" ? e.s.d : e.s.url, full: e.s.url, k: e.s.k, kc: KINDC[e.s.k], n: e.n, w: pct(e.n, mx).toFixed(1), vis: fp(vis), imp: (imp >= 0 ? "+" : "−") + Math.abs(Math.round(imp)) + " pts", ic: Math.abs(imp) < 0.5 ? "same" : imp > 0 ? "up" : "down", pos: f1(avg(e.pos)), cols })) };
     const latestRecs = []; PROMPTS.forEach((_, pi) => engs.forEach((e) => { const r = newest(pi, e); if (r) latestRecs.push(r); }));
     const lpg = pager("la", latestRecs.length); const lc = "minmax(220px,2fr) 110px 80px minmax(150px,1.2fr) 90px minmax(200px,1.6fr)";
-    R.la = { cols: lc, pg: lpg, rows: latestRecs.slice(lpg.from, lpg.to).map((r) => { const y = r.brands.find((x) => x.id === view.id); const card = r.products.find((p) => p.brand === view.id); const cs = r.sources.find((s) => s.cited && s.b === view.id); const em = engMark(r.e); return { prompt: ptext(r.p), open: openPrompt(r.p), el: em.label, ed: em.d, est: em.st, pos: y ? (y.rank != null ? y.rank : "•") : "–", pc: y ? (y.rank === 1 ? "first" : "") : "miss", card: card ? card.name + " · slot " + card.pos : r.products.length ? "Cards shown, none of " + view.name : "—", cited: cs ? "Cited" : "—", cc: cs ? "cited" : "", url: cs ? cs.url : "", cols: lc }; }) };
+    R.la = { cols: lc, pg: lpg, rows: latestRecs.slice(lpg.from, lpg.to).map((r) => { const y = r.brands.find((x) => x.id === view.id); const card = r.products.find((p) => p.brand === view.id); const cs = r.sources.find((s) => s.cited && s.b === view.id); const em = engMark(r.e); return { prompt: ptext(r.p), open: openPrompt(r.p), el: em.label, ed: em.d, est: em.st, pos: y ? (y.rank != null ? y.rank : "•") : "–", pc: y ? (y.rank === 1 ? "first" : "") : "miss", card: card ? card.name + " · slot " + card.pos : r.products.length ? "Cards shown, none of " + view.name : "—", cited: cs ? "Cited" : "—", cc: cs ? "cited" : "", url: cs ? cs.url : "", hasUrl: !!cs, openUrl: cs ? openUrl(cs.url) : null, cols: lc }; }) };
     const best = rows.slice().sort((a, b) => b.imp - a.imp)[0];
-    R.kpis = [KP.vis, KP.cit, kp("Most helpful site", best ? best.e.s.d : "—", best ? view.name + " mentioned in " + fp(best.vis) + " of answers citing it" : "no site cited 3+ times", null, "The cited site with the highest visibility for the brand when it is cited (3+ citations)."), KP.srcv];
+    R.kpis = [KP.vis, KP.cit, kp("Most helpful domain", best ? best.e.s.d : "—", best ? view.name + " mentioned in " + fp(best.vis) + " of answers citing it" : "no domain cited 3+ times", null, "The cited domain with the highest visibility for the brand when it is cited (3+ citations)."), KP.srcv];
   }
 
   if (page === "products") {
@@ -626,7 +674,7 @@ export function dashModel(data, S0, act) {
     const dm = new Map(); mine.forEach(({ p }) => { if (p.merchant) dm.set(p.merchant, (dm.get(p.merchant) || 0) + 1); });
     const ownStore = (nm) => !!ownDom && (normName(nm).includes(normName(ownDom.split(".")[0])) || wordRe(view.name).test(nm));
     const dl = [...dm.entries()].sort((a, b) => b[1] - a[1]); const dmx = dl.length ? dl[0][1] : 1;
-    R.pd.dest = dl.map(([nm, k]) => ({ name: ownStore(nm) ? nm + " (own store)" : nm, n: k, w: pct(k, dmx).toFixed(1), bc: ownStore(nm) ? "" : "a", fw: ownStore(nm) ? 700 : 400 }));
+    R.pd.dest = dl.map(([nm, k]) => ({ name: ownStore(nm) ? nm + " (own store)" : nm, n: k, w: pct(k, dmx).toFixed(1), bc: ownStore(nm) ? "" : "a", fw: ownStore(nm) ? 600 : 400 }));
     const ownN = dl.filter(([nm]) => ownStore(nm)).reduce((a, [, k]) => a + k, 0);
     R.pd.destNote = mine.length ? ownN + " of " + mine.length + " " + view.name + " cards list its own store. " + (dl[0] && !ownStore(dl[0][0]) ? dl[0][0] + " gets most of the clicks the engines send." : "") : "No card in these answers is " + view.name + "’s.";
     const withCards = now.filter((r) => r.products.length).length;
@@ -657,7 +705,7 @@ export function dashModel(data, S0, act) {
       if (!l.length || !l.some((r) => r.sources.length)) return "Doesn’t publish its searches";
       const sp = l.reduce((a, r) => a + new Set(r.sources.map((s) => s.d).filter(Boolean)).size, 0) / l.length;
       const cp = l.reduce((a, r) => a + new Set(r.sources.filter((s) => s.cited && s.title !== s.d).map((s) => s.url)).size, 0) / l.length;
-      return f1(sp) + " sites · " + f1(cp) + " pages cited per answer · search words not shown";
+      return f1(sp) + " domains · " + f1(cp) + " pages cited per answer · search words not shown";
     };
     const mxe = Math.max(1, ...per.map((x) => x.k));
     const nameAny = qs.filter(({ q }) => BR.some((b) => wordRe(b.name).test(q))).length, nameView = qs.filter(({ q }) => wordRe(view.name).test(q)).length;
@@ -668,6 +716,33 @@ export function dashModel(data, S0, act) {
     R.fo = { cols, pg, sub: f0(qs.length) + " searches behind " + f0(n) + " answers", none: !qs.length, engines: per.map(({ e, l, k, n: nn }) => ({ label: e.label, d: e.d, st: e.st, pub: e.fan, nopub: !e.fan, nopubText: e.fan ? "" : sitesLine(e, l), n: f0(k), w: pct(k, mxe).toFixed(1), per: f1(k / Math.max(1, nn)) })), tiles: [{ label: "Name a tracked brand", value: fp(pct(nameAny, qs.length)), sub: f0(nameAny) + " searches" }, { label: "Name " + view.name, value: fp(pct(nameView, qs.length)), sub: f0(nameView) + " searches" }, { label: "Add “reddit”", value: fp(pct(red, qs.length)), sub: f0(red) + " searches" }, { label: "Add a year", value: fp(pct(yr, qs.length)), sub: f0(yr) + " searches" }, { label: "Use site:", value: fp(pct(site, qs.length)), sub: f0(site) + " searches" }], rows: rows.slice(pg.from, pg.to).map((e) => { const l = [...e.lead.entries()].sort((a, b) => b[1] - a[1])[0]; return { q: e.q, n: e.n, w: pct(e.n, mx).toFixed(1), engs: [...e.engs].map(engMark), lead: l ? (bOf(l[0]) || { name: "—" }).name : "—", lc: l && l[0] === view.id ? "you" : "", cols }; }) };
     const pubAns = now.filter((r) => engOf(r.e).fan).length;
     R.kpis = [kp("Searches run", f0(qs.length), "by the engines behind the answers", null, "Search queries the engines issued before answering (fan-out). Gemini doesn’t publish them."), kp("Per answer", f1(qs.length / Math.max(1, pubAns)), "on engines that publish them", null, "Searches ÷ answers from engines that publish their searches."), kp("Name " + view.name, fp(pct(nameView, qs.length)), f0(nameView) + " searches", null, "Searches that include the brand’s name."), kp("Distinct searches", f0(qm.size), "after merging repeats", null, "Unique search strings.")];
+  }
+
+
+  /* ---- Prompts & fan-outs (1.0.9, approved mockup): each prompt against the searches each engine ran ---- */
+  if (page === "fanmap") {
+    const fsb = S.fseg;
+    const inView = PROMPTS.map((_, pi) => pi).filter((pi) => now.some((r) => r.p === pi));
+    const list = inView.filter((pi) => fsb === "all" || (fsb === "i") === infoP(pi));
+    const cols = "34px minmax(240px,2.2fr) 120px 150px" + engsX.map(() => " minmax(92px,.8fr)").join("");
+    const pg = pager("fm", list.length);
+    const opened = new Set(S.fopen || []);
+    const cellOf = (pi, e) => { const r = newest(pi, e.id); if (!r) return { t: "–", num: false, plain: true, tip: e.label + ": no answer in view" }; if (!e.fan) return { t: "Not shown", num: false, plain: true, tip: e.label + " doesn’t publish the searches it runs" }; return { t: String(r.queries.length), num: r.queries.length > 0, plain: r.queries.length === 0, tip: e.label + ": " + r.queries.length + " searches" }; };
+    const rowOf = (pi) => {
+      const det = engsX.filter((e) => e.fan).map((e) => ({ e, r: newest(pi, e.id) })).filter((x) => x.r && x.r.queries.length);
+      const o = opened.has(pi);
+      return { text: ptext(pi), open: openPrompt(pi), ...typeBits(pi), tag: (PROMPTS[pi].tags[0]) || "—", cells: engsX.map((e) => cellOf(pi, e)), canOpen: det.length > 0, isOpen: o, sign: o ? "−" : "+", aria: o ? "true" : "false", toggle: () => set({ fopen: o ? [...opened].filter((x) => x !== pi) : [...opened, pi] }),
+        det: o ? det.map(({ e, r }) => ({ el: e.label, ed: e.d, est: e.st, queries: r.queries.map((q) => ({ q })) })) : [], cols };
+    };
+    const fanE = engsX.filter((e) => e.fan), noE = engsX.filter((e) => !e.fan);
+    let total = 0; const withQ = new Set(), answered = new Set();
+    now.forEach((r) => { if (!engOf(r.e).fan) return; answered.add(r.p); total += r.queries.length; if (r.queries.length) withQ.add(r.p); });
+    const names = fanE.map((e) => e.label), who = names.length ? (names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]) : "no engine in view";
+    const nl = noE.map((e) => e.label);
+    R.fm = { cols, pg, none: !list.length, rows: list.slice(pg.from, pg.to).map(rowOf), engHead: engsX.map(emk),
+      tabs: [["all", "All", inView.length], ["b", "Branded", inView.filter((pi) => !infoP(pi)).length], ["i", "Informational", inView.filter(infoP).length]].map(([id, l, k]) => ({ label: l + " · " + k, cls: fsb === id ? "on" : "", go: () => set({ fseg: id, pg: Object.assign({}, S.pg, { fm: 0 }), fopen: [] }) })),
+      note: nl.length ? (nl.length === 1 ? nl[0] + " doesn’t" : nl.slice(0, -1).join(", ") + " and " + nl[nl.length - 1] + " don’t") + " publish the searches they run, so they read “Not shown”, never 0." : "", hasNote: nl.length > 0, sub: f0(list.length) + " prompts · " + foot };
+    R.kpis = [kp("Searches mapped", f0(total), "all from " + who, null, "Searches the engines ran behind the prompts in view, on engines that publish them."), kp("Prompts with searches", f0(withQ.size), "of " + f0(answered.size) + " answered by " + who, null, "Prompts where at least one engine ran a search."), kp("Searches per prompt", f1(total / Math.max(1, withQ.size)), "where " + who + " searched", null, "Searches ÷ prompts that had any.")];
   }
 
   if (page === "search") {
@@ -748,12 +823,14 @@ export function dashModel(data, S0, act) {
     const all = [
       ...asc.map((r) => {
         const [label, pc] = ST[r.status] || [r.status || "—", ""];
-        const missing = Math.max(0, (r.expected || 0) - (r.captured || 0));
+        // Distinct prompt × engine answered (1.0.9): retries and repeats were counted twice ("841 of 796").
+        const got = r.status === "running" ? (r.captured || 0) : !withAnswers.has(r.id) ? 0 : new Set(data.recs.filter((x) => x.run === withAnswers.get(r.id)).map((x) => x.p + "|" + x.e)).size;
+        const missing = Math.max(0, (r.expected || 0) - got);
         const retryable = latest && r.id === latest.id && r.status !== "running" && missing > 0 && !!act.retryMissing;
         return {
           t: r.startedAt || 0, kind: "run", isRun: true, cls: "", when: at(r.startedAt || 0), title: withAnswers.has(r.id) ? "Run " + (withAnswers.get(r.id) + 1) : r.status === "running" ? "Run in progress" : "No answers captured", // the numbers the rest of the dashboard uses
           sub: (r.engines || []).map((e) => (ENG_BY.get(e) || { label: e }).label).join(", "), status: label, pc: "rh-" + pc,
-          captured: f0(r.captured || 0) + " / " + f0(r.expected || 0), pct: pct(r.captured || 0, r.expected || 0).toFixed(1),
+          captured: f0(got) + " / " + f0(r.expected || 0), pct: pct(got, r.expected || 0).toFixed(1),
           took: r.tookMs != null ? formatDuration(r.tookMs) : "—",
           canView: withAnswers.has(r.id) && r.status !== "running", view: () => set({ run: String(withAnswers.get(r.id)), page: "overview" }),
           canRetry: retryable, retryLabel: r.status === "stopped" ? "Continue this run" : "Retry " + missing + " missing", retry: () => act.retryMissing && act.retryMissing(),
@@ -791,9 +868,9 @@ export function dashModel(data, S0, act) {
     const comp = BR.filter((b) => b.id !== view.id).map((b) => ({ b, v: withMe.length ? pct(withMe.filter((r) => r.brands.some((x) => x.id === b.id)).length, withMe.length) : 0 })).sort((a, b) => b.v - a.v)[0];
     R.cs = {
       legend: DL.map((l, i) => ({ label: l, color: DC[i] })),
-      dist: dist.map(({ b, c }) => ({ name: b.name, ...lg(b), fw: b.id === view.id ? 700 : 400, first: fp(pct(c[0], n)), named: fp(pct(n - c[4], n)), segs: c.map((k, i) => ({ w: pct(k, n).toFixed(1), bg: DC[i], tip: b.name + " · " + DL[i] + ": " + fp(pct(k, n)) })) })),
+      dist: dist.map(({ b, c }) => ({ name: b.name, ...lg(b), fw: b.id === view.id ? 600 : 400, first: fp(pct(c[0], n)), named: fp(pct(n - c[4], n)), segs: c.map((k, i) => ({ w: pct(k, n).toFixed(1), bg: DC[i], tip: b.name + " · " + DL[i] + ": " + fp(pct(k, n)) })) })),
       cols: "minmax(110px,1.2fr) " + BR.map(() => "minmax(52px,1fr)").join(" "), head: BR.map((b) => ({ ...lg(b), name: b.name })),
-      rows: BR.map((a) => { const la = now.filter((r) => r.brands.some((x) => x.id === a.id)); return { name: a.name, ...lg(a), fw: a.id === view.id ? 700 : 400, cells: BR.map((b) => { if (a.id === b.id) return { v: "—", bg: "transparent", fg: "var(--fg-muted)" }; const v = la.length ? pct(la.filter((r) => r.brands.some((x) => x.id === b.id)).length, la.length) : null; const c = heatC(v); return { v: v == null ? "—" : Math.round(v) + "%", bg: c.bg, fg: c.fg }; }) }; }),
+      rows: BR.map((a) => { const la = now.filter((r) => r.brands.some((x) => x.id === a.id)); return { name: a.name, ...lg(a), fw: a.id === view.id ? 600 : 400, cells: BR.map((b) => { if (a.id === b.id) return { v: "—", bg: "transparent", fg: "var(--fg-muted)" }; const v = la.length ? pct(la.filter((r) => r.brands.some((x) => x.id === b.id)).length, la.length) : null; const c = heatC(v); return { v: v == null ? "—" : Math.round(v) + "%", bg: c.bg, fg: c.fg }; }) }; }),
       crcols, crowd: [0, 1, 2, 3, 4, 5, 6].map((k) => { const l = now.filter((r) => (k < 6 ? r.brands.length === k : r.brands.length >= 6)); const mm = metrics(l); return { label: k < 6 ? k + " brand" + (k === 1 ? "" : "s") : "6 or more", n: f0(l.length), w: pct(l.length, n).toFixed(1), vis: l.length ? fp(mm.b[view.id].vis) : "—", pos: l.length ? f1(mm.b[view.id].pos) : "—", cols: crcols }; }),
     };
     const firstMe = now.filter((r) => { const f = firstOf(r); return f && f.id === view.id; }).length;
@@ -842,7 +919,7 @@ export function dashModel(data, S0, act) {
       noSite: !ownDom,
       stages: st.map((k, i) => ({ label: SL[i], n: f0(k), w: pct(k, st[0]).toFixed(1), share: fp(pct(k, st[0])), step: i ? fp(pct(k, st[i - 1])) + " of the step before" : "", bg: i === 0 ? "var(--line-soft)" : i < 3 ? "var(--indigo-border)" : "var(--green-border)" })),
       fcols, engines: engsX.map((e) => { const s = stages(now.filter((r) => r.e === e.id)); return { ...emk(e), cells: [1, 2, 3, 4].map((i) => ({ v: fp(pct(s[i], s[0])), sub: f0(s[i]) + " answers" })), cols: fcols }; }),
-      pcols, pages: [...pm.values()].sort((a, b) => b.read - b.cited - (a.read - a.cited)).slice(0, 8).map((e) => ({ url: e.url, read: e.read, cited: e.cited, rate: fp(pct(e.cited, e.cited + e.read)), rc: e.cited ? "" : "bad", engs: [...e.engs].map(engMark), cols: pcols })), noPages: !pm.size,
+      pcols, pages: [...pm.values()].sort((a, b) => b.read - b.cited - (a.read - a.cited)).slice(0, 8).map((e) => ({ url: e.url, openUrl: openUrl(e.url), read: e.read, cited: e.cited, rate: fp(pct(e.cited, e.cited + e.read)), rc: e.cited ? "" : "bad", engs: [...e.engs].map(engMark), cols: pcols })), noPages: !pm.size,
       kinds: kr.map((x) => ({ label: x.k, color: KINDC[x.k], w: pct(x.c, x.c + x.rd).toFixed(1), rate: fp(pct(x.c, x.c + x.rd)), sub: f0(x.c) + " cited · " + f0(x.rd) + " read only" })),
     };
     const onlyRead = [...pm.values()].filter((e) => !e.cited).length;
@@ -870,8 +947,8 @@ export function dashModel(data, S0, act) {
       bands: BANDS.map((b, i) => ({ label: b[0], n: f0(bc[i]), w: pct(bc[i], Math.max(1, ...bc)).toFixed(1), share: fp(pct(bc[i], dated.length)), color: BC[i] })),
       covN: f0(dated.length) + " of " + f0(cited.length),
       ecols, engines: engsX.map((e) => { const l = cited.filter((x) => x.r.e === e.id); const dl = l.filter((x) => x.s.age != null); return { ...emk(e), cov: pct(dl.length, l.length).toFixed(1), covt: fp(pct(dl.length, l.length)), med: dl.length ? ageLabel(median(dl.map((x) => x.s.age))) : "—", cols: ecols }; }),
-      pcols, pg, pages: pl.slice(pg.from, pg.to).map((e) => ({ url: e.s.url, kc: KINDC[e.s.k], type: ptype(e.s), age: e.age == null ? "No date" : ageLabel(e.age), ac: e.age == null ? "" : e.age <= 92 ? "cited" : e.age > 366 ? "bad" : "read", n: e.n, cols: pcols })),
-      mcols, mmSub: f0(mmTot) + " of " + f0(checked) + " sources checked", mism: [...mm.values()].sort((a, b) => b.c + b.rd - (a.c + a.rd)).slice(0, 8).map((e) => ({ title: e.s.title, url: e.s.url, c: e.c, rd: e.rd, engs: [...e.engs].map(engMark), cols: mcols })), noMism: !mm.size,
+      pcols, pg, pages: pl.slice(pg.from, pg.to).map((e) => ({ url: e.s.url, openUrl: openUrl(e.s.url), kc: KINDC[e.s.k], type: ptype(e.s), age: e.age == null ? "No date" : ageLabel(e.age), ac: e.age == null ? "" : e.age <= 92 ? "cited" : e.age > 366 ? "bad" : "read", n: e.n, cols: pcols })),
+      mcols, mmSub: f0(mmTot) + " of " + f0(checked) + " sources checked", mism: [...mm.values()].sort((a, b) => b.c + b.rd - (a.c + a.rd)).slice(0, 8).map((e) => ({ title: e.s.title, url: e.s.url, openUrl: openUrl(e.s.url), c: e.c, rd: e.rd, engs: [...e.engs].map(engMark), cols: mcols })), noMism: !mm.size,
     };
     R.kpis = [kp("Cited pages with a date", fp(pct(dated.length, cited.length)), f0(dated.length) + " of " + f0(cited.length) + " citations", null, "Perplexity sends a page date with most sources; other engines rarely. Ages are only shown where a date came with the answer, never guessed."), kp("Median age", ageLabel(median(dated.map((x) => x.s.age))), "of dated cited pages", null, "Half the dated cited pages are younger than this."), kp("Under 3 months", fp(pct(bc[0] + bc[1], dated.length)), "of dated cited pages", null, "Share of dated cited pages published in the 92 days before the answer."), kp("Most-cited page type", tl[0] ? tl[0].t : "—", tl[0] ? fp(pct(tl[0].c, cited.length)) + " of citations" : "", null, "Page type is read from the URL: list of picks, review, comparison, product page, discussion, video.")];
   }
@@ -893,7 +970,7 @@ export function dashModel(data, S0, act) {
       tabs: tb.list, isAds: tb.cur === "ads", isImg: tb.cur === "images", isLoc: tb.cur === "local", acols, lcols,
       adNote: "Ads appear only in ChatGPT answers. " + f0(withAd.length) + " of " + f0(chat.length) + " ChatGPT answers in view carried one.", noAds: !am.size, noImgs: !imgs.length, noLoc: !pl.length,
       ads: [...am.values()].sort((x, y) => y.n - x.n).map((e) => ({ name: e.a.adv, role: e.a.brand === view.id ? "This brand" : e.a.brand ? "Tracked rival" : "Other", rc: e.a.brand === view.id ? "you" : e.a.brand ? "bad" : "", n: e.n, p: e.ps.size, named: fp(pct(e.named, e.n)), cited: fp(pct(e.cited, e.n)), cols: acols })),
-      hosts: hl.slice(0, 10).map(([h, k]) => ({ name: isOwnHost(h) ? h + " (its site)" : h, n: k, w: pct(k, hmx).toFixed(1), bc: isOwnHost(h) ? "" : "a", fw: isOwnHost(h) ? 700 : 400 })),
+      hosts: hl.slice(0, 10).map(([h, k]) => ({ name: isOwnHost(h) ? h + " (its site)" : h, n: k, w: pct(k, hmx).toFixed(1), bc: isOwnHost(h) ? "" : "a", fw: isOwnHost(h) ? 600 : 400 })),
       imgTiles: [{ label: "Image-led answers", value: f0(now.filter((r) => r.kind === "images").length), sub: "of " + f0(n) + " answers" }, { label: "Images shown", value: f0(imgs.length), sub: "in " + f0(new Set(imgs.map((x) => x.r.id)).size) + " answers" }, { label: "Of " + view.name, value: f0(mineI.length), sub: fp(pct(mineI.length, imgs.length)) + " of images" }, { label: "From " + (ownDom || "its site"), value: f0(mineI.filter((x) => x.im.host && isOwnHost(x.im.host)).length), sub: "of its " + f0(mineI.length) + " images" }],
       places: [...ppm.values()].sort((a, b) => b.n - a.n).slice(0, 12).map((e) => ({ name: e.p.name, n: e.n, pos: f1(avg(e.pos)), rating: e.p.rating ? e.p.rating.toFixed(1) + " ★" : "—", cls: e.p.brand === view.id ? "you" : "", cols: lcols })),
       locTiles: [{ label: "Answers with a map", value: f0(loc.length), sub: "of " + f0(n) + " answers" }, { label: "Pin share", value: pl.length ? fp(pct(myPins.length, pl.length)) : "—", sub: f0(myPins.length) + " of " + f0(pl.length) + " pins" }, { label: "Avg pin position", value: f1(avg(myPins.map((x) => x.p.pos))), sub: "when pinned" }, { label: "Website on its pin", value: myPins.length ? myPins.filter((x) => x.p.site).length + " of " + myPins.length : "—", sub: "links to " + (ownDom || "its site") }],
@@ -926,7 +1003,7 @@ export function dashModel(data, S0, act) {
   }
 
   if (page === "social") {
-    const SG = [["social", "Social & community", ["Forums & social"], "var(--kind-forum)"], ["editorial", "Editorial & reviews", ["Review sites"], "var(--kind-review)"], ["retail", "Retailers", ["Retailers"], "var(--kind-retail)"], ["brand", "Brand sites", ["Your site", "Rival brand sites"], "var(--kind-you)"], ["ref", "Reference", ["Public & reference"], "var(--kind-public)"], ["other", "Other web", ["Other"], "var(--kind-other)"]];
+    const SG = [["social", "Social & community", ["Forums & social"], "var(--kind-forum)"], ["editorial", "Editorial & reviews", ["Review sites"], "var(--kind-review)"], ["retail", "Retailers", ["Retailers"], "var(--kind-retail)"], ["brand", "Brand domains", ["Your site", "Rival brand sites"], "var(--kind-you)"], ["ref", "Reference", ["Public & reference"], "var(--kind-public)"], ["other", "Other web", ["Other"], "var(--kind-other)"]];
     const grpOf = (k) => (SG.find((g) => g[2].includes(k)) || SG[5])[0];
     const cit = []; now.forEach((r) => r.sources.forEach((s) => { if (s.cited) cit.push({ r, s, g: grpOf(s.k) }); }));
     const cnt = (list, g) => list.filter((x) => x.g === g).length;
@@ -946,14 +1023,14 @@ export function dashModel(data, S0, act) {
       chart: line("soc", engsX.map((e) => ({ id: e.id, label: e.label, color: e.color, vals: bucketRecs.map((rs) => { const gs = []; rs.forEach((r) => { if (r.e !== e.id) return; r.sources.forEach((s) => { if (s.cited) gs.push(grpOf(s.k)); }); }); return gs.length ? pct(gs.filter((g) => g === "social").length, gs.length) : null; }) })), { fmt: fp, floor: 0 }),
     };
     const most = perEng.filter((x) => x.n).sort((a, b) => b.sh - a.sh)[0];
-    R.kpis = [kp("Social share of citations", fp(pct(soc, cit.length)), f0(soc) + " of " + f0(cit.length) + " cited pages", null, "Cited pages from forums and social sites (Reddit, YouTube, Quora and the like) ÷ every cited page."), kp("Leans most on social", most ? most.e.label : "—", most ? fp(most.sh) + " of its citations" : "", null, "The engine with the highest social share of its citations."), kp("Answers citing a forum or video", fp(pct(withSoc.length, n)), f0(withSoc.length) + " of " + f0(n), null, "Answers that linked at least one forum, social or video page."), kp(view.name + " named: social / web", visOf(withSoc) + " / " + visOf(webOnly), "answers citing a forum or video / web only", null, "Visibility in each group of answers. A correlation, not a cause.")];
+    R.kpis = [kp("Social share of citations", fp(pct(soc, cit.length)), f0(soc) + " of " + f0(cit.length) + " cited pages", null, "Cited pages from forums and social domains (Reddit, YouTube, Quora and the like) ÷ every cited page."), kp("Leans most on social", most ? most.e.label : "—", most ? fp(most.sh) + " of its citations" : "", null, "The engine with the highest social share of its citations."), kp("Answers citing a forum or video", fp(pct(withSoc.length, n)), f0(withSoc.length) + " of " + f0(n), null, "Answers that linked at least one forum, social or video page."), kp(view.name + " named: social / web", visOf(withSoc) + " / " + visOf(webOnly), "answers citing a forum or video / web only", null, "Visibility in each group of answers. A correlation, not a cause.")];
   }
 
   if (page === "exclusive") {
     const dm = new Map(); now.forEach((r) => r.sources.forEach((s) => { if (!s.cited) return; const e = dm.get(s.d) || { d: s.d, k: s.k, n: 0, engs: new Set() }; e.n++; e.engs.add(r.e); dm.set(s.d, e); }));
     const all = [...dm.values()]; const ne = engsX.length;
     const only = all.filter((e) => e.engs.size === 1), every = all.filter((e) => e.engs.size === ne);
-    const tb = tabsOf("exc", [["all", "All sites"], ["only", "One engine only"], ["every", "Every engine"]], "all");
+    const tb = tabsOf("exc", [["all", "All domains"], ["only", "One engine only"], ["every", "Every engine"]], "all");
     const list = (tb.cur === "only" ? only : tb.cur === "every" ? every : all).slice().sort((a, b) => b.n - a.n);
     const pg = pager("exc", list.length); const tcols = "minmax(170px,1.4fr) minmax(130px,1fr) 80px";
     R.ex = {
@@ -964,7 +1041,7 @@ export function dashModel(data, S0, act) {
       list: list.slice(pg.from, pg.to).map((e) => ({ d: e.d, kc: KINDC[e.k], n: e.n, engs: DASH_ENGINES.filter((x) => e.engs.has(x.id)).map(emk), cols: tcols })),
     };
     const ownE = ownDom ? all.find((x) => domainMatches(x.d, ownDom)) : null;
-    R.kpis = [kp("Sites cited", f0(all.length), "by the engines in view", null, "Distinct domains cited."), kp("Cited by one engine only", fp(pct(only.length, all.length)), f0(only.length) + " sites", null, "Sites only one of the engines in view linked."), kp("Cited by every engine", f0(every.length), "of " + f0(all.length) + " sites", null, "Sites every engine in view linked at least once."), kp((ownDom || view.name) + " cited by", ownE ? ownE.engs.size + " of " + ne + " engines" : "no engine", ownE ? DASH_ENGINES.filter((x) => ownE.engs.has(x.id)).map((x) => x.label).join(", ") : "in the answers in view", null, "Which engines linked the viewed brand’s own site.")];
+    R.kpis = [kp("Domains cited", f0(all.length), "by the engines in view", null, "Distinct domains cited."), kp("Cited by one engine only", fp(pct(only.length, all.length)), f0(only.length) + " domains", null, "Domains only one of the engines in view linked."), kp("Cited by every engine", f0(every.length), "of " + f0(all.length) + " domains", null, "Domains every engine in view linked at least once."), kp((ownDom || view.name) + " cited by", ownE ? ownE.engs.size + " of " + ne + " engines" : "no engine", ownE ? DASH_ENGINES.filter((x) => ownE.engs.has(x.id)).map((x) => x.label).join(", ") : "in the answers in view", null, "Which engines linked the viewed brand’s own site.")];
   }
 
   /* ---- the answers to one prompt ---- */
@@ -978,10 +1055,31 @@ export function dashModel(data, S0, act) {
       if (!r) return { ...emk(e), el: e.label, ed: e.d, est: e.st, kind: "No answer", status: "No answer in view", ok: false, openIt: () => {} };
       return { el: e.label, ed: e.d, est: e.st, kind: (KINDS.find((x) => x[0] === r.kind) || [0, r.kind])[1], ok: true, status: "Run " + (r.run + 1) + " · " + r.sources.length + " sources · " + r.queries.length + " searches", openIt: () => act.openCapture(r.id),
         brands: r.brands.map((x) => ({ rank: x.rank != null ? "#" + x.rank : "card", name: (bOf(x.id) || { name: x.id }).name, m: x.m, cls: x.id === view.id ? "you" : "" })), noBrands: !r.brands.length,
-        srcN: r.sources.filter((s) => s.cited).length + " cited, " + r.sources.filter((s) => !s.cited).length + " read only", sources: r.sources.slice(0, 12).map((s) => ({ pos: s.pos, url: s.url, o: s.cited ? "Cited" : "Read", oc: s.cited ? "cited" : "read" })),
+        srcN: r.sources.filter((s) => s.cited).length + " cited, " + r.sources.filter((s) => !s.cited).length + " read only", sources: r.sources.slice(0, 12).map((s) => ({ pos: s.pos, url: s.url, openUrl: openUrl(s.url), o: s.cited ? "Cited" : "Read", oc: s.cited ? "cited" : "read" })),
         hasQ: r.queries.length > 0, queries: r.queries.slice(0, 8), noQ: !r.queries.length, noQText: engOf(r.e).fan ? (r.kind === "memory" ? "Answered from memory: no web search." : "No searches published for this answer.") : engOf(r.e).label + " doesn’t publish the searches it runs.",
-        hasCards: r.products.length > 0, cards: r.products.slice(0, 8).map((p) => ({ pos: p.pos, name: p.name, price: p.price != null ? formatMoney(p.price, p.cur || null) : "", merchant: p.merchant || "—", fw: p.brand === view.id ? 700 : 400 })) };
+        hasCards: r.products.length > 0, cards: r.products.slice(0, 8).map((p) => ({ pos: p.pos, name: p.name, price: p.price != null ? formatMoney(p.price, p.cur || null) : "", merchant: p.merchant || "—", fw: p.brand === view.id ? 600 : 400 })) };
     });
+  }
+
+  /* ---- one cited page: where it was cited (full screen) ---- */
+  R.up = { open: false, close: () => set({ urlPop: null }), kpis: [], rows: [], title: "", url: "", href: "", dom: "" };
+  if (S.urlPop) {
+    const U = S.urlPop, best = new Map();
+    for (const r of data.recs) { const k = r.p + "|" + r.e; const b = best.get(k); if (!b || r.run > b.run) best.set(k, r); }
+    const byP = new Map(); let title = "", dom = "";
+    for (const r of best.values()) for (const x of r.sources) {
+      if (x.url !== U) continue;
+      dom = x.d; if (!title && x.title && x.title !== x.d) title = x.title;
+      const e = byP.get(r.p) || { p: r.p, cited: new Set(), read: new Set() };
+      (x.cited ? e.cited : e.read).add(r.e); byP.set(r.p, e);
+    }
+    const eMark = (id) => engMark(id);
+    const ps = [...byP.values()].sort((a, b) => b.cited.size - a.cited.size || a.p - b.p);
+    const PC = "minmax(280px,2.4fr) 130px 190px minmax(160px,1fr)";
+    R.up = { open: true, close: () => set({ urlPop: null }), title: title || U, url: U, href: "https://" + U, dom,
+      kpis: [kp("Prompts", f0(ps.length), "of " + f0(PROMPTS.length) + " in this campaign", null, "Prompts whose newest answers used this page."), ...data.engines.map((id) => kp(engOf(id).label, f0(ps.filter((e) => e.cited.has(id)).length), "prompts where it cited this page", null, "Prompts where " + engOf(id).label + " linked this page."))],
+      sub: "newest answer for each prompt on each engine", none: !ps.length, cols: PC,
+      rows: ps.map((e) => ({ text: ptext(e.p), open: openPrompt(e.p), ...typeBits(e.p), tag: (PROMPTS[e.p] && PROMPTS[e.p].tags[0]) || "—", engs: [...e.cited].map(eMark), readEngs: [...e.read].filter((id) => !e.cited.has(id)).map(eMark), hasRead: [...e.read].some((id) => !e.cited.has(id)), cols: PC })) };
   }
   R.toast = S.toast || ""; R.toastOn = !!S.toast;
   return R;

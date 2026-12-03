@@ -10,6 +10,10 @@
  * button below) — no vendored PDF library, no remote code, real selectable
  * text in the output.
  */
+import { initTooltips } from "./tooltip.js";
+initTooltips();
+import { autoRelabel } from "./defs.js";
+autoRelabel();
 import { buildExportModel, renderStandaloneHtml } from "../src/lib/exportDoc.js";
 
 function getRecord(captureId) {

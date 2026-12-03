@@ -8,7 +8,17 @@
  * answers to come through a message, and every other request (the campaign
  * list among them) queued behind it.
  */
-export function toLight(r) {
+import { withTracked } from "./brandVerdict.js";
+
+/** Each campaign's own names, by its id, for toLight(). */
+export function trackedByProfile(profiles = []) {
+  return new Map(profiles.filter(Boolean).map((p) => [p.id, [p.brand && p.brand.name, ...(p.competitors || []).map((c) => c && c.name)].filter(Boolean)]));
+}
+
+export function toLight(r, names = null) {
+  const tracked = names instanceof Map && r.geo ? names.get(r.geo.profileId) : null;
+  // The lists hold no answer text, so what a campaign tracks is found here.
+  if (tracked && tracked.length) r = withTracked({ ...r }, tracked);
   const { answerText, platformSpecific, ...rest } = r;
   const ps = platformSpecific || {};
   const { reasoning, ...psLight } = ps;
@@ -43,7 +53,13 @@ export async function readRecordsLocal(dbName = "lcfc") {
         q.onerror = () => rej(q.error);
       });
       all.sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0));
-      return all.map(toLight);
+      const profiles = dbh.objectStoreNames.contains("profiles") ? await new Promise((res) => {
+        const q = dbh.transaction("profiles", "readonly").objectStore("profiles").getAll();
+        q.onsuccess = () => res(q.result || []);
+        q.onerror = () => res([]);
+      }) : [];
+      const names = trackedByProfile(profiles);
+      return all.map((r) => toLight(r, names));
     } finally {
       dbh.close();
     }

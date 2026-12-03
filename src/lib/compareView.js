@@ -12,6 +12,7 @@
  * Everything reads the light capture rows (answer text is not needed), so a
  * comparison never waits on fetching four full records.
  */
+import { brandsOf } from "./brandVerdict.js";
 import { normalizeMentions } from "./mention-list.js";
 import { sameBrand } from "./funnel-omitted.js";
 import { normDomain, siteKindOf } from "./siteKind.js";
@@ -64,7 +65,7 @@ function domainsOf(sources) {
 }
 
 function mentionsOf(rec) {
-  return normalizeMentions(rec.brandMentions || [], knownVendors(rec)).filter((b) => b.count > 0);
+  return normalizeMentions(brandsOf(rec), knownVendors(rec)).filter((b) => b.count > 0);
 }
 function named(rec) {
   return mentionsOf(rec).map((b) => b.brand);

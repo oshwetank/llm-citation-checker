@@ -16,6 +16,10 @@
  * continuation page, so nothing is ever cut off at the bottom.
  */
 
+import { initTooltips } from "./tooltip.js";
+initTooltips();
+import { autoRelabel, relabelDomains } from "./defs.js";
+autoRelabel();
 import { formatMoney } from "../src/lib/money.js";
 import { answerReport } from "../src/lib/answerReport.js";
 import { dayLabel } from "../src/lib/campaignReport.js";
@@ -163,7 +167,7 @@ function brandsPage(m, p) {
   const run = m.run.label.toLowerCase();
   const own = m.own.name;
   const rows = p.scorecard.map((b) => html`<tr${raw(b.isOwn ? ' class="you"' : "")}><td><span class="sw" style="background:${raw(colorOf(b.name))}"></span>${b.name}${b.auto ? html` <span class="small muted">found in answers</span>` : ""}</td><td class="n">${P(b.visibility)}</td><td class="n">${P(b.shareOfVoice)}</td><td class="n">${D1(b.avgPosition)}</td><td class="n">${N(b.namedFirst)}</td><td class="n">${P(b.backedPct)}</td><td class="n">${N(b.ownCitations)}</td><td class="n">${P(b.cardShare)}</td></tr>`);
-  const heat = p.heat.rows.map((r) => html`<tr><td>${r.isOwn ? html`<b>${r.name}</b>` : r.name}</td>${r.cells.map((v) => { const c = heatCell(v); return html`<td class="c" style="background:${raw(c.bg)};color:${raw(c.fg)};font-weight:700">${c.t}</td>`; })}</tr>`);
+  const heat = p.heat.rows.map((r) => html`<tr><td>${r.isOwn ? html`<b>${r.name}</b>` : r.name}</td>${r.cells.map((v) => { const c = heatCell(v); return html`<td class="c" style="background:${raw(c.bg)};color:${raw(c.fg)};font-weight:600">${c.t}</td>`; })}</tr>`);
   const H2H = [["ahead", "#047857", `${own} ahead`, true], ["onlyYou", "#86efac", `Only ${own}`], ["both", "#e2e8f0", "Both, no order"], ["neither", "#cbd5e1", "Neither mentioned"], ["onlyThem", "#fca5a5", "Only rival"], ["behind", "#be123c", "Rival ahead", true]];
   const BACK = [["independent", "#1b5fb4", "Independent pages", true], ["ownOnly", "#8db6ef", "Own site only"], ["nothing", "#f4a8a8", "Nothing behind it"], ["memory", "#cbd5e1", "From memory"]];
   const used = (defs, list) => defs.filter(([key]) => list.some((r) => r[key]));
@@ -207,16 +211,16 @@ function sourcesPage(m, p) {
   const own = m.own.name;
   const maxCited = Math.max(1, ...p.sites.map((s) => s.cited));
   return {
-    titles: html`<div class="titles"><span class="eyebrow">Sources</span><h2>Which sites the engines cite, and where ${own} is absent</h2></div>`,
+    titles: html`<div class="titles"><span class="eyebrow">Sources</span><h2>Which domains the engines cite, and where ${own} is absent</h2></div>`,
     blocks: [
-      blk(card(`Citations by kind of site, ${run}`,
+      blk(card(`Citations by type of domain, ${run}`,
         p.citedTotal ? html`<div class="kindbar">${p.kinds.filter((k) => k.cited).map((k) => html`<i style="flex:${raw(String(k.cited))} 1 0;background:${raw(KIND_COLORS[k.label] || "#94a3b8")}"></i>`)}</div>` : "",
-        table(["Kind of site", ["Read", "n"], ["Cited", "n"], ["Cited rate", "n"], ["Share of citations", "n"]], p.kinds.map((k) => html`<tr${raw(k.label === "Your site" ? ' class="you"' : "")}><td><span class="sw" style="background:${raw(KIND_COLORS[k.label] || "#94a3b8")}"></span>${k.label}</td><td class="n">${N(k.read)}</td><td class="n">${N(k.cited)}</td><td class="n">${P(k.citedRate)}</td><td class="n">${P(k.share)}</td></tr>`)),
+        table(["Type of domain", ["Read", "n"], ["Cited", "n"], ["Cited rate", "n"], ["Share of citations", "n"]], p.kinds.map((k) => html`<tr${raw(k.label === "Your site" ? ' class="you"' : "")}><td><span class="sw" style="background:${raw(KIND_COLORS[k.label] || "#94a3b8")}"></span>${k.label}</td><td class="n">${N(k.read)}</td><td class="n">${N(k.cited)}</td><td class="n">${P(k.citedRate)}</td><td class="n">${P(k.share)}</td></tr>`)),
         note(`Read = every page the engines opened (${N(p.read)}); cited = linked in the answer (${N(p.citedTotal)}).`))),
-      blk(card(`Most-cited sites, ${run}`,
-        p.sites.length ? table(["Site", "Kind", "Citations", ["Cited", "n"], ["Read", "n"], [`Cited pages mentioning ${own}`, "n"], ""], p.sites.map((s) => html`<tr${raw(s.kind === "Your site" ? ' class="you"' : "")}><td>${s.site}</td><td class="small muted">${s.kind}</td><td><div class="bar" style="width:30mm"><i style="width:${raw(String(Math.round((s.cited / maxCited) * 100)))}%;background:${raw(KIND_COLORS[s.kind] || "#94a3b8")}"></i></div></td><td class="n">${N(s.cited)}</td><td class="n">${N(s.read)}</td><td class="n">${N(s.namingYou)}</td><td>${s.rivalsOnly ? html`<span class="pill bad">Rivals only</span>` : ""}</td></tr>`), { split: true }) : note("No page was cited in this run."),
+      blk(card(`Most-cited domains, ${run}`,
+        p.sites.length ? table(["Domain", "Type", "Citations", ["Cited", "n"], ["Read", "n"], [`Cited pages mentioning ${own}`, "n"], ""], p.sites.map((s) => html`<tr${raw(s.kind === "Your site" ? ' class="you"' : "")}><td>${s.site}</td><td class="small muted">${s.kind}</td><td><div class="bar" style="width:30mm"><i style="width:${raw(String(Math.round((s.cited / maxCited) * 100)))}%;background:${raw(KIND_COLORS[s.kind] || "#94a3b8")}"></i></div></td><td class="n">${N(s.cited)}</td><td class="n">${N(s.read)}</td><td class="n">${N(s.namingYou)}</td><td>${s.rivalsOnly ? html`<span class="pill bad">Rivals only</span>` : ""}</td></tr>`), { split: true }) : note("No page was cited in this run."),
         p.sites.some((s) => s.rivalsOnly) ? note(`“Rivals only” = an independent site whose cited pages name a rival but never ${own}: the clearest places to win coverage.`) : ""), { split: true }),
-      ...(p.pagesCited.length ? [blk(card(`Pages cited most, ${run}`, table(["Page", "Kind", ["Times cited", "n"], [`Names ${own}`, "c"]], p.pagesCited.map((x) => html`<tr${raw(x.kind === "Your site" ? ' class="you"' : "")}><td class="wrap"><b>${clip(x.title, 90)}</b><br><span class="url">${clip(String(x.url || x.site).replace(/^https?:\/\/(www\.)?/, ""), 90)}</span></td><td class="small muted">${x.kind}</td><td class="n">${N(x.cited)}</td><td class="c">${x.namesYou ? html`<span class="pill good">yes</span>` : html`<span class="pill neutral">no</span>`}</td></tr>`), { split: true })), { split: true })] : []),
+      ...(p.pagesCited.length ? [blk(card(`Pages cited most, ${run}`, table(["Page", "Type", ["Times cited", "n"], [`Names ${own}`, "c"]], p.pagesCited.map((x) => html`<tr${raw(x.kind === "Your site" ? ' class="you"' : "")}><td class="wrap"><b>${clip(x.title, 90)}</b><br><span class="url">${clip(String(x.url || x.site).replace(/^https?:\/\/(www\.)?/, ""), 90)}</span></td><td class="small muted">${x.kind}</td><td class="n">${N(x.cited)}</td><td class="c">${x.namesYou ? html`<span class="pill good">yes</span>` : html`<span class="pill neutral">no</span>`}</td></tr>`), { split: true })), { split: true })] : []),
     ],
   };
 }
@@ -225,7 +229,7 @@ function productsPage(m, p) {
   const run = m.run.label.toLowerCase();
   const own = m.own.name;
   const blocks = [
-    blk(html`${table(["Kind of answer", ["Answers", "n"], ["Searched web", "n"], [`${own} mentioned`, "n"], [`Cites ${own} site`, "n"], [`${own} card share`, "n"]], p.kinds.map((k) => html`<tr><td><b>${k.label}</b></td><td class="n">${N(k.answers)}</td><td class="n">${P(k.searched)}</td><td class="n">${P(k.named)}</td><td class="n">${P(k.citesOwn)}</td><td class="n">${k.cardShare == null ? "—" : P(k.cardShare)}</td></tr>`))}${note("Shopping answers are won in the carousel, informational ones on the pages quoted, answers from memory over time.")}`),
+    blk(html`${table(["Type of answer", ["Answers", "n"], ["Searched web", "n"], [`${own} mentioned`, "n"], [`Cites ${own} site`, "n"], [`${own} card share`, "n"]], p.kinds.map((k) => html`<tr><td><b>${k.label}</b></td><td class="n">${N(k.answers)}</td><td class="n">${P(k.searched)}</td><td class="n">${P(k.named)}</td><td class="n">${P(k.citesOwn)}</td><td class="n">${k.cardShare == null ? "—" : P(k.cardShare)}</td></tr>`))}${note("Shopping answers are won in the carousel, informational ones on the pages quoted, answers from memory over time.")}`),
   ];
   if (p.cardsTotal) {
     blocks.push(blk(html`<div class="grid2">${card(`Product card share, ${run}`, barList(p.cardShare.map((b) => ({ label: b.name, value: b.share, color: colorOf(b.name), bold: b.isOwn })), { width: 300, labelW: 64 }), note(`Of ${N(p.cardsTotal)} product cards shown.`))}${card(`Where ${own}’s cards send buyers`, p.destinations.length
@@ -236,9 +240,9 @@ function productsPage(m, p) {
     blocks.push(blk(card(`Product cards, ${run}`, note("No answer in this run showed product cards."))));
   }
   if (p.images.length) {
-    blocks.push(blk(card(`Images in answers, ${run}`, table(["Who supplied the image", "Kind of site", ["Images", "n"], "Shows"], p.images.map((x) => html`<tr><td>${x.site}</td><td class="small muted">${x.kind}</td><td class="n">${N(x.images)}</td><td>${x.shows || html`<span class="muted">no tracked brand</span>`}</td></tr>`)), note(`${N(p.imagesTotal)} images in all. The engine’s own copy = served from the engine’s image proxy, so the original site isn’t mentioned.`))));
+    blocks.push(blk(card(`Images in answers, ${run}`, table(["Who supplied the image", "Type of domain", ["Images", "n"], "Shows"], p.images.map((x) => html`<tr><td>${x.site}</td><td class="small muted">${x.kind}</td><td class="n">${N(x.images)}</td><td>${x.shows || html`<span class="muted">no tracked brand</span>`}</td></tr>`)), note(`${N(p.imagesTotal)} images in all. The engine’s own copy = served from the engine’s image proxy, so the original site isn’t mentioned.`))));
   }
-  return { titles: html`<div class="titles"><span class="eyebrow">Kinds of answer and products</span><h2>Different questions, different ways in</h2></div>`, blocks };
+  return { titles: html`<div class="titles"><span class="eyebrow">Types of answer and products</span><h2>Different questions, different ways in</h2></div>`, blocks };
 }
 
 function searchesPage(m, p) {
@@ -306,10 +310,10 @@ function answerPage2(m) {
     : card(`The answer, as ${m.engine} showed it`, note("The answer text wasn’t captured for this answer; the rest of the report comes from its searches, pages and cards."));
   const tech = card("Technical details", html`<table class="tight"><tbody>${m.technical.map(([k, v]) => html`<tr><td class="small muted nw">${k}</td><td class="wrap">${v}</td></tr>`)}</tbody></table>`);
   const searches = card("Searches it ran", m.searches.rows.length
-    ? table(["Kind", "Search", "Looks for"], m.searches.rows.map((r) => html`<tr><td><span class="pill neutral">${r.lane}</span></td><td class="wrap">${r.text}${r.detail ? html`<br><span class="small muted">${r.detail}</span>` : ""}</td><td class="small muted">${r.tag}</td></tr>`), { split: true })
+    ? table(["Type", "Search", "Looks for"], m.searches.rows.map((r) => html`<tr><td><span class="pill neutral">${r.lane}</span></td><td class="wrap">${r.text}${r.detail ? html`<br><span class="small muted">${r.detail}</span>` : ""}</td><td class="small muted">${r.tag}</td></tr>`), { split: true })
     : note(m.searches.unpublished ? `${m.engine} searched the web but doesn’t show what it searched for.` : "It answered without searching."));
   const opened = card("Every page it opened", m.opened.length
-    ? table(["", "Page", "Site · kind", "Brands on the page"], m.opened.map((p) => html`<tr><td class="nw"><span class="pill ${p.cited ? "good" : "neutral"}">${p.cited ? "Cited" : "Read only"}</span></td><td class="wrap">${clip(p.title, 110)}${p.url ? html`<br><span class="small muted url">${clip(p.url, 120)}</span>` : ""}</td><td class="small muted">${p.domain} · ${p.kind}</td><td class="small">${p.brands.join(", ") || "—"}</td></tr>`), { split: true })
+    ? table(["", "Page", "Domain · type", "Brands on the page"], m.opened.map((p) => html`<tr><td class="nw"><span class="pill ${p.cited ? "good" : "neutral"}">${p.cited ? "Cited" : "Read only"}</span></td><td class="wrap">${clip(p.title, 110)}${p.url ? html`<br><span class="small muted url">${clip(p.url, 120)}</span>` : ""}</td><td class="small muted">${p.domain} · ${p.kind}</td><td class="small">${p.brands.join(", ") || "—"}</td></tr>`), { split: true })
     : note("It opened no pages."), note(`Read only = ${m.engine} opened the page while searching but did not link it.${m.silentRead.length && m.own ? ` ${clip(m.silentRead.join(", "), 120)} ${m.silentRead.length === 1 ? "mentions" : "mention"} ${m.own.name} yet ${m.silentRead.length === 1 ? "was" : "were"} not cited.` : ""}`));
   // The engine's ad sat with the answer, so it follows the answer here.
   const ads = (m.ads || []).length ? [blk(adsCard(m))] : [];
@@ -457,11 +461,19 @@ function render(model, root) {
     footEl.insertAdjacentHTML("beforebegin", built.blocks.map((b) => b.s).join(""));
     root.append(page);
     if (answer) decorateAnswer(page, model);
+    relabelDomains(page); // before measuring: a longer label can wrap a row
     const contTitle = p.key === "summary" || answer ? null : html`<div class="titles"><span class="eyebrow">${p.title} <span class="cont">(continued)</span></span></div>`;
     paginate(page, header, foot, contTitle);
   }
-  const pages = [...root.querySelectorAll(".page")];
-  pages.forEach((pg, i) => { pg.querySelector(".pg").textContent = `${i + 1} / ${pages.length}`; });
+  // Numbered, then checked: a page the last step made taller is split again.
+  let pages;
+  for (let i = 0; i < 4; i++) {
+    pages = [...root.querySelectorAll(".page")];
+    pages.forEach((pg, k) => { pg.querySelector(".pg").textContent = `${k + 1} / ${pages.length}`; });
+    const over = pages.filter((pg) => !fits(pg));
+    if (!over.length) break;
+    for (const pg of over) { const p = sections.find((x) => x.key === pg.dataset.key); paginate(pg, header, foot, answer || !p || p.key === "summary" ? null : html`<div class="titles"><span class="eyebrow">${p.title} <span class="cont">(continued)</span></span></div>`); }
+  }
   return pages.length;
 }
 
@@ -488,8 +500,18 @@ async function start() {
     model = r.report;
     document.title = `citoskeleton-${slug(model.campaign)}-run${model.run.no}`;
   } else return fail("This page opens from a campaign’s Export dialog, or from Analyze.");
+  // Nothing is drawn yet, so "ready" alone never asks for the fonts, and pages were measured in the fallback.
+  await Promise.all([document.fonts.load("9pt Geist"), document.fonts.load("600 9pt Geist"), document.fonts.load("9pt 'Geist Mono'")]).catch(() => {});
   await document.fonts.ready;
-  const count = render(model, root);
+  let count = render(model, root);
+  // Text can change size after it is first drawn (a font that arrives late): laid out
+  // again while a page no longer fits.
+  for (let i = 0; i < 4; i++) {
+    await document.fonts.ready;
+    await new Promise((r) => setTimeout(r, 120));
+    if ([...root.querySelectorAll(".page")].every(fits)) break;
+    count = render(model, root);
+  }
   document.getElementById("tbTitle").textContent = model.kind === "answer" ? `${model.engine} answer` : `${model.campaign} · ${model.run.label}`;
   document.getElementById("tbPages").textContent = `${count} A4 page${count === 1 ? "" : "s"}`;
   document.getElementById("toolbar").hidden = false;

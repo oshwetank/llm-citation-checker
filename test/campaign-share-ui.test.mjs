@@ -149,6 +149,8 @@ try {
   await B.page.evaluate(() => document.getElementById("cpImport")?.click());
   await B.page.waitForSelector("#import-modal-backdrop #imFile", { timeout: 5000 });
   await B.page.setInputFiles("#imFile", file);
+  await B.page.waitForFunction(() => !document.getElementById("imGo")?.disabled, null, { timeout: 5000 });
+  await B.page.click("#imGo");
   await B.page.waitForFunction(() => !document.getElementById("import-modal-backdrop"), null, { timeout: 10000 }).catch(() => {});
   check("the file opens and the dialog closes", await B.page.evaluate(() => !document.getElementById("import-modal-backdrop")), await B.page.evaluate(() => document.getElementById("imStatus")?.textContent));
   await B.page.waitForFunction(() => document.getElementById("cpName")?.textContent === "Zento Phones", null, { timeout: 10000 }).catch(() => {});

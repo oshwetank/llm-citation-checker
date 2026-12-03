@@ -98,7 +98,7 @@ const intent = model(big, { page: "intent" });
 check("search intents add up to 100% and Gemini is said not to publish", Math.abs(intent.qi.rows.reduce((a, r) => a + parseFloat(r.share), 0) - 100) < 1.5 && intent.qi.engines.find((e) => e.label === "Gemini").nopub);
 check("site: searches are their own intent", intent.qi.rows.some((r) => r.label === "Site-restricted"));
 const ex = model(big, { page: "exclusive", engines: ["chatgpt"] });
-check("one engine on Engine-only sites says so", ex.ex.one === true);
+check("one engine on Engine-only domains says so", ex.ex.one === true);
 
 console.log("answer search");
 const hits = dashSearch(mine, "answer");
@@ -133,8 +133,9 @@ console.log("\nruns & setup changes");
   check("the page is in the menu", DASH_PAGE_IDS.includes("runs"));
   check("newest first, the setup change between the runs it came after", R.rh.rows.map((r) => r.title).join(" | ") === "Run 2 | Added competitor Lumi | No answers captured | Run 1", R.rh.rows.map((r) => r.title).join(" | "));
   check("a run that captured nothing is not given a run number", R.rh.rows[2].status === "Stopped" && !R.rh.rows[2].canView);
-  check("its counts and time", R.rh.rows[0].captured === "7 / 8" && R.rh.rows[0].took === "4m 0s", JSON.stringify(R.rh.rows[0]));
-  check("the latest run, one answer short, offers Retry 1 missing", R.rh.rows[0].canRetry && R.rh.rows[0].retryLabel === "Retry 1 missing" && !R.rh.rows[3].canRetry);
+  check("its counts and time", R.rh.rows[0].captured === "5 / 8" && R.rh.rows[0].took === "4m 0s", JSON.stringify(R.rh.rows[0]));
+  // 1.0.9: the run's own counter (7) counted retries and repeats; the rows say 5 distinct prompt × engine answers.
+  check("the latest run, three answers short, offers Retry 3 missing (distinct prompt × engine, not the run's counter)", R.rh.rows[0].canRetry && R.rh.rows[0].retryLabel === "Retry 3 missing" && !R.rh.rows[3].canRetry);
   R.rh.rows[0].retry();
   check("which asks the page to retry", retried === 1);
   R.rh.rows[3].view();

@@ -209,7 +209,7 @@ try {
     check("every site is listed, as the heading counts", nSites > 0 && r.siteRows === nSites, `${r.siteRows} rows, heading "${r.sitesHead}"`);
     check("including sites read but not cited", r.siteRows > r.citedSites && r.citedSites > 0, `${r.citedSites} of ${r.siteRows} cited`);
     check("each site holds its pages", r.pages >= r.siteRows, `${r.pages} pages`);
-    check("cited pages are broken down by kind of site", r.legend > 0);
+    check("cited pages are broken down by type of domain", r.legend > 0);
     check("the brand table no longer has a “Backed by” column", !r.backedByColumn);
     check("what backs each brand has its own section", r.backingRows > 0, r.backingRows);
     check("what changed since the previous answer is shown", r.changes > 0, r.changes);
@@ -272,7 +272,7 @@ try {
     check("its places are listed", r.places > 0, r.places);
   }
 
-  console.log("\nTabs by kind of answer (0.60.0, the canvas's popup boards)");
+  console.log("\nTabs by type of answer (0.60.0, the canvas's popup boards)");
   {
     const tabs = await page.evaluate(() => [...document.querySelectorAll(".ap-tabs [role=tab]")].map((b) => b.textContent));
     check("a local answer: Overview, Places, Facts, Sources, Answer", tabs.join("|") === "Overview|Places|Facts|Sources|Answer", tabs.join("|"));

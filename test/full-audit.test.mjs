@@ -430,9 +430,12 @@ try {
   await page.evaluate(() => document.querySelector('#campaignResults .cd-navi[aria-label="Prompt rankings"]')?.click());
   await page.waitForTimeout(300);
   await page.evaluate(() => document.querySelector("#campaignResults .cd-tr.click .cd-lnk")?.click());
-  await page.waitForTimeout(600);
-  check("a prompt opens its answers", await page.evaluate(() => !!document.querySelector(".cd-drawer")));
-  await page.keyboard.press("Escape");
+  // Since 1.1.0 a prompt opens its answers in Analyze, and Campaigns is found as it was left.
+  await page.waitForFunction(() => document.getElementById("analyze").classList.contains("active") && document.querySelector("#analyze .at-engine-tab, #analyze .at-hero"), null, { timeout: 10000 }).catch(() => {});
+  check("a prompt opens its answers in Analyze", await page.evaluate(() => document.getElementById("analyze").classList.contains("active") && document.getElementById("analyze").innerText.trim().length > 200));
+  await page.evaluate(() => document.querySelector('[data-tab="loader"]')?.click());
+  await page.waitForTimeout(1500);
+  check("and Campaigns is on the same page after", await page.evaluate(() => /Prompt rankings/.test(document.querySelector("#campaignResults .cd-h1")?.textContent || "")));
   check("and closes cleanly", drain().length === 0);
 
   /* ---------- 5. exports ---------- */

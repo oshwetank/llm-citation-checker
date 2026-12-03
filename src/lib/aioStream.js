@@ -8,7 +8,7 @@
  * on that block only (read over the whole page they took in the results).
  * Unlike AI Mode the box links its sources' real addresses.
  */
-import { islands, readIslands, productsFromHtml, merchantsIn, answerOf, tidy, decodeEntities, isExternal } from "./aiModeStream.js";
+import { islands, readIslands, productsFromHtml, merchantsIn, answerOf, tidy, decodeEntities, isExternal, markChips, restoreMarks } from "./aiModeStream.js";
 
 /** The overview's own block, or null when the page shows none. */
 export function aioBlock(html) {
@@ -110,7 +110,10 @@ export function readAio(raw, url = "") {
   // source panel (cards with titles and snippets), which is not the answer.
   // Citation chips are buttons ("Zapier (+2) – related results") and were
   // read as words of the sentence they follow (live test, 28 Nov 2026).
-  let region = (elementWith(block, /\bdata-subtree="aimc"/) || block).replace(/<button\b[\s\S]*?<\/button>/g, "")
+  // Each citation chip becomes one placeholder per page it stands for (the
+  // chip's own label goes with it), put back as [[cite:URL]] at the end.
+  const chipped = markChips(block, isl.chips);
+  let region = (elementWith(chipped.html, /\bdata-subtree="aimc"/) || chipped.html).replace(/<button\b[\s\S]*?<\/button>/g, "")
     .replace(/<style[\s\S]*?<\/style>/g, "").replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<!--[\s\S]*?-->/g, "");
   // The panel sits inside the same part: a list whose items are links to
   // other sites carrying the card's title (aria-label="Best CRM for Small
@@ -145,12 +148,12 @@ export function readAio(raw, url = "") {
     if (/^(?:YouTube|TikTok|Instagram|Facebook|Reddit|Vimeo)\s*·/.test(l) || /^·\s*\d+\s+(?:years?|months?|weeks?|days?|hours?|minutes?)\s+ago$/.test(l) || /^\d+ files?$/.test(l) || /^\d+(?::\d+)+$/.test(l)) continue;
     kept.push(lines[i]);
   }
-  const answerText = kept.join("\n").trim();
+  const answerText = restoreMarks(kept.join("\n"), chipped.urls).trim();
   // Sources: the islands' cards first (they carry snippets), then any link
   // in the box they missed. Shopping links (/search?ibp=oshop) are cards.
   const sources = [...isl.sources];
   for (const l of boxLinks(block)) {
-    if (sources.some((s) => s.url === l.url)) continue;
+    if (sources.some((s) => s.url.replace(/#.*$/, "") === l.url)) continue;
     sources.push({ url: l.url, title: l.title || null, snippet: null, site: null });
   }
   return {

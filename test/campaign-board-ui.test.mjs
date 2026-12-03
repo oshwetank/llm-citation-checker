@@ -5,7 +5,7 @@
  * which are currently visible in the tool", and "across multiple layout i see
  * white spaces/blank space". Until 0.49.0 a campaign's results were a metrics
  * card and a prompt table; what the rest of the tool shows about an answer —
- * the kind of answer, product cards, the searches the engines ran, which
+ * the type of answer, product cards, the searches the engines ran, which
  * sites cite rivals — had no place in it. The board puts each of those in its
  * own section, scoped by run, engine, tag and brand.
  *
@@ -284,7 +284,7 @@ try {
     check("and clearing it puts them back", (await counted()) === before, await counted());
   }
 
-  console.log("\nwhat kind of answer each prompt got");
+  console.log("\nwhat type of answer each prompt got");
   {
     await tab("cv-signals");
     const kinds = await page.evaluate(() => [...document.querySelectorAll("#cv-signals .cv-legend > span")].map((x) => x.textContent));

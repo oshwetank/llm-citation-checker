@@ -1,0 +1,1157 @@
+/* layout.css — the one layer that makes every screen of the full tab follow the same type scale, the same
+   gutters and the same card edges (1.1.2). Loaded last, after panel.css and campaignDash.css, so it states the
+   rule once instead of patching each screen. Nothing here changes colours, the card style or the Geist face. */
+
+:root {
+  /* One type scale. Weights are 400, 500 and 600 only. */
+  --fs-title: 24px;     /* page title: dashboard h1, Analyze prompt, About hero, campaign page */
+  --fs-section: 16px;   /* every card or section heading */
+  --fs-num: 28px;       /* big numbers */
+  --fs-body: 13.5px;
+  --fs-label: 12px;
+  --fs-small: 11.5px;
+  --fs-min: 11px;       /* nothing is set smaller than this except icons */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-strong: 600;
+  --page-max: 1680px;   /* header, campaign bar and content share this width and this centre line */
+  --gutter: clamp(12px, 1.4vw, 24px);
+  --gap-card: 12px;
+}
+
+/* Every control and every popup draws in the page's face. */
+button, input, select, textarea, optgroup, option, summary,
+.modal-content, .cp-menu, .cp-pick-menu, .cd-pop, .cd-drawer, .cd-tabtip, .cd-ftip, .cd-gatetip, .tip-pop, [role="tooltip"], [role="dialog"], [role="menu"] {
+  font-family: inherit;
+}
+body { font-variant-numeric: tabular-nums; }
+:where(h1, h2, h3, h4, b, strong, th) { font-weight: var(--fw-strong); }
+/* weights: nothing bolder than 600, nothing thinner than 400 */
+body :is(.cd-cell, .cd-bm, .cd-bub, .cd-hl, .cp-pick-tick, .cap-eng, .ask-title, .at-you-value, .cd-kv, .cd-kv2, .cv-tile-v, .at-kpi-v, .cp-pick-btn h1, .cp-name h1, .site-chev) { font-weight: var(--fw-strong); }
+body :is(.at-h, .at-engine-tab-label, .at-glance-col h2) { font-weight: var(--fw-strong); }
+/* sentence case above 11px */
+body :is(.cd-navh, .cp-pick-h) { font-size: var(--fs-min); }
+body :is(.ab-beta) { text-transform: none; font-size: var(--fs-min); }
+.ds-aa { font-family: inherit; }
+
+/* The scale */
+body .cdash .cd-h1, body .at-hero .at-prompt.analyze-context-prompt, body .ab-hero h1, body .ask-title, body .cp-title h1, body .cp-name h1, #cpName { font-size: var(--fs-title); font-weight: var(--fw-strong); letter-spacing: -0.015em; line-height: 1.25; }
+body .at-h, body .cdash .cd-ct, body .ab-title, body .cs-title, body .at-glance-col h2, body .modal-title { font-size: var(--fs-section); font-weight: var(--fw-strong); letter-spacing: -0.005em; line-height: 1.3; }
+body .at-kpi-v, body .cv-tile-v { font-size: var(--fs-num); font-weight: var(--fw-strong); line-height: 1.1; letter-spacing: -0.02em; }
+/* smallest sizes lifted to the floor */
+body :is(.version-badge, .cd-bm, .cd-bub, .cd-ylab, .cd-xlab, .cd-info, .site-chev, .cv-cnt, .db-camp-tag, .ap-img-ph, .cd-navi .cd-cnt, .cd-hc, .cap-label) { font-size: var(--fs-min); }
+body .cd-info { min-width: 18px; min-height: 18px; }
+body th { font-size: var(--fs-min); }
+
+/* Words never break in the middle; only raw URLs may. */
+body :is(p, li, td, th, span, a, b, button, label, h1, h2, h3, h4, div) { overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.at-matrix-site, .cd-url, .url, .cd-lnk.url, code { overflow-wrap: anywhere; }
+.at-glance-name, .at-glance-qt, .at-glance-kind { overflow-wrap: break-word; }
+.app-header *, .cp-head *, .cdash *, .at-main * { min-width: 0; }
+.cdash svg, .at-main svg, .app-header svg { min-width: auto; }
+.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== B. width of the page: one centred column, one set of left and right edges ===== */
+body.tab .app-wrapper, body:not(.popup) .app-wrapper { max-width: calc(var(--page-max) + 2 * var(--gutter)) !important; padding-inline: var(--gutter) !important; }
+body.tab .app-wrapper > .app-header, body.tab .app-wrapper > .app-content, body.tab .app-wrapper > main, body.tab .app-wrapper > footer { width: 100%; max-width: var(--page-max); margin-inline: auto; }
+body.tab .app-wrapper > .app-header { margin-block: 12px !important; }
+
+/* ===== 2. the header: three zones that shrink, never overlap, and never move the pages ===== */
+body.tab .app-header { container-type: inline-size; container-name: hdr; }
+body.tab .app-header, body:not(.popup) .app-header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+  align-items: center !important;
+  gap: 8px 14px !important;
+}
+body.tab .brand-logo-group { grid-column: 1 !important; grid-row: 1; justify-self: start; min-width: 0; max-width: 100%; flex-wrap: nowrap; overflow: hidden; }
+body.tab .brand-logo-group > * { flex: 0 1 auto; min-width: 0; }
+body.tab .brand-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+body.tab .brand-title { white-space: nowrap; }
+body.tab .nav-tabs { grid-column: 2 !important; grid-row: 1; justify-self: center; }
+body.tab .header-page { grid-column: 3 !important; grid-row: 1; justify-self: end !important; margin-inline-start: 0 !important; margin-inline-end: 42px !important; min-width: 0; }
+body.tab .header-page:empty { display: block !important; }
+/* the share icon is not on every page: its place is kept, so the pages never move */
+body.tab .header-actions { grid-column: 3 !important; grid-row: 1; justify-self: end; min-width: 34px; justify-content: flex-end; }
+body.tab .nav-tabs { flex-wrap: nowrap; }
+body.tab .nav-tab { white-space: nowrap; }
+@container hdr (max-width: 1180px) { .version-badge, .brand-sub { display: none !important; } }
+@container hdr (max-width: 940px) { .cap-toggle .cap-label { display: none; } .cap-toggle { padding-inline: 8px; } .header-page .at-detail-switch .at-switch-label { display: none; } }
+@container hdr (max-width: 780px) { .brand-text { display: none; } }
+@container hdr (max-width: 620px) {
+  body.tab .app-header { grid-template-columns: minmax(0, 1fr) auto !important; }
+  body.tab .nav-tabs { grid-column: 1 / -1 !important; grid-row: 2; justify-self: stretch; overflow-x: auto; }
+  body.tab .header-page { grid-column: 1 !important; grid-row: 3; justify-self: start !important; margin-inline-end: 0 !important; }
+  body.tab .header-page:empty { display: none !important; }
+  body.tab .header-actions { grid-column: 2 !important; grid-row: 1; }
+  body.tab .app-header { grid-template-columns: minmax(0, 1fr) auto !important; }
+}
+
+/* ===== 1. the campaign bar: one tidy bar ===== */
+.cp-head { container-type: inline-size; container-name: cph; gap: 10px; padding: 14px 18px; }
+.cp-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; }
+.cp-title > .cp-name { grid-column: 1; min-width: 0; }
+.cp-title > .cp-actions { grid-column: 2; grid-row: 1; margin-inline-start: 0; flex-wrap: nowrap; justify-content: flex-end; }
+.cp-name-pick { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 2px !important; min-width: 0; }
+.cp-pick { max-width: 100%; min-width: 0; }
+.cp-pick-btn { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label caret" "name caret"; column-gap: 8px; align-items: center; min-height: 0; padding: 0; border: 0; background: transparent; max-width: 100%; border-radius: 8px; }
+.cp-pick-btn:hover { border: 0; }
+.cp-pick-btn:hover h1 { color: var(--accent); }
+.cp-pick-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cp-pick-label { grid-area: label; font-size: var(--fs-small); color: var(--fg-muted); line-height: 1.2; }
+.cp-pick-btn h1 { grid-area: name; margin: 0; font-size: var(--fs-section) !important; font-weight: var(--fw-strong) !important; text-transform: none !important; letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cp-pick-caret { grid-area: caret; align-self: end; padding: 0 2px 2px; }
+.cp-sub { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-label); color: var(--fg-secondary); }
+.cp-sub .linkbtn { display: inline; padding: 0; }
+.cp-title > .cp-missing, .cp-head > .cp-missing { display: none; }
+/* notices: same padding, radius and icon alignment, full width, under the bar */
+.cp-head > .cp-missing:not([hidden]), .cp-head > .warn-box, .cp-head > .geo-due {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0; padding: 9px 14px; border-radius: 10px; font-size: var(--fs-label); line-height: 1.45; width: 100%; box-sizing: border-box;
+}
+.cp-head > .cp-missing:not([hidden]) .btn { margin-inline-start: auto; }
+.cp-head > .warn-box svg { flex: none; width: 16px; height: 16px; }
+.cp-head > .cp-missing b, .cp-head > .warn-box b { font-weight: var(--fw-strong); }
+@container cph (max-width: 700px) {
+  .cp-title { grid-template-columns: minmax(0, 1fr); }
+  .cp-title > .cp-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; flex-wrap: wrap; }
+}
+.cd-topbar + .cd-trow, .cp-head + * { margin-top: 0; }
+.cp-head { margin-bottom: var(--gap-card); }
+
+/* the setup header uses the same sizes */
+.cs-head h1, .cs-head .cs-title, .setup-head h1, #cpSetup h1 { font-size: var(--fs-title); font-weight: var(--fw-strong); }
+.cs-crumbs, .setup-crumbs { font-size: var(--fs-label); }
+/* the notice above the setup card gets a gap */
+.cp-head + .card, .cp-head ~ .geo-note, .cp-setup-note, .geo-limit-note { margin-bottom: var(--gap-card); }
+#campaigns .card + .card, #campaigns .warn-box + .card, #campaigns .geo-limit-note + .card { margin-top: var(--gap-card); }
+
+/* ===== 3. the dashboard's side nav: a card, with an equal gap, scrollable when the window is short ===== */
+@media (min-width: 861px) {
+  .cdash .cd-side { flex: 0 0 calc(64px + var(--gap-card)); }
+  .cdash.pinned .cd-side { flex: 0 0 calc(248px + var(--gap-card)); }
+  .cdash .cd-sidein {
+    top: calc(var(--cd-top) + var(--gap-card)); height: auto; max-height: calc(100vh - var(--cd-top) - 2 * var(--gap-card)); margin-inline-end: var(--gap-card);
+    border: 1px solid var(--border); border-radius: var(--r-card, 16px); box-shadow: var(--glass-shadow);
+    overscroll-behavior: contain; scrollbar-width: thin;
+  }
+  .cdash .cd-main { padding-inline-start: 0; padding-top: var(--gap-card); }
+}
+.cdash .cd-main { padding-inline-end: 0; }
+@media (max-width: 860px) {
+  .cdash .cd-sidein { border: 1px solid var(--border); border-radius: var(--r-card, 16px); box-shadow: var(--glass-shadow); margin-bottom: var(--gap-card); }
+  .cdash .cd-main { padding-inline: 0; }
+}
+.cdash .cd-navi:focus-visible, .cdash .cd-pin:focus-visible, .cdash .camp:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ===== 13. the Analyze hero's backdrop strip reaches the wrapper's edges and adds no layout width ===== */
+body.tab .app-wrapper { overflow-x: clip; }
+body.tab .at-hero::before, body.tab .at-hero::after { inset-inline-start: calc(-1 * var(--gutter)) !important; inset-inline-end: calc(-1 * var(--gutter)) !important; }
+
+/* setup header: same sizes as the campaign bar; the onboarding notice has its gap */
+body .cs-bar-name { font-size: var(--fs-section); font-weight: var(--fw-strong); letter-spacing: -0.005em; }
+.cs-crumb-path { font-size: var(--fs-small); font-weight: var(--fw-medium); }
+.onboard-banner { margin-bottom: var(--gap-card); }
+.onboard-banner .linkbtn { display: inline-block; margin-top: 4px; }
+body .cdash :is(.cd-bm, .cd-bub, .cd-hl, .cd-cell) { font-weight: var(--fw-strong); }
+body .cdash :is(.cd-bm, .cd-bub, .cd-info, .cd-ylab, .cd-xlab) { font-size: var(--fs-min); }
+
+/* ===== 16/17. one family of dialogs, and real buttons in the campaign menu ===== */
+.modal-backdrop { padding: 16px; overflow: auto; }
+.modal-content { max-height: min(88vh, 900px); }
+.modal-content > .modal-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.modal-header { align-items: flex-start; }
+.dlg-titles { min-width: 0; display: grid; gap: 2px; }
+.dlg-sub, .modal-header .muted.small { margin: 0; font-size: var(--fs-label); color: var(--fg-secondary); font-weight: var(--fw-regular); }
+.modal-footer, .dlg-footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; }
+.modal-close-btn { width: 32px; height: 32px; display: inline-grid; place-items: center; font-size: 20px; flex: none; }
+.modal-close-btn:focus-visible, .modal-content .btn:focus-visible, .dz:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sh-body { gap: 14px; padding: 16px 18px; }
+.dlg-sec { display: grid; gap: 8px; }
+.dlg-h, .sh-h { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-strong); }
+.dlg-label { font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--fg-secondary); }
+.dlg-why { margin: 0; font-size: var(--fs-label); color: var(--fg-secondary); line-height: 1.45; }
+.dlg-why.is-off { color: var(--fg-secondary); padding: 6px 10px; border-radius: 8px; background: var(--bg-subtle); }
+.dlg-why .linkbtn { display: inline; padding: 0; }
+.dlg-status { min-height: 0; padding: 0; }
+.dlg-status.bad { padding: 8px 12px; border-radius: 10px; background: var(--red-bg, #fef2f2); color: var(--red-fg, #b91c1c); font-weight: var(--fw-medium); }
+.dlg-status.ok { padding: 8px 12px; border-radius: 10px; background: var(--green-bg, #ecfdf5); color: var(--green-fg, #15803d); font-weight: var(--fw-medium); }
+.dlg-progress { height: 4px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; }
+.dlg-progress > span { display: block; height: 100%; width: 40%; border-radius: inherit; background: var(--accent); animation: dlgslide 1.1s ease-in-out infinite; }
+@keyframes dlgslide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .dlg-progress > span { animation: none; width: 100%; opacity: .5; } }
+.modal-content.is-busy .dz, .modal-content.is-busy .im-code { opacity: .6; pointer-events: none; }
+/* the drop zone */
+.dz { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 22px 16px; text-align: center; border: 1.5px dashed var(--border-strong, var(--fg-muted)); border-radius: 14px; background: var(--surface-sunken, var(--bg-subtle)); color: var(--fg-primary); transition: border-color .12s, background .12s; }
+.dz.over { border-color: var(--accent); background: var(--accent-subtle); }
+.dz.has-file { border-style: solid; border-color: var(--border); }
+.dz-ico { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent-subtle); color: var(--accent); }
+.dz-text { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-body); }
+.dz-or { font-size: var(--fs-label); color: var(--fg-secondary); }
+.dz-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
+.dz-file { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-solid); }
+.dz-file[hidden] { display: none; }
+.dz-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
+.dz-file-size { color: var(--fg-secondary); font-size: var(--fs-label); white-space: nowrap; }
+.dz-file-ico { color: var(--accent); }
+/* form controls inside dialogs match the page, not the OS */
+.modal-content input[type="checkbox"], .modal-content input[type="radio"], .cdash input[type="checkbox"], .cdash input[type="radio"], .cs input[type="checkbox"], .cs input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; }
+.modal-content select, .cp-head select, .cs select, .cdash select {
+  appearance: none; -webkit-appearance: none; background-color: var(--surface-solid); color: var(--fg-primary); border: 1px solid var(--border); border-radius: 8px; padding: 7px 30px 7px 10px; font-size: var(--fs-body); min-height: 34px; max-width: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23777' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center;
+}
+.modal-content input[type="text"], .modal-content input[type="search"], .modal-content input:not([type]), .modal-content textarea { background: var(--surface-solid); color: var(--fg-primary); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: var(--fs-body); min-height: 34px; }
+.modal-content input:focus-visible, .modal-content select:focus-visible, .modal-content textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.modal-content input:disabled, .modal-content select:disabled { background: var(--bg-subtle); color: var(--fg-secondary); cursor: not-allowed; }
+.sh-code-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sh-code-input { flex: 1 1 160px; min-width: 0; inline-size: auto; }
+
+/* the campaign menu: two real buttons, not two greyed rows */
+.cp-pick-menu { width: min(400px, calc(100vw - 32px)); max-height: min(70vh, calc(100vh - 140px)); z-index: 90; }
+.cp-pick-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 4px 2px; }
+.cp-pick-act { justify-content: center; min-height: 36px; font-size: var(--fs-body); color: var(--fg-primary); }
+.cp-pick-act.primary { color: var(--accent-fg); }
+.cp-pick-act:hover:not(:disabled) { border-color: var(--accent); }
+.cp-pick-act:active:not(:disabled) { transform: translateY(1px); }
+.cp-pick-act:disabled { opacity: 1; background: var(--bg-subtle); border-color: var(--border); color: var(--fg-secondary); cursor: not-allowed; }
+.cp-pick-why { margin: 6px 8px 4px; font-size: var(--fs-label); color: var(--fg-secondary); line-height: 1.45; }
+.cp-pick-item:disabled { color: var(--fg-secondary); }
+.cp-pick-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cp-pick-sub, .cp-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-pick-item { min-width: 0; }
+/* anything that looks disabled but works must pass 4.5:1; genuinely disabled things keep their reason in text */
+.btn:disabled, button:disabled { opacity: 1; }
+.btn:disabled:not(.primary) { color: var(--fg-secondary); background: var(--bg-subtle); border-color: var(--border); }
+.btn.primary:disabled { background: color-mix(in srgb, var(--accent) 45%, var(--surface-solid)); color: #fff; }
+.cdash .cd-tab.locked, .cdash .cd-fbtn[disabled], .cdash .cd-fbtn.locked { color: var(--fg-secondary); opacity: 1; }
+/* the plain button inside dialogs and menus is the quiet one; primary stays primary */
+.modal-content .btn:not(.primary):not(.danger):not(.ghost), .cp-pick-act:not(.primary), .cp-menu .btn:not(.primary):not(.danger):not(.ghost) {
+  background: var(--surface-solid); color: var(--fg-primary); border: 1px solid var(--border); box-shadow: none; font-weight: var(--fw-medium);
+}
+.modal-content .btn:not(.primary):not(.danger):not(.ghost):hover:not(:disabled), .cp-pick-act:not(.primary):hover:not(:disabled) { background: var(--bg-subtle); border-color: var(--accent); }
+.modal-content .btn.ghost { color: var(--accent); }
+.modal-content .btn { min-height: 34px; font-size: var(--fs-body); padding-inline: 14px; }
+.modal-content .btn.sm { min-height: 28px; font-size: var(--fs-label); padding-inline: 10px; }
+
+/* ===== 5/6/15. Analyze: header, engine tabs, tiles, answer panel ===== */
+.at-hero { container-type: inline-size; container-name: athero; }
+.at-sec { container-type: inline-size; container-name: atsec; }
+.at-hero-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.at-hero-info { flex: 1 1 360px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.at-hero-acts { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.at-hero-info > * { max-width: 100%; }
+.at-hero-info .at-chip, .at-hero-info .ap-kind { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.at-engines { gap: 8px; grid-auto-rows: 1fr; }
+body .at-engine-tab { max-width: none; min-width: 0; flex: initial; align-items: stretch; justify-content: flex-start; text-align: start; }
+.at-engine-tab-label { display: flex; align-items: center; min-width: 0; }
+.at-engine-model { margin-inline-start: auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); font-weight: var(--fw-regular); color: var(--fg-secondary); }
+.at-engine-tab-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); }
+.at-rank-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: flex-start; }
+.at-kpi { min-width: 0; }
+.at-kpi-v { overflow: hidden; text-overflow: ellipsis; }
+.at-kpi-k, .at-kpi-s { overflow-wrap: break-word; }
+/* At a glance: a domain once, its type under it */
+.at-glance-page { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1px; text-align: start; }
+.at-glance-page .at-site-chip { min-width: 0; padding: 0; background: none; border-radius: 0; text-align: start; font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--fg-primary); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-glance-page[aria-pressed="true"] .at-site-chip { background: none; color: var(--accent); }
+.at-glance-page .at-glance-kind { font-size: var(--fs-small); white-space: normal; overflow-wrap: break-word; }
+@container atsec (max-width: 520px) { .at-glance { grid-template-columns: minmax(0, 1fr); } .at-glance-col + .at-glance-col { border-inline-start: 0; border-top: 1px solid var(--at-line); } }
+/* the answer panel: its own height, sticky only when it fits, scrolls inside */
+.at-answer-panel, .at-answer { min-width: 0; }
+.at-answer-body { overflow-wrap: break-word; }
+.at-answer-body h1, .at-answer-body h2, .at-answer-body h3, .at-answer-body h4 { margin: 14px 0 6px; line-height: 1.3; letter-spacing: -0.005em; }
+.at-answer-body h1 { font-size: var(--fs-section); } .at-answer-body h2 { font-size: var(--fs-section); } .at-answer-body h3, .at-answer-body h4 { font-size: var(--fs-body); }
+.at-answer-body :is(p, ul, ol) { margin: 0 0 10px; }
+.at-answer-body :is(a, .at-cite, .cite-chip) { vertical-align: baseline; }
+@media (max-height: 720px) { .at-answer-panel { position: static !important; max-height: none !important; } }
+
+/* ===== 7. everything inside a card shares one left edge ===== */
+.at-sec > *, .cd-card > * { margin-inline: 0; }
+.at-seg, .at-segs, .at-seg-row, .at-sec > .at-seg-wrap { margin-inline-start: 0; padding-inline-start: 0; }
+.at-sec .at-segs, .at-sec .at-seg { justify-self: start; align-self: flex-start; }
+.at-sec .at-nested, .at-sec .at-page-row { padding-inline-start: 0; }
+
+/* ===== 8/9/10/11. tables, filter bar, paired cards ===== */
+.cdash .cd-tscroll { overflow-x: auto; max-width: 100%; scrollbar-width: thin; background:
+  linear-gradient(to right, var(--surface-solid) 30%, transparent) left / 24px 100% no-repeat local,
+  linear-gradient(to left, var(--surface-solid) 30%, transparent) right / 24px 100% no-repeat local,
+  radial-gradient(farthest-side at 0 50%, rgba(0,0,0,.14), transparent) left / 10px 100% no-repeat scroll,
+  radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,.14), transparent) right / 10px 100% no-repeat scroll; }
+.cdash .cd-tbl { min-width: 640px; }
+.cdash .cd-tr > * { min-width: 0; }
+.cdash .cd-tr .cd-cell, .cdash .cd-tr .cd-lnk, .cdash .cd-chip { overflow: hidden; text-overflow: ellipsis; }
+.cdash .cd-chip { max-width: 100%; white-space: nowrap; display: inline-block; vertical-align: middle; }
+.cdash .cd-tr .cd-lnk.prompt, .cdash .cd-tr .cd-ptext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 260px; }
+.cdash .cd-fbar { gap: 8px 8px; row-gap: 8px; align-items: center; scroll-margin-top: calc(var(--cd-top) + 8px); }
+.cdash .cd-fbar > .cd-fcount, .cdash .cd-fbar > :last-child:not(.cd-fbtn):not(.cd-fwrap) { margin-inline-start: auto; text-align: end; }
+.cdash .cd-fbar { background-clip: padding-box; box-shadow: var(--glass-shadow), 0 -12px 0 var(--page-bg, var(--bg, transparent)); }
+.cdash .cd-g2, .cdash .cd-g3 { align-items: start; }
+.cdash .cd-g2 > .cd-card, .cdash .cd-g3 > .cd-card { align-self: start; }
+.cdash .cd-gate.locked { opacity: 1; }
+/* the pair that should match in height does so by its content, not by a stretched empty half */
+.cdash .cd-g2:has(> .cd-card:only-child) { grid-template-columns: minmax(0, 1fr); }
+
+/* BEGIN tiles (generated by scripts/gen-tile-css.mjs) */
+.cdash .cd-g6 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+.cdash .cd-g6 > * { margin-inline: 6px; }
+.cdash .cd-g6:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.cdash .cd-g6:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+.cdash .cd-g6:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+.cdash .cd-g6:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+.cdash .cd-g6:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+.cdash .cd-g6:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+.cdash .cd-g6:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+.cdash .cd-g6:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+.cdash .cd-g6:has(> :nth-child(13)) > * { margin-inline: 0; }
+@media (min-width: 640px) {
+  .cdash .cd-g6 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g6 > * { margin-inline: 6px; }
+  .cdash .cd-g6:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g6:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g6:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@media (min-width: 900px) {
+  .cdash .cd-g6 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g6 > * { margin-inline: 6px; }
+  .cdash .cd-g6:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g6:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g6:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@media (min-width: 1100px) {
+  .cdash .cd-g6 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g6 > * { margin-inline: 6px; }
+  .cdash .cd-g6:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g6:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cdash .cd-g6:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g6:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@media (min-width: 1300px) {
+  .cdash .cd-g6 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g6 > * { margin-inline: 6px; }
+  .cdash .cd-g6:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g6:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g6:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cdash .cd-g6:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cdash .cd-g6:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cdash .cd-g6:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .cdash .cd-g6:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .cdash .cd-g6:has(> :nth-child(11):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 12; }
+  .cdash .cd-g6:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 10; }
+  .cdash .cd-g6:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g6:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.at-kpis { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+.at-kpis > * { margin-inline: 5px; }
+.at-kpis:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.at-kpis:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+.at-kpis:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+.at-kpis:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+.at-kpis:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+.at-kpis:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+.at-kpis:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+.at-kpis:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+.at-kpis:has(> :nth-child(13)) > * { margin-inline: 0; }
+@container atsec (min-width: 440px) {
+  .at-kpis { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-kpis > * { margin-inline: 5px; }
+  .at-kpis:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-kpis:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-kpis:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 600px) {
+  .at-kpis { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-kpis > * { margin-inline: 5px; }
+  .at-kpis:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-kpis:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-kpis:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 760px) {
+  .at-kpis { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-kpis > * { margin-inline: 5px; }
+  .at-kpis:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-kpis:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-kpis:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-kpis:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 940px) {
+  .at-kpis { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-kpis > * { margin-inline: 5px; }
+  .at-kpis:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-kpis:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-kpis:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-kpis:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-kpis:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-kpis:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .at-kpis:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .at-kpis:has(> :nth-child(11):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 12; }
+  .at-kpis:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 10; }
+  .at-kpis:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-kpis:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.at-you-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+.at-you-tiles > * { margin-inline: 5px; }
+.at-you-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.at-you-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+.at-you-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+.at-you-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+.at-you-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+.at-you-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+.at-you-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+.at-you-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+.at-you-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+@container atsec (min-width: 440px) {
+  .at-you-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-you-tiles > * { margin-inline: 5px; }
+  .at-you-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-you-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-you-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 600px) {
+  .at-you-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-you-tiles > * { margin-inline: 5px; }
+  .at-you-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-you-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-you-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 760px) {
+  .at-you-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-you-tiles > * { margin-inline: 5px; }
+  .at-you-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-you-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-you-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-you-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 940px) {
+  .at-you-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .at-you-tiles > * { margin-inline: 5px; }
+  .at-you-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-you-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-you-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-you-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-you-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-you-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .at-you-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .at-you-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 12; }
+  .at-you-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 10; }
+  .at-you-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .at-you-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.cv-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+.cv-tiles > * { margin-inline: 5px; }
+.cv-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.cv-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+.cv-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+.cv-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+.cv-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+.cv-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+.cv-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+.cv-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+.cv-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+@container atsec (min-width: 440px) {
+  .cv-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .cv-tiles > * { margin-inline: 5px; }
+  .cv-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cv-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .cv-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 600px) {
+  .cv-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .cv-tiles > * { margin-inline: 5px; }
+  .cv-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cv-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .cv-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 760px) {
+  .cv-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .cv-tiles > * { margin-inline: 5px; }
+  .cv-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cv-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cv-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .cv-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container atsec (min-width: 940px) {
+  .cv-tiles { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .cv-tiles > * { margin-inline: 5px; }
+  .cv-tiles:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cv-tiles:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cv-tiles:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cv-tiles:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cv-tiles:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cv-tiles:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .cv-tiles:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .cv-tiles:has(> :nth-child(11):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 12; }
+  .cv-tiles:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 10; }
+  .cv-tiles:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .cv-tiles:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.cd-mini { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+.cd-mini > * { margin-inline: 5px; }
+.cd-mini:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.cd-mini:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+.cd-mini:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+.cd-mini:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+.cd-mini:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+.cd-mini:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+.cd-mini:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+.cd-mini:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+.cd-mini:has(> :nth-child(13)) > * { margin-inline: 0; }
+@media (min-width: 700px) {
+  .cd-mini { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .cd-mini > * { margin-inline: 5px; }
+  .cd-mini:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cd-mini:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .cd-mini:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@media (min-width: 1000px) {
+  .cd-mini { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .cd-mini > * { margin-inline: 5px; }
+  .cd-mini:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cd-mini:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .cd-mini:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@media (min-width: 1400px) {
+  .cd-mini { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -5px; }
+  .cd-mini > * { margin-inline: 5px; }
+  .cd-mini:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cd-mini:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cd-mini:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cd-mini:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cd-mini:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .cd-mini:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .cd-mini:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .cd-mini:has(> :nth-child(11):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 12; }
+  .cd-mini:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 10; }
+  .cd-mini:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 10px; margin-inline: 0; }
+  .cd-mini:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.ds-sliders { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -11px; }
+.ds-sliders > * { margin-inline: 11px; }
+.ds-sliders:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.ds-sliders:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+.ds-sliders:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+.ds-sliders:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+.ds-sliders:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+.ds-sliders:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+.ds-sliders:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+.ds-sliders:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 22px; margin-inline: 0; }
+.ds-sliders:has(> :nth-child(13)) > * { margin-inline: 0; }
+@media (min-width: 1000px) {
+  .ds-sliders { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -11px; }
+  .ds-sliders > * { margin-inline: 11px; }
+  .ds-sliders:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .ds-sliders:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .ds-sliders:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .ds-sliders:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .ds-sliders:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .ds-sliders:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .ds-sliders:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .ds-sliders:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .ds-sliders:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .ds-sliders:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .ds-sliders:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .ds-sliders:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .ds-sliders:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .ds-sliders:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .ds-sliders:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .ds-sliders:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .ds-sliders:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 22px; margin-inline: 0; }
+  .ds-sliders:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.cdash .cd-g3 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+.cdash .cd-g3 > * { margin-inline: 6px; }
+.cdash .cd-g3:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 60; }
+.cdash .cd-g3:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+.cdash .cd-g3:has(> :nth-child(13)) > * { margin-inline: 0; }
+@media (min-width: 900px) {
+  .cdash .cd-g3 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g3 > * { margin-inline: 6px; }
+  .cdash .cd-g3:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g3:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@media (min-width: 1250px) {
+  .cdash .cd-g3 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g3 > * { margin-inline: 6px; }
+  .cdash .cd-g3:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g3:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@media (min-width: 1600px) {
+  .cdash .cd-g3 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g3 > * { margin-inline: 6px; }
+  .cdash .cd-g3:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g3:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g3:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .cdash .cd-g3:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g3:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cdash .cd-g3:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .cdash .cd-g3:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .cdash .cd-g3:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .cdash .cd-g3:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .cdash .cd-g3:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g3:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.cdash .cd-g2 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+.cdash .cd-g2 > * { margin-inline: 6px; }
+.cdash .cd-g2:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 60; }
+.cdash .cd-g2:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+.cdash .cd-g2:has(> :nth-child(13)) > * { margin-inline: 0; }
+@media (min-width: 1250px) {
+  .cdash .cd-g2 { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .cdash .cd-g2 > * { margin-inline: 6px; }
+  .cdash .cd-g2:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .cdash .cd-g2:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+  .cdash .cd-g2:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+  .cdash .cd-g2:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+  .cdash .cd-g2:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+  .cdash .cd-g2:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+  .cdash .cd-g2:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+  .cdash .cd-g2:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .cdash .cd-g2:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.ab-report { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+.ab-report > * { margin-inline: 6px; }
+.ab-report:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 60; }
+.ab-report:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+.ab-report:has(> :nth-child(13)) > * { margin-inline: 0; }
+@media (min-width: 1000px) {
+  .ab-report { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -6px; }
+  .ab-report > * { margin-inline: 6px; }
+  .ab-report:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .ab-report:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .ab-report:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .ab-report:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .ab-report:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .ab-report:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .ab-report:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .ab-report:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .ab-report:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .ab-report:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; margin-inline: 0; }
+  .ab-report:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+.at-engines { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -4px; }
+.at-engines > * { margin-inline: 4px; }
+.at-engines:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+.at-engines:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(3):last-child) > :is(:nth-child(3)) { grid-column: span 60; }
+.at-engines:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(5)) { grid-column: span 60; }
+.at-engines:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(7)) { grid-column: span 60; }
+.at-engines:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(9)) { grid-column: span 60; }
+.at-engines:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(11)) { grid-column: span 60; }
+.at-engines:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 30; }
+.at-engines:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 8px; margin-inline: 0; }
+.at-engines:has(> :nth-child(13)) > * { margin-inline: 0; }
+@container athero (min-width: 480px) {
+  .at-engines { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -4px; }
+  .at-engines > * { margin-inline: 4px; }
+  .at-engines:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-engines:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(8):last-child) > :is(:nth-child(7),:nth-child(8)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(10):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(10),:nth-child(11)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 8px; margin-inline: 0; }
+  .at-engines:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container athero (min-width: 640px) {
+  .at-engines { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -4px; }
+  .at-engines > * { margin-inline: 4px; }
+  .at-engines:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-engines:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(4),:nth-child(5)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(10):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 8px; margin-inline: 0; }
+  .at-engines:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container athero (min-width: 800px) {
+  .at-engines { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -4px; }
+  .at-engines > * { margin-inline: 4px; }
+  .at-engines:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-engines:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-engines:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 8px; margin-inline: 0; }
+  .at-engines:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+@container athero (min-width: 960px) {
+  .at-engines { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; margin-inline: -4px; }
+  .at-engines > * { margin-inline: 4px; }
+  .at-engines:has(> :nth-child(1):last-child) > :is(:nth-child(1)) { grid-column: span 60; }
+  .at-engines:has(> :nth-child(2):last-child) > :is(:nth-child(1),:nth-child(2)) { grid-column: span 30; }
+  .at-engines:has(> :nth-child(3):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(4):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(5):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-engines:has(> :nth-child(6):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(7):last-child) > :is(:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column: span 20; }
+  .at-engines:has(> :nth-child(8):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)) { grid-column: span 12; }
+  .at-engines:has(> :nth-child(9):last-child) > :is(:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)) { grid-column: span 15; }
+  .at-engines:has(> :nth-child(10):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10)) { grid-column: span 12; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)) { grid-column: span 10; }
+  .at-engines:has(> :nth-child(11):last-child) > :is(:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11)) { grid-column: span 12; }
+  .at-engines:has(> :nth-child(12):last-child) > :is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)) { grid-column: span 10; }
+  .at-engines:has(> :nth-child(13)) { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 8px; margin-inline: 0; }
+  .at-engines:has(> :nth-child(13)) > * { margin-inline: 0; }
+}
+/* END tiles */
+
+/* locked things look clearly unavailable, say why in visible words, and stay readable (4.5:1) */
+.cdash .cd-fwrap.locked .cd-fbtn, .cdash .cd-tab.locked, .cdash .cd-opt.locked, .cdash .cd-navi.locked { opacity: 1; color: var(--fg-secondary); cursor: not-allowed; }
+.cdash .cd-fwrap.locked .cd-fbtn { background: var(--bg-subtle); border-style: dashed; }
+.cdash .cd-fwrap.locked .cd-fbtn .cd-v { color: var(--fg-secondary); font-weight: var(--fw-regular); font-style: normal; }
+.cdash .cd-tab.locked, .cdash .cd-opt.locked { background: transparent; text-decoration: none; }
+.cdash .cd-tab.locked::after { content: ""; }
+.cdash .cd-navi.locked .cd-cnt { color: var(--fg-secondary); }
+.cdash .cd-gate.locked > :not(.cd-gatebadge) { opacity: .5; filter: grayscale(.6); }
+.cdash .cd-gatebadge { color: var(--fg-primary); }
+.at-kpi-v { white-space: nowrap; }
+.cdash .cd-kv, .cdash .cd-kv2 { overflow: hidden; text-overflow: ellipsis; }
+body :is(b, strong) { font-weight: var(--fw-strong); }
+/* a raw handle or address that cannot wrap is cut with an ellipsis, not through a word */
+.cdash .cd-tr > span, .cdash .cd-kv { overflow-wrap: normal; }
+.cdash .cd-tr > span:not(:has(*)):not(.cd-wrap) { overflow: hidden; text-overflow: ellipsis; }
+.cdash .cd-kv { white-space: nowrap; }
+.cdash .cd-kv2 { white-space: nowrap; }
+.at-cmp-tiles .num, .cv-tbl .num { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-grid.cd-g3 > * { min-width: 0; }
+.cdash .cd-tr span:not([class]):not(:has(*)) { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.num { white-space: nowrap; }
+
+/* Dark theme (3 Dec 2026): the tab bar kept a light gradient, and buttons set
+   white words on the pale accent (about 2.9:1). */
+:root[data-theme="dark"] .nav-tabs { background: var(--surface-sunken); border-color: var(--border); box-shadow: none; }
+:root[data-theme="dark"] .nav-tabs .nav-tab:not(.active) { color: var(--text-secondary, #c4c4c9); }
+:root[data-theme="dark"] .nav-tabs .nav-tab.active { background: var(--surface-raised-hover); }
+:root[data-theme="dark"] .btn.primary:not(:disabled) { background: #4f5bd5; background-image: linear-gradient(135deg, #4f5bd5 0%, #3b47b0 100%); color: #fff; }
+/* One column up to 1250px: a half-width card cut its own columns off at 1024. */
+.cdash .cd-g2 > .cd-card { min-width: 0; overflow-x: auto; }

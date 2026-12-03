@@ -1,0 +1,32 @@
+/* brand-verdict.test.mjs — brands, shops, sources and words told apart
+ * (live campaign of 3 Dec 2026). Run: node test/brand-verdict.test.mjs */
+import { brandVerdict, evidenceOf, sortNames, asksForBrands } from "../src/lib/brandVerdict.js";
+let failures = 0;
+const check = (l, c, d = "") => { console.log(`  ${c ? "✓" : "✗"} ${l}${c ? "" : "  " + d}`); if (!c) failures++; };
+const t = (name, text, o = {}) => brandVerdict(name, { text, evidence: evidenceOf(o), tracked: o.tracked || ["PedaNova", "Harlowix"], prompt: o.prompt ?? "What nutrients do children need?" }).type;
+console.log("words are not brands");
+for (const w of ["Protein", "Calcium", "Breakfast", "Remember", "Has", "Vanilla", "Complex Carbohydrates", "Digestive Tolerance"]) check(w, t(w, `**${w}:** helps. Foods with protein and more.`) === "no", t(w, `**${w}:** helps.`));
+check("an abbreviation the answer spells out", t("DHA", "docosahexaenoic acid (DHA) helps. DHA is a fat.") === "no");
+check("a size", t("950g", "The 950g pack") === "no");
+check("a phone number", t("1-800-515-7677", "Call 1-800-515-7677.") === "no");
+console.log("brands stay");
+check("tracked", t("PedaNova", "x") === "brand");
+check("an uncommon name in prose", t("Grivzo", "Options such as Grivzo and Harlowix exist.") === "brand");
+check("a name on a product card", t("Orgain", "Good.", { products: [{ name: "Orgain Kids Shake", brand: "Orgain" }] , }) !== "no" );
+check("a heading names a brand when brands are asked for", t("Pipedrive", "### 1. Pipedrive\nGood for sales.", { prompt: "best CRM for small business" }) === "brand");
+check("two letters", t("LG", "Brands like LG and Samsung.", { prompt: "best TV brands" }) === "brand");
+check("digits in a name", t("99acres", "Portals like 99acres list homes.", { prompt: "best property portals" }) === "brand");
+console.log("others are told apart");
+check("variant of a tracked brand", t("Regular PedaNova", "Regular PedaNova has sugar.") === "variant");
+check("a shop", t("BigBasket", "Buy it from BigBasket today.") === "shop");
+check("a health body", t("Cleveland Clinic", "According to Cleveland Clinic, eat well. Doctors at Cleveland Clinic agree.") === "source");
+check("a cited organisation", t("CDC", "The CDC says so, and the CDC lists foods.", { sources: [{ domain: "cdc.gov" }] }) === "source");
+check("a source's chip", t("ProLinkup", "It has zinc. Abelton ProLinkup +3\nNext", { sources: [{ domain: "prolinkup.abelton" }] }) === "source");
+console.log("the question");
+check("buying", asksForBrands("best CRM for small business") && asksForBrands("Is HubSpot better than Pipedrive?"));
+check("understanding", !asksForBrands("Why do children need calcium?") && !asksForBrands("What is the role of protein in growth?"));
+const r = sortNames({ userPrompt: "Why do children need calcium?", answerText: "**Calcium:** builds bone. Options such as Grivzo help.", brandMentions: [{ brand: "Calcium", count: 1 }, { brand: "Grivzo", count: 1 }], sources: [] }, ["PedaNova"]);
+check("a record keeps its brands and says what was left out", r.brandMentions.map((b) => b.brand).join() === "Grivzo" && r.otherNames[0].name === "Calcium" && r.otherNames[0].type === "no");
+const again = sortNames(r, ["PedaNova", "Calcium"]);
+check("a name the user tracks comes back", again.brandMentions.some((b) => b.brand === "Calcium"));
+if (failures) process.exit(1);

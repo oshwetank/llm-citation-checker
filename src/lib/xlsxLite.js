@@ -220,6 +220,8 @@ export async function parseXlsx(arrayBuffer) {
 const PROMPT_HEADERS = new Set(["prompt", "prompts", "query", "queries"]);
 // Checked in this order — a sheet with both "Tags" and "Industry" columns
 // (unlikely, but possible) prefers the one that actually says "tags".
+const TAG_LIKE = /categor|\btags?\b|topic|theme|\blabels?\b|segment|industry/;
+const SERIAL = /^(?:sr|s|sl)\.?\s*(?:no|num|number)\.?$|^#$|^id$/;
 const TAG_HEADER_PRIORITY = ["tags", "tag", "industry", "category", "industry category", "label", "labels", "topic", "segment"];
 
 /**
@@ -231,7 +233,7 @@ const TAG_HEADER_PRIORITY = ["tags", "tag", "industry", "category", "industry ca
  * S.No/Industry/Category/Prompt/Trigger-Type columns), and only falls back to
  * the plain two-column A/B layout when no recognizable header row exists.
  */
-export function rowsToPrompts(rows) {
+export function rowsToPrompts(rows, { splitTags = true } = {}) {
   if (!rows.length) return [];
   const header = rows[0].map((c) => String(c ?? "").trim().toLowerCase());
   const promptIdx = header.findIndex((h) => PROMPT_HEADERS.has(h));
@@ -247,6 +249,9 @@ export function rowsToPrompts(rows) {
       const idx = header.findIndex((h) => h === want);
       return idx !== -1 && idx !== promptIdx ? idx : -1;
     }, -1);
+    // No exact name (1.0.9): a header that says category, tag, topic, theme, label, segment or industry
+    // ("Prompt Category", "Category name", "Tag name"), but never the prompt column itself or a serial number.
+    if (tIdx === -1) tIdx = header.findIndex((h, i) => i !== promptIdx && TAG_LIKE.test(h) && !SERIAL.test(h));
     // No recognizably-named tag column — fall back to whatever's immediately
     // after the prompt column, same spirit as the plain two-column format.
     if (tIdx === -1 && promptIdx + 1 < header.length) tIdx = promptIdx + 1;
@@ -258,7 +263,8 @@ export function rowsToPrompts(rows) {
   const SECONDARY = ["secondary tag", "secondary tags", "secondary", "other tags"];
   const priIdx = promptIdx === -1 ? -1 : header.findIndex((h) => PRIMARY.includes(h));
   const secIdx = promptIdx === -1 ? -1 : header.findIndex((h) => SECONDARY.includes(h));
-  const split = (v) => String(v ?? "").split(/[,;|]/).map((t) => t.trim()).filter(Boolean);
+  // splitTags false (1.0.9): a cell is one tag, commas and all ("Growth, Height & Evidence").
+  const split = (v) => (splitTags === false ? [String(v ?? "").trim()].filter(Boolean) : String(v ?? "").split(/[,;|]/).map((t) => t.trim()).filter(Boolean));
   if (priIdx !== -1 || secIdx !== -1) {
     const out2 = [];
     for (const row of rows.slice(1)) {
@@ -282,11 +288,20 @@ export function rowsToPrompts(rows) {
     // against a plain "Prompt"/"Tags" literal header on an otherwise
     // undetected sheet shape being read as a real prompt.
     if (promptIdx === -1 && i === 0 && PROMPT_HEADERS.has(text.toLowerCase())) return;
-    const tags = tIdx === -1 ? [] : String(row[tIdx] ?? "")
-      .split(/[,;|]/)
-      .map((t) => t.trim())
-      .filter(Boolean);
+    const tags = tIdx === -1 ? [] : split(row[tIdx]);
     out.push({ text, tags });
   });
   return out;
+}
+
+/**
+ * Do the tag cells hold commas (1.0.9)? Then the importer asks whether each cell is one tag or a list.
+ * @returns {{ prompts: number, tagged: number, withComma: number, sample: string }}
+ *   tagged: distinct tag cells; withComma: how many of them hold a comma
+ */
+export function commaTags(rows) {
+  const kept = rowsToPrompts(rows, { splitTags: false });
+  const vals = [...new Set(kept.flatMap((p) => p.tags))];
+  const withComma = vals.filter((t) => t.includes(","));
+  return { prompts: kept.length, tagged: vals.length, withComma: withComma.length, sample: withComma[0] || "" };
 }

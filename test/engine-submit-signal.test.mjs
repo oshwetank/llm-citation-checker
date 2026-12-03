@@ -45,7 +45,7 @@ function loadPage(hostname) {
     fetch: async () => ({ status: 200 }),
     XMLHttpRequest: FakeXHR,
     WebSocket: FakeWebSocket,
-    URL, Request: globalThis.Request, Response: globalThis.Response, TextDecoder, TextEncoder, console,
+    URL, Request: globalThis.Request, Response: globalThis.Response, TextDecoder, TextEncoder, URLSearchParams, atob, console,
     postMessage: (msg) => posted.push(msg),
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
   };
@@ -82,8 +82,14 @@ console.log("\nEach engine's submit request is reported");
   check("Gemini: the channel's small housekeeping post is not a send", submits().length === 0, JSON.stringify(submits()));
   const up = new w.XMLHttpRequest();
   up.open("POST", "https://geminiweb-pa.clients6.google.com/v1/processSession?VER=8&RID=13&SID=x");
-  up.send(`count=1&ofs=4&req0___data__=${"Q".repeat(2400)}`);
-  check("Gemini: the question's upload to processSession is the send", submits().length === 1 && submits()[0].via === "xhr", JSON.stringify(submits()));
+  // 3 Dec 2026, as recorded: a ~2.5 KB session setup with no question, posted as soon as the box is typed in.
+  const enc = (t) => encodeURIComponent(Buffer.from(t, "utf8").toString("base64"));
+  up.send(`count=1&ofs=0&req0___data__=${enc(`\n\u0010cf41b0e0dd7d53e5\u0012\u0005en-GB"$C91388B2-DCB6-4C81-83CD-2DD85AFA676F!${"PzylPFjNAAarFMS1".repeat(110)}`)}`);
+  check("Gemini: the session setup (2.5 KB, no question) is not a send", submits().length === 0, JSON.stringify(submits()));
+  const ask = new w.XMLHttpRequest();
+  ask.open("POST", "https://geminiweb-pa.clients6.google.com/v1/processSession?VER=8&RID=14&SID=x");
+  ask.send(`count=1&ofs=1&req0___data__=${enc("\n!What is vitamin K2 for children?")}`);
+  check("Gemini: the question's upload is the send, however small, and says its text", submits().length === 1 && submits()[0].via === "xhr" && /vitamin K2/.test(submits()[0].text || ""), JSON.stringify(submits()));
 }
 {
   const { w, submits } = loadPage("www.perplexity.ai");

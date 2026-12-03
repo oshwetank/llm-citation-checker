@@ -4,15 +4,17 @@
 // pure rendering module (record[] -> HTML string), no chrome.* / storage
 // calls of its own — see src/lib/exportDoc.js header. Data still only ever
 // arrives here via send()/hydrate() through the service worker.
+import { brandsOf } from "../src/lib/brandVerdict.js";
 import { handoffButton } from "./handoff.js";
 import { applyDefs } from "./defs.js";
+import { initTooltips } from "./tooltip.js";
 import { campaignParts, answerParts } from "../src/lib/contextPack.js";
 import { buildExportModel, renderStandaloneHtml } from "../src/lib/exportDoc.js";
 import {
   ENGINES, availableEngines, MAX_PROFILES, SENTIMENT_NOTE, TRASH_RETENTION_DAYS,
   partitionRecords, allTags, runDue, runVolume, makeProfile, changeText,
 } from "../src/lib/geo.js";
-import { parseCsv, parseXlsx, rowsToPrompts } from "../src/lib/xlsxLite.js";
+import { parseCsv, parseXlsx, rowsToPrompts, commaTags } from "../src/lib/xlsxLite.js";
 import { promptTemplateWorkbook, promptTemplateCsv } from "../src/lib/promptTemplate.js";
 import { makeZip } from "../src/lib/zipWrite.js";
 import { pictureProducts } from "../src/lib/productImages.js";
@@ -25,6 +27,7 @@ import {
   answerKind, searchesView, brandsView, pagesView, domainsView, ownBrandFor, yourBrandView, findPrevious, changesView, knownVendors, adsView,
   resultPositions, sourceBrandMatrix, productsView,
 } from "../src/lib/analyzeView.js";
+import { mentionedProducts } from "../src/lib/productMentions.js";
 import { originalImageUrl } from "../src/lib/image-url.js";
 import { rawBreakdown, SECTIONS as RAW_SECTIONS } from "../src/lib/rawBreakdown.js";
 import { isNanoAvailable, labelRawFieldsWithNano } from "../src/lib/nano.js";
@@ -38,7 +41,7 @@ import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
 import { readRecordsLocal } from "../src/lib/recordLight.js";
 import { pageKindOf } from "../src/lib/pageKind.js";
 import { renderCampaignView, CV_SECTIONS, sectionCounts, resetCampaignViewState } from "./campaignView.js";
-import { renderCampaignDash, resetCampaignDash, openDashPage, forgetCampaignDashRequest } from "./campaignDash.js";
+import { renderCampaignDash, resetCampaignDash, openDashPage, forgetCampaignDashRequest, rememberDash } from "./campaignDash.js";
 import { initDisplaySettings } from "./displaySettings.js";
 import { initAiSettings } from "./aiSettings.js";
 import { renderAsk } from "./askView.js";
@@ -301,10 +304,20 @@ function withBusy(btn, busyLabel, fn) {
 // hand-rolled its own subset of this (one had no backdrop-click-to-close at
 // all, and none had Escape or focus management) — factored out so all of
 // them behave the same way.
+// The engine's own [[cite:URL]] markers are not words of the answer (Perplexity, Grok, and now AI Overviews, AI Mode and Gemini).
+const noCites = (t) => String(t || "").replace(/\[\[cite:[^\]]*\]\]/g, "");
 function wireModalDismiss(backdrop, modal) {
   const opener = document.activeElement;
+  // Escape closes; Tab stays inside the dialog (focus trap) and wraps at both ends.
   const onKeydown = (e) => {
-    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (e.key !== "Tab" || !backdrop.isConnected) return;
+    const f = [...modal.querySelectorAll("a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex=\"-1\"])")].filter((x) => x.offsetParent !== null || x === document.activeElement);
+    if (!f.length) { e.preventDefault(); modal.focus(); return; }
+    const first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if (!modal.contains(cur)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && (cur === first || cur === modal)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
   };
   const onBackdropClick = (e) => {
     if (e.target === backdrop) close();
@@ -530,7 +543,8 @@ function hasSignal(r) {
 // *default*, no-selection landing — an explicit viewingId (a clicked link,
 // or "Go to latest" below) always honors the exact capture asked for.
 function defaultRecordId() {
-  const withSignal = RECORDS.find(hasSignal);
+  // Your own Google searches don't take the place of the answer you asked for.
+  const withSignal = RECORDS.find((r) => hasSignal(r) && !(r.platformSpecific && r.platformSpecific.origin === "own"));
   return (withSignal || RECORDS[0] || null)?.captureId || null;
 }
 
@@ -589,89 +603,7 @@ function beginSwap(node) {
  */
 // 2.5 s (0.78.0, asked for): long enough not to pop up while moving the
 // pointer across the page, short enough to find when you pause on something.
-const TOOLTIP_DELAY = 2500;
-let tipTimer = null;
-let tipEl = null;
-function ensureTipEl() {
-  if (tipEl) return tipEl;
-  tipEl = el("div", { className: "app-tooltip", role: "tooltip" });
-  document.body.appendChild(tipEl);
-  return tipEl;
-}
-function showTooltip(target) {
-  const key = target.getAttribute("data-term");
-  const text = target.getAttribute("data-tip");
-  const g = key ? GLOSSARY[key] : null;
-  if (!g && !text) return;
-  const tip = ensureTipEl();
-  tip.textContent = "";
-  if (g) {
-    // Always the same structured slots: term, what it measures, how it is
-    // counted, and what it can't see. The "How to use" advice slot went in
-    // 0.59.0: definitions, not instructions.
-    tip.append(el("div", { className: "tip-term" }, g.term));
-    tip.append(el("div", { className: "tip-what" }, g.what));
-    if (g.formula) tip.append(el("div", { className: "tip-formula" }, g.formula));
-    if (g.note) tip.append(el("div", { className: "tip-note" }, g.note));
-  } else {
-    tip.append(el("div", { className: "tip-what" }, text));
-  }
-  tip.classList.toggle("is-term", !!g);
-  tip.style.display = "block";
-  tip.style.visibility = "hidden";
-  const r = target.getBoundingClientRect();
-  const tipRect = tip.getBoundingClientRect();
-  let left = r.left + r.width / 2 - tipRect.width / 2;
-  left = Math.max(8, Math.min(left, window.innerWidth - tipRect.width - 8));
-  let top = r.top - tipRect.height - 9;
-  let placement = "top";
-  if (top < 4) { top = r.bottom + 9; placement = "bottom"; }
-  tip.style.left = `${Math.round(left)}px`;
-  tip.style.top = `${Math.round(top + window.scrollY)}px`;
-  tip.dataset.placement = placement;
-  const arrowX = Math.max(12, Math.min(r.left + r.width / 2 - left, tipRect.width - 12));
-  tip.style.setProperty("--tip-arrow-x", `${Math.round(arrowX)}px`);
-  tip.style.visibility = "visible";
-  tip.classList.add("show");
-}
-function hideTooltip() {
-  clearTimeout(tipTimer);
-  tipTimer = null;
-  if (tipEl) { tipEl.classList.remove("show"); tipEl.style.display = "none"; }
-}
-// A native title becomes our tooltip (0.78.0): the same look and delay
-// everywhere, and never two tooltips at once. Moved the moment the pointer
-// or focus arrives, before the browser's own tooltip could show. A control
-// with no other label keeps the text as its accessible name.
-function adoptTitle(n) {
-  if (!n || !n.hasAttribute || !n.hasAttribute("title")) return;
-  const t = n.getAttribute("title");
-  n.removeAttribute("title");
-  if (!t) return;
-  if (!n.hasAttribute("data-tip") && !n.hasAttribute("data-term")) n.setAttribute("data-tip", t);
-  if (!n.hasAttribute("aria-label") && !n.textContent.trim()) n.setAttribute("aria-label", t);
-}
-const TIP_SEL = "[data-tip],[data-term],[title]";
-function tipTarget(ev) {
-  const t = ev.target.closest?.(TIP_SEL);
-  if (t) adoptTitle(t);
-  return t && (t.hasAttribute("data-tip") || t.hasAttribute("data-term")) ? t : null;
-}
-document.addEventListener("mouseover", (ev) => {
-  const target = tipTarget(ev);
-  if (!target) return;
-  clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => showTooltip(target), TOOLTIP_DELAY);
-});
-// Keyboard users get the same definitions, after the same pause.
-document.addEventListener("focusin", (ev) => {
-  const target = tipTarget(ev);
-  if (!target || !target.matches(":focus-visible")) return;
-  clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => { if (document.activeElement === target) showTooltip(target); }, TOOLTIP_DELAY);
-});
-document.addEventListener("focusout", hideTooltip);
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hideTooltip(); });
+initTooltips({ glossary: GLOSSARY });
 // The logo and the name (0.78.0, asked: the icon lands on the web page,
 // the name on the Dashboard).
 const SITE_URL = "https://www.oshwetank.com/tools/citoskeleton";
@@ -687,13 +619,6 @@ new MutationObserver(() => {
   requestAnimationFrame(() => { defsQueued = false; applyDefs(document); });
 }).observe(document.documentElement, { childList: true, subtree: true });
 applyDefs(document);
-document.addEventListener("mouseout", (ev) => {
-  const target = ev.target.closest?.("[data-tip],[data-term]");
-  if (!target || (ev.relatedTarget && target.contains(ev.relatedTarget))) return;
-  hideTooltip();
-});
-document.addEventListener("mousedown", hideTooltip);
-document.addEventListener("scroll", hideTooltip, true);
 
 // NOTE: engine badges (chatgpt/gemini/etc icon rendering) are handled by
 // engineIconEl()/engineChip() further down this file — real brand marks
@@ -1570,6 +1495,63 @@ function apSection(id, title, count, extra) {
   return el("section", { className: "ap-sec", id, "aria-labelledby": `${id}-h` }, head);
 }
 
+/* AI Overviews: whether Google showed one is the first thing to know (1.1.0). */
+function overviewStatus(rec) {
+  const ov = rec.platform === "aio" && rec.platformSpecific && rec.platformSpecific.overview;
+  if (!ov) return null;
+  const shown = ov === "shown" && (rec.answerChars || 0) > 0;
+  const title = shown ? "AI Overview shown" : ov === "unavailable" ? "AI Overview unavailable" : "No AI Overview for this search";
+  const detail = shown ? `${plural((rec.sources || []).length, "source")} in the overview`
+    : ov === "unavailable" ? "Google said it couldn’t make one for this search."
+      : "Google showed ordinary results only, so there is no answer, brand, product or source to count.";
+  return el("div", { className: `cito-ov ${shown ? "yes" : "no"}`, id: "cito-overview" }, el("b", {}, title), el("span", {}, `${detail}${rec.platformSpecific.origin === "own" ? " · from your own search" : ""}`));
+}
+
+/* Brands | Products (1.1.0, approved mockup): one list in two segments. A
+ * brand opens its products; a product goes back to its brand; either one
+ * lights its name in the answer. `brandTable` is the screen's own brand list. */
+let citoSeg = { id: "", seg: "brands", brand: "" };
+function mentionSegments(rec, own, brandTable, brandCount, focus) {
+  if (citoSeg.id !== rec.captureId) citoSeg = { id: rec.captureId, seg: "brands", brand: "" };
+  const found = mentionedProducts(rec, { own });
+  const wrap = el("div", { className: "cito-mentions" });
+  const draw = () => {
+    const bar = el("div", { className: "cito-seg", role: "group", "aria-label": "Brands or products" });
+    const tab = (id, label) => {
+      const b = el("button", { type: "button", "data-seg": id, "aria-pressed": citoSeg.seg === id ? "true" : "false" }, label);
+      b.onclick = () => { citoSeg.seg = id; citoSeg.brand = ""; draw(); };
+      return b;
+    };
+    bar.append(tab("brands", `Brands · ${brandCount}`), tab("products", `Products · ${found.rows.length}`));
+    if (citoSeg.seg === "brands") { wrap.replaceChildren(bar, brandTable); return; }
+    const key = (v) => String(v || "").toLowerCase();
+    const rows = found.rows.filter((r) => !citoSeg.brand || key(r.brand) === key(citoSeg.brand));
+    if (citoSeg.brand) {
+      const all = el("button", { type: "button", className: "cito-all" }, `${citoSeg.brand} only · show all`);
+      all.onclick = () => { citoSeg.brand = ""; draw(); };
+      bar.append(all);
+    }
+    const table = el("div", { className: "cito-products", role: "table", "aria-label": "Products mentioned" });
+    table.append(el("div", { className: "cito-prow cito-th", role: "row" }, ...["#", "Product", "Brand", "Mentions"].map((h) => el("span", { role: "columnheader" }, h))));
+    rows.forEach((r) => {
+      const name = el("button", { type: "button", className: "cito-link" }, r.name);
+      name.onclick = () => { if (!document.getElementById("at-answer")) { atShowAnswerFor(); } atLightProduct(r.name); };
+      const brand = r.brand ? el("button", { type: "button", className: "cito-link" }, r.brand) : el("span", { className: "ap-muted" }, "not known");
+      if (r.brand) brand.onclick = () => { citoSeg.seg = "brands"; citoSeg.brand = ""; draw(); focus(r.brand); };
+      table.append(el("div", { className: `cito-prow${r.isYou ? " mine" : ""}`, role: "row" },
+        el("span", { role: "cell", className: "ap-muted" }, r.position ? String(r.position) : "–"),
+        el("span", { role: "cell" }, name, r.card ? el("span", { className: "ap-muted" }, ` card ${r.card.n}${r.card.price ? ` · ${r.card.price}` : ""}`) : null),
+        el("span", { role: "cell" }, brand),
+        el("span", { role: "cell" }, r.cardOnly ? "card only" : `×${r.count}`)));
+    });
+    wrap.replaceChildren(bar, rows.length ? table : el("p", { className: "ap-note" }, "No product was mentioned in this answer, only brands."));
+  };
+  // A brand's name in the list opens that brand's products.
+  const openBrand = (brand) => { if (!found.rows.some((r) => r.brand.toLowerCase() === brand.toLowerCase())) return false; citoSeg.seg = "products"; citoSeg.brand = brand; draw(); return true; };
+  draw();
+  return { el: wrap, openBrand, products: found.rows };
+}
+
 function apPill(text, tone, title) {
   return el("span", { className: `ap-pill tone-${tone || "neutral"}`, ...(title ? { title } : {}) }, text);
 }
@@ -1581,7 +1563,7 @@ function renderAnalyzePopup(rec, root) {
   const previous = findPrevious(rec, ALL_RECORDS);
   const kind = answerKind(rec);
   const engineLabel = ENGINES.find((e) => e.id === rec.platform)?.label || rec.platform || "Unknown engine";
-  const mentions = normalizeMentions(rec.brandMentions || [], knownBrands);
+  const mentions = normalizeMentions(brandsOf(rec), knownBrands);
   const brandNames = mentions.map((b) => b.brand);
   const searches = searchesView(rec, brandNames);
   const brands = brandsView(rec, { own, knownBrands, previous });
@@ -1662,7 +1644,7 @@ function renderAnalyzePopup(rec, root) {
   const chip = (text, on, title, cls) => strip.append(el("span", { className: `ap-chip${on ? " on" : ""}${cls ? " " + cls : ""}`, title }, text));
   if (rec.searched) chip(searches.count ? `Searched the web · ${searches.count} search${searches.count === 1 ? "" : "es"}` : "Searched the web", true, "The engine searched the web before answering", "searched");
   // An empty answer (1.0.2) didn't answer from memory either: say what it was.
-  else if (answerKind(rec).id === "noanswer") chip(answerKind(rec).limit ? "No answer · usage limit" : "No answer", true, answerKind(rec).limit ? "The engine refused: its usage limit was reached" : "No answer text came back", "memory");
+  else if (answerKind(rec).id === "noanswer") chip(answerKind(rec).overview ? answerKind(rec).label : answerKind(rec).limit ? "No answer · usage limit" : "No answer", true, answerKind(rec).limit ? "The engine refused: its usage limit was reached" : "No answer text came back", "memory");
   else chip("No web search", true, "Answered from what the model already knows", "memory");
   chip(rec.sources.length ? `${rec.sources.length} read · ${cited} cited` : "No pages", rec.sources.length > 0, "Pages the engine opened, and how many it cited");
   if ((rec.products || []).length) chip(`${rec.products.length} products`, true, "Product cards in the answer");
@@ -1796,7 +1778,7 @@ function renderAnalyzePopup(rec, root) {
     ads.forEach((a) => sec.append(adCardEl(a)));
     wrap.append(sec);
   }
-  if (kind.id === "noanswer") {
+  if (kind.id === "noanswer" && !kind.overview) {
     wrap.append(el("section", { className: "ap-sec ap-memory", id: "ap-noanswer" },
       el("b", {}, kind.limit ? "No answer: usage limit reached" : "No answer"),
       el("span", {}, kind.limit
@@ -1810,6 +1792,8 @@ function renderAnalyzePopup(rec, root) {
   }
 
   /* --- 3. your brand --- */
+  const ovStatus = overviewStatus(rec);
+  if (ovStatus) wrap.append(ovStatus);
   if (you) {
     const extra = you.since ? el("span", { className: "ap-muted" }, `vs ${apDate(you.previousAt)}: ${you.since}`) : null;
     const sec = apSection("ap-you", "Your brand", "", extra);
@@ -1842,6 +1826,7 @@ function renderAnalyzePopup(rec, root) {
       const m = mentions.find((x) => x.brand === r.name);
       const models = [...new Set([...(m && m.skus) || [], ...extractBrandModels(r.name, rec.products, rec.answerText || "")])].slice(0, 2);
       const aspects = r.count > 0 && m ? extractBrandAspects(m.passages || []).slice(0, 2) : [];
+      // The names of its products are in the Products segment.
       const sub = [...models, ...aspects].join(" · ");
       const ch = r.change;
       const chText = !ch ? "—" : ch.kind === "added" ? "New" : ch.kind === "same" ? "= Same" : ch.kind === "up" ? `↑ from ${apOrd(ch.from)}` : `↓ from ${apOrd(ch.from)}`;
@@ -1863,7 +1848,8 @@ function renderAnalyzePopup(rec, root) {
         el("span", { role: "cell", className: "num" }, "×0"),
         el("span", { role: "cell", className: "ap-change ch-dropped" }, "Dropped")));
     });
-    sec.append(table);
+    // Brands | Products (1.1.0): the same list, with the products beside it.
+    sec.append(mentionSegments(rec, own, table, brands.rows.filter((r) => !r.shownOnly).length, () => {}).el);
     wrap.append(sec);
   }
 
@@ -1874,7 +1860,7 @@ function renderAnalyzePopup(rec, root) {
   // page the engine read there.
   const sites = domainsView(rec, { own, knownBrands });
   if (sites.rows.length) {
-    const sec = apSection("ap-sites", "Sites it used", sites.rows.length,
+    const sec = apSection("ap-sites", "Domains it used", sites.rows.length,
       el("span", { className: "ap-muted" }, `${sites.citedSites} cited · ${sites.readOnlySites} read only`));
     if (cited) {
       const split = citedSplitEl(pages);
@@ -1914,8 +1900,8 @@ function renderAnalyzePopup(rec, root) {
 
   /* --- 8. facts, and the way into the details --- */
   const ps = rec.platformSpecific || {};
-  const wordsN = ps.wordCount || (rec.answerText ? rec.answerText.trim().split(/\s+/).length : 0);
-  const vg = rec.sources.length && rec.answerText ? computeVerbatimGrounding(rec.answerText, rec.sources) : null;
+  const wordsN = ps.wordCount || (rec.answerText ? noCites(rec.answerText).trim().split(/\s+/).length : 0);
+  const vg = rec.sources.length && rec.answerText ? computeVerbatimGrounding(noCites(rec.answerText), rec.sources) : null;
   const facts = el("div", { className: "ap-facts" });
   const fact = (k, v) => facts.append(el("span", {}, el("span", { className: "ap-muted" }, k + " "), el("b", {}, v)));
   if (wordsN) fact("Answer", `${wordsN} words`);
@@ -1949,7 +1935,7 @@ function renderAnalyzePopup(rec, root) {
 }
 
 /* The popup's tabs other than Overview (0.60.0, the canvas's popup boards):
- * one focused view each, by the kind of answer. Overview keeps the sections
+ * one focused view each, by the type of answer. Overview keeps the sections
  * the popup has always had. */
 function apRenderTab(wrap, rec, { kind, own, knownBrands, brands, pages, cv, answers, mentions, engineLabel }) {
   const body = el("section", { className: "ap-sec ap-tabview", id: `ap-view-${apTab}`, role: "tabpanel", "aria-labelledby": `ap-tab-${apTab}` });
@@ -2173,7 +2159,7 @@ function renderApSheet(rec, wrap, tabs, ctx) {
     add("Model", rec.model || "not reported");
     add("Engine's own label", rec.turnUseCase || "");
     add("Searched the web", rec.searched ? "Yes" : "No");
-    add("Kind of answer", answerKind(rec).label);
+    add("Type of answer", answerKind(rec).label);
     add("Pages read · cited", `${rec.sources.length} · ${ctx.pages.rows.length}`);
     add("Products · places · images", `${(rec.products || []).length} · ${(rec.places || []).length} · ${(rec.images || []).length}`);
     add("Plan type", ps.planType || "");
@@ -2214,7 +2200,7 @@ function openCompareFor(rec) {
  * prompt header,
  * then two columns — the analysis (searches first, as in the popup; your
  * brand; what led the answer; every brand and what backs it; every cited
- * page; what changed; kinds of sites; details) and, pinned on the right, the
+ * page; what changed; types of domains; details) and, pinned on the right, the
  * answer as the engine showed it, with brands and citations highlighted.
  * Clicking a brand or a page on the left lights it up in the answer.
  *
@@ -2241,7 +2227,7 @@ let atProduct = 0;         // product row selected for "Where to buy"
 let atPromptOpen = false;
 let atMenuOpen = false;
 let atHeroObs = null;      // keeps --at-hero-h in step with the pinned header
-let atSiteFilter = "all";  // "Every site it read": all | cited | read | silent
+let atSiteFilter = "all";  // "Every domain it read": all | cited | read | silent
 let atScrollFocus = false; // after re-rendering to show the answer, scroll to what was picked
 // "Read the answer beside" (0.60.0, the canvas's rail toggle): the answer as
 // the engine showed it, pinned beside the analysis, or hidden so the analysis
@@ -2254,6 +2240,8 @@ let atRailPinned = (() => { try { return localStorage.getItem("cito-rail-pinned"
 
 function atResetState() {
   atFocusBrand = null; atFocusCite = null; atCompare = false; atCompareRead = null;
+  atLitProduct = "";
+  if (window.CSS && CSS.highlights) CSS.highlights.delete("cito-product");
   atProduct = 0; atPromptOpen = false; atMenuOpen = false; atSiteFilter = "all";
   atCmpPane = "sum"; atCmpMeasure = "place"; Object.keys(atCmpPg).forEach((k) => delete atCmpPg[k]);
 }
@@ -2295,7 +2283,7 @@ function renderAnalyzeTab(rec, root) {
   const previous = findPrevious(rec, ALL_RECORDS);
   const kind = answerKind(rec);
   const engineLabel = atEngineLabel(rec.platform);
-  const mentions = normalizeMentions(rec.brandMentions || [], knownBrands);
+  const mentions = normalizeMentions(brandsOf(rec), knownBrands);
   const searches = searchesView(rec, mentions.map((b) => b.brand));
   const brands = brandsView(rec, { own, knownBrands, previous });
   const pages = pagesView(rec, { own, knownBrands });
@@ -2311,7 +2299,7 @@ function renderAnalyzeTab(rec, root) {
   const legacyCard = (id) => legacy.querySelector(`#${id}`);
 
   /* --- the prompt header: sticky, so which answer this is never scrolls away --- */
-  // Tinted by the kind of answer, as on the canvas (0.60.0): shopping green,
+  // Tinted by the type of answer, as on the canvas (0.60.0): shopping green,
   // local coral, pictures pink, informational blue, from memory amber.
   const hero = el("div", { className: `analyze-context-bar at-hero kind-${kind.id}${(rec.ads || []).length ? " has-ad" : ""}` });
   const row = el("div", { className: "at-hero-row" });
@@ -2327,7 +2315,8 @@ function renderAnalyzeTab(rec, root) {
   // Which campaign this answer came from, or that it was asked by hand, and
   // whose brand the page measures.
   const profile = rec.geo && rec.geo.profileId ? GEO_PROFILES.find((p) => p.id === rec.geo.profileId) : null;
-  row.append(backBtn, el("span", { className: `ap-kind kind-${kind.id}` }, kind.label),
+  const info = el("div", { className: "at-hero-info" });
+  info.append(backBtn, el("span", { className: `ap-kind kind-${kind.id}` }, kind.label),
     rec.geo ? el("span", { className: "at-chip at-chip-campaign", title: "Captured by a campaign run" }, `Campaign · ${profile ? profile.name : "removed campaign"}`)
       : el("span", { className: "at-chip", title: "Asked by hand, not by a campaign" }, "Ad-hoc"),
     own ? el("span", { className: "at-chip", title: own.source === "settings" ? "Your brand, from Settings" : `The brand of the campaign ${own.campaign || ""}`.trim() }, `Tracking ${own.name}`) : "", // "" not null: the DOM's own append() writes null out as text
@@ -2338,8 +2327,8 @@ function renderAnalyzeTab(rec, root) {
   const promptText = rec.userPrompt || "(no prompt text)";
   const words = promptText.trim().split(/\s+/).length;
   const isLong = words > 40 || promptText.length > 260;
-  if (isLong) row.append(el("span", { className: "ap-tag" }, `${words}-word prompt`));
-  row.append(el("span", { className: "ap-head-spacer" }));
+  if (isLong) info.append(el("span", { className: "ap-tag" }, `${words}-word prompt`));
+  row.append(info);
   // Finding another capture and paging through them live in the app bar,
   // as on the canvas (atHeaderTools).
   atHeaderNodes = atHeaderTools(rec);
@@ -2352,7 +2341,7 @@ function renderAnalyzeTab(rec, root) {
   menuBtn.onclick = () => { atMenuOpen = !atMenuOpen; renderAnalyze(); };
   const feedbackBtn = el("button", { className: "analyze-context-feedback", type: "button", title: "Report a problem with this capture", "aria-label": "Report a problem with this capture" }, "💬");
   feedbackBtn.onclick = () => openFeedbackModal(rec);
-  row.append(pdf, raw, menuBtn, feedbackBtn);
+  row.append(el("div", { className: "at-hero-acts" }, pdf, raw, menuBtn, feedbackBtn));
   hero.append(row);
   if (atMenuOpen) {
     const menu = el("div", { className: "ap-menu at-menu", role: "menu" });
@@ -2386,7 +2375,7 @@ function renderAnalyzeTab(rec, root) {
   const chip = (text, on, title, cls) => strip.append(el("span", { className: `ap-chip${on ? " on" : ""}${cls ? " " + cls : ""}`, title }, text));
   if (rec.searched) chip(searches.count ? `Searched the web · ${searches.count} search${searches.count === 1 ? "" : "es"}` : "Searched the web", true, "The engine searched the web before answering", "searched");
   // An empty answer (1.0.2) didn't answer from memory either: say what it was.
-  else if (answerKind(rec).id === "noanswer") chip(answerKind(rec).limit ? "No answer · usage limit" : "No answer", true, answerKind(rec).limit ? "The engine refused: its usage limit was reached" : "No answer text came back", "memory");
+  else if (answerKind(rec).id === "noanswer") chip(answerKind(rec).overview ? answerKind(rec).label : answerKind(rec).limit ? "No answer · usage limit" : "No answer", true, answerKind(rec).limit ? "The engine refused: its usage limit was reached" : "No answer text came back", "memory");
   else chip("No web search", true, "Answered from what the model already knows", "memory");
   chip(rec.sources.length ? `${rec.sources.length} pages read · ${pages.rows.length} cited` : "No pages", rec.sources.length > 0, "Pages the engine opened, and how many it cited");
   // The same count the products section shows (1.0.2): the chip counted every
@@ -2402,7 +2391,7 @@ function renderAnalyzeTab(rec, root) {
   if ((rec.images || []).length) chip(`${rec.images.length} images`, true, "Images from the web");
   if ((rec.ads || []).length) chip(`Ad · ${adAdvertisers(rec)}`, true, "A sponsored card shown with the answer", "ad");
   hero.append(strip);
-  hero.append(atAnswerStrip(rec, { answers, cv, own, profile }));
+  hero.append(atAnswerStrip(rec, { answers, cv, own, profile, you }));
   root.append(hero);
   // Under the header, not above it: the band above the pinned header is
   // covered by .at-hero::before so scrolled text can't show through.
@@ -2455,12 +2444,17 @@ function renderAnalyzeTab(rec, root) {
  * answer), then the two lenses: Side by side and Over time. A campaign engine
  * that has no answer in the run gets a dashed card saying so. Class names are
  * the 0.48.0 engine tabs', which the tests and the compact header use. */
-function atAnswerStrip(rec, { answers, cv, own, profile }) {
+function atAnswerStrip(rec, { answers, cv, own, profile, you }) {
   const strip = el("div", { className: "at-engines", role: "group", "aria-label": "Answers to this prompt" });
   const youRow = own ? cv.brandGrid.find((b) => b.isYou) : null;
+  // The answer on screen is read from its text, as the sections below read it (1.0.9): the tab's chip said
+  // "not mentioned" from the stored mention list while the section said the brand was mentioned.
+  const answerTile = you && (you.tiles || []).find((t) => t.key === "answer");
+  const ordN = answerTile ? String(answerTile.value).match(/(\d+)/) : null;
+  const ownPos = answerTile ? (/^Not mentioned/i.test(answerTile.value) ? 0 : /first/i.test(answerTile.value) ? 1 : ordN ? +ordN[1] : null) : null;
   cv.engines.forEach((e, i) => {
     const on = !atCompare && e.captureId === rec.captureId;
-    const pos = youRow ? youRow.cells[i] : 0;
+    const pos = e.captureId === rec.captureId && ownPos != null ? ownPos : youRow ? youRow.cells[i] : 0;
     const b = el("button", { className: `at-engine-tab${on ? " on" : ""}`, type: "button", "aria-pressed": on ? "true" : "false", title: `${e.label}'s answer` },
       el("span", { className: "at-engine-tab-label" }, el("i", { className: `at-eng-dot e-${e.id}`, "aria-hidden": "true" }), e.label,
         e.model ? el("span", { className: "at-engine-model" }, e.model) : null),
@@ -2531,7 +2525,7 @@ function atBuildRail(rail, main, { label, kind }) {
     rail.append(b);
   });
   if (kind && kind.id === "memory" && !atCompare) {
-    [["Searches", "none run"], ["Sites", "none read"], ["Where it came from", "nothing cited"]].forEach(([t, why]) =>
+    [["Searches", "none run"], ["Domains", "none read"], ["Where it came from", "nothing cited"]].forEach(([t, why]) =>
       rail.append(el("span", { className: "at-rail-item off", title: `${t}: ${why}, because the engine answered from memory` }, el("span", { className: "at-ico i-slate" }, glyphEl("noglobe", 14)), el("span", { className: "t" }, `${t} · ${why}`))));
   }
   atRailSpy();
@@ -2637,7 +2631,7 @@ function atRenderAnswer(rec, { loading, tabs, currentId, brandNames, own }) {
   const head = el("div", { className: "at-answer-head" });
   const icon = engineIconEl(rec.platform);
   icon.classList.add("at-answer-icon");
-  const words = rec.answerText ? rec.answerText.trim().split(/\s+/).length : (rec.platformSpecific || {}).wordCount || 0;
+  const words = rec.answerText ? noCites(rec.answerText).trim().split(/\s+/).length : (rec.platformSpecific || {}).wordCount || 0;
   head.append(icon, el("div", { className: "at-answer-title" },
     el("h2", { className: "at-h", id: "at-answer-h" }, `The answer, as ${atEngineLabel(rec.platform)} showed it`),
     el("span", { className: "ap-muted" }, [apDate(rec.capturedAt) + ", " + apTime(rec.capturedAt), words ? `${words} words` : "", answerKind(rec).label.toLowerCase() + " answer"].filter(Boolean).join(" · "))));
@@ -2689,7 +2683,7 @@ function atRenderAnswer(rec, { loading, tabs, currentId, brandNames, own }) {
   const step = empty ? [answerKind(rec).limit ? "No answer: usage limit reached" : "No answer", "memory"]
     : !didSearch ? ["Answered without searching the web", "memory"]
     : rec.platform === "perplexity" ? [[nSearch ? `Searched ${plural(nSearch, "query", "queries")}` : "", `Reviewed ${plural(sources.length, "source")}`].filter(Boolean).join(" · "), "plain"]
-    : rec.platform === "chatgpt" ? [sources.length ? `Searched ${plural(sources.length, "site")}` : "Searched the web", "pill"]
+    : rec.platform === "chatgpt" ? [sources.length ? `Searched ${plural(sources.length, "domain")}` : "Searched the web", "pill"]
     : rec.platform === "grok" ? [[nSearch ? `Searched ${plural(nSearch, "time")}` : "Searched", plural(sources.length, "web page and post", "web pages and posts")].join(" · "), "plain"]
     : null;
   if (step) body.append(el("span", { className: `at-ans-step ${step[1]}` }, step[0]));
@@ -2816,6 +2810,35 @@ function atMarkBrands(container, names) {
   }
 }
 
+/* A product is lit without touching the answer's markup (brand marks sit
+ * inside its name): a CSS highlight over every place it is written. */
+let atLitProduct = "";
+function atLightProduct(name) {
+  if (!window.CSS || !CSS.highlights || typeof Highlight !== "function") return;
+  atLitProduct = atLitProduct === name ? "" : name;
+  CSS.highlights.delete("cito-product");
+  const body = document.querySelector("#at-answer .at-answer-body");
+  if (!atLitProduct || !body) return;
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  let all = "";
+  while (walker.nextNode()) { nodes.push([walker.currentNode, all.length]); all += walker.currentNode.nodeValue; }
+  const at = (i) => { let k = nodes.length - 1; while (k && nodes[k][1] > i) k--; return [nodes[k][0], i - nodes[k][1]]; };
+  const low = all.toLowerCase(), want = atLitProduct.toLowerCase();
+  const ranges = [];
+  for (let i = low.indexOf(want); i >= 0; i = low.indexOf(want, i + want.length)) {
+    const r = new Range();
+    r.setStart(...at(i));
+    const [node, offset] = at(i + want.length - 1);
+    r.setEnd(node, offset + 1);
+    ranges.push(r);
+  }
+  if (!ranges.length) return;
+  CSS.highlights.set("cito-product", new Highlight(...ranges));
+  const first = ranges[0].startContainer.parentElement;
+  if (first) first.scrollIntoView({ block: "nearest" });
+}
+
 /* Highlights change in place — no re-render, so the answer keeps its scroll. */
 function atApplyHighlights(scroll) {
   const body = document.querySelector("#at-answer .at-answer-body");
@@ -2853,7 +2876,7 @@ const KIND_GROUPS_UI = ["Your site", "Rival brand sites", "Review sites", "Retai
 /* The single answer, laid out as the canvas's Answer board (0.60.0).
  *
  * The owner's brief for this release: where each recommendation came from
- * matters for every kind of answer, not just shopping, and the page needs
+ * matters for every type of answer, not just shopping, and the page needs
  * real depth while staying simple and organised enough for anyone from an
  * SEO to an industry researcher. So the sections follow the canvas and the
  * rail beside them lists them: at a glance; your brand; what led the answer
@@ -2919,6 +2942,9 @@ function atRenderSingle(main, rec, ctx) {
   /* 0. the raw payload, Expert only, closed until asked for */
   main.append(atRawPanel(rec, engineLabel));
 
+  const status = overviewStatus(rec);
+  if (status) main.append(status);
+
   /* 1. at a glance */
   add(atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, answerPanel, searchedWeb, knownBrands }));
 
@@ -2930,9 +2956,11 @@ function atRenderSingle(main, rec, ctx) {
 
   /* 2b. the built-in AI’s check was here; removed in 1.0.8 (owner: not essential for the user). */
 
+  if (named.length) add(atMentionsSection(rec, brands, own), named.length);
+
   /* 3. what led the answer */
   if (kind.id === "memory") add(atMemorySection(rec, { brands, mentions, engineLabel }));
-  if (kind.id === "noanswer") add(el("section", { className: "at-memory", id: "at-noanswer", "data-rail": "No answer" },
+  if (kind.id === "noanswer" && !kind.overview) add(el("section", { className: "at-memory", id: "at-noanswer", "data-rail": "No answer" },
     el("div", { className: "at-memory-note" },
       el("div", { className: "at-memory-head" }, glyphEl("noglobe", 20), el("h2", { className: "at-h" }, kind.limit ? "No answer: usage limit reached" : "No answer")),
       el("p", {}, kind.limit
@@ -2970,6 +2998,30 @@ function atRenderSingle(main, rec, ctx) {
   add(atDetailsSection(rec, { searches, pages, kind, engineLabel, answerPanel, ctxKinds, mentions, legacyCard }));
 }
 
+function atMentionsSection(rec, brands, own) {
+  const sec = atSection("at-mentions", "Brands and products", "");
+  sec.dataset.rail = "Brands and products";
+  const rows = brands.rows.filter((r) => r.position > 0).sort((a, b) => a.position - b.position);
+  const table = el("div", { className: "cito-products", role: "table", "aria-label": "Brands mentioned" });
+  table.append(el("div", { className: "cito-prow cito-th", role: "row" }, ...["#", "Brand", "Products mentioned", "Mentions"].map((h) => el("span", { role: "columnheader" }, h))));
+  let segments = null;
+  const made = mentionedProducts(rec, { own }).rows;
+  rows.forEach((r) => {
+    const name = el("button", { type: "button", className: "cito-link", "data-focus-brand": r.name }, r.name + (r.isYou ? " · you" : ""));
+    name.onclick = () => atFocusBrandBtn(r.name);
+    const mine = made.filter((p) => p.brand.toLowerCase() === r.name.toLowerCase());
+    const products = mine.length ? el("button", { type: "button", className: "cito-link" }, mine.map((p) => p.name).join(", ")) : el("span", { className: "ap-muted" }, "brand only");
+    if (mine.length) products.onclick = () => segments.openBrand(r.name);
+    table.append(el("div", { className: `cito-prow${r.isYou ? " mine" : ""}`, role: "row" },
+      el("span", { role: "cell", className: "ap-muted" }, String(r.position)),
+      el("span", { role: "cell" }, name), el("span", { role: "cell" }, products),
+      el("span", { role: "cell" }, `×${r.count}`)));
+  });
+  segments = mentionSegments(rec, own, table, rows.length, atFocusBrandBtn);
+  sec.append(segments.el);
+  return sec;
+}
+
 /* At a glance: what the answer led with, the numbers that sum it up, then
  * the brands named, the pages cited and the searches, each in full and each
  * clickable to show it in the answer. */
@@ -2985,7 +3037,7 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
     images: "Pictures came first, then the text.",
     info: "Text only, no cards, map or pictures.",
     memory: "No web search: nothing was read or cited.",
-    noanswer: kind.limit ? "No answer: the engine's usage limit was reached." : "No answer text came back.",
+    noanswer: kind.overview ? "Google showed no AI Overview for this search." : kind.limit ? "No answer: the engine's usage limit was reached." : "No answer text came back.",
   }[kind.id] || ""));
   const named = brands.rows.filter((r) => r.position > 0).sort((a, b) => a.position - b.position);
   const tiles = el("div", { className: "at-kpis" });
@@ -3008,12 +3060,12 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
   } else if (kind.id === "local") {
     const feeds = new Map();
     rec.places.forEach((p) => { const s = supplierOf(p.supplier); if (s) feeds.set(s.code, (feeds.get(s.code) || 0) + 1); });
-    const answer = String(rec.answerText || "").toLowerCase();
+    const answer = noCites(rec.answerText).toLowerCase();
     const inText = rec.places.filter((p) => p.name && answer.includes(String(p.name).toLowerCase())).length;
     tile("Places on the map", String(rec.places.length), feeds.size ? `listings: ${[...feeds].map(([c, n]) => `${c} ${n}`).join(" · ")}` : `${inText} mentioned in the text`);
   } else if (kind.id === "images") {
     const hosts = new Set(rec.images.map((im) => atHost(im.sourceUrl || im.link || "") || atHost(im.url)).filter(Boolean));
-    tile("Pictures", String(rec.images.length), `from ${plural(hosts.size, "site")}`);
+    tile("Pictures", String(rec.images.length), `from ${plural(hosts.size, "domain")}`);
   } else if (kind.id === "info" && answerPanel.blocks.length) {
     const parts = answerPanel.blocks.slice(0, 12);
     const withPage = parts.filter((b) => b.cites.length).length;
@@ -3031,7 +3083,7 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
   // urls so it did run the search".
   const siteCount = new Set((rec.sources || []).map((s) => normDomain(s.domain || s.url)).filter(Boolean)).size;
   if (searches.unpublished && siteCount) {
-    tile("Sites it searched", `${siteCount} site${siteCount === 1 ? "" : "s"}`,
+    tile("Domains it searched", `${siteCount} domain${siteCount === 1 ? "" : "s"}`,
       `${pages.rows.length} page${pages.rows.length === 1 ? "" : "s"} cited · ${rec.platform === "aimode" || rec.platform === "aio" ? "Google" : engineLabel} doesn’t show the search words`);
   } else {
     tile("Searches", searches.unpublished ? "Not shown" : String(searches.count),
@@ -3043,7 +3095,7 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
     tile("Ad shown", a.advertiser, a.place ? `also mentioned ${apOrd(a.place)} in the answer` : "not mentioned in the answer", "", "at-kpi-ad");
   }
   // Expert: how much of the answer's wording is found on a page it read.
-  const vg = rec.sources.length && rec.answerText ? computeVerbatimGrounding(rec.answerText, rec.sources) : null;
+  const vg = rec.sources.length && rec.answerText ? computeVerbatimGrounding(noCites(rec.answerText), rec.sources) : null;
   if (vg && vg.totalClaims) tile("Grounding", `${vg.score}%`, `${vg.groundedClaims} of ${vg.totalClaims} sentences match a page it read`, "", "x-only");
   sec.append(tiles);
   if (!searchedWeb) return sec;
@@ -3066,12 +3118,12 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
   pages.rows.forEach((p) => {
     const n = fnByUrl.get(p.url) || null;
     const b = el("button", { className: "at-glance-page", type: "button", "data-focus-cite": n || "", "aria-pressed": "false", title: p.title || p.domain, disabled: !n },
-      el("span", { className: "at-site-chip" }, atShortDomain(p.domain)), el("span", { className: "at-glance-kind" }, `${p.domain} · ${(p.platform ? atPlatformOne(p.platform) : atKindOne(p.kind).toLowerCase())}`));
+      el("span", { className: "at-site-chip" }, p.domain), el("span", { className: "at-glance-kind" }, (p.platform ? atPlatformOne(p.platform) : atKindOne(p.kind).toLowerCase())));
     if (n) b.onclick = () => atFocusCiteBtn(n);
     colP.append(b);
   });
   if (pages.readOnly.length) {
-    const more = el("button", { className: "at-glance-warn at-glance-jump", type: "button", title: "Every site it read, below" },
+    const more = el("button", { className: "at-glance-warn at-glance-jump", type: "button", title: "Every domain it read, below" },
       `+ ${pages.readOnly.length} site${pages.readOnly.length === 1 ? "" : "s"} read but not cited ↓`);
     more.onclick = () => document.getElementById("at-sites")?.scrollIntoView({ behavior: jumpBehavior(), block: "start" });
     colP.append(more);
@@ -3146,7 +3198,7 @@ function atAdsSection(rec, { knownBrands }) {
  * and again in "Which sources name which brands". Now: one line on what was
  * checked, one table of the brands the answer mentioned (how often, the cited
  * pages that mention each, the pages read but not cited that do), and the
- * method in an ⓘ. The page-by-page detail stays in "Every site it read". */
+ * method in an ⓘ. The page-by-page detail stays in "Every domain it read". */
 function atBackingSection(rec, brands, { own, pages, kind, ctxKinds, products }) {
   const how = `A ${kind.id === "local" ? "place" : "brand"} counts as backed by a page when the answer cited that page and the page mentions it: its own text when it was read, otherwise the title and snippet the engine sent. Independent means any site that isn’t the brand’s own.`;
   const info = el("span", { className: "at-info", tabindex: "0", role: "img", "aria-label": how, title: how }, "ⓘ");
@@ -3266,9 +3318,9 @@ function atPartsRows(blocks) {
 }
 
 function atDetailsSection(rec, { searches, pages, kind, engineLabel, answerPanel, ctxKinds, mentions, legacyCard = () => null }) {
-  const words = rec.answerText ? rec.answerText.trim().split(/\s+/).length : (rec.platformSpecific || {}).wordCount || 0;
+  const words = rec.answerText ? noCites(rec.answerText).trim().split(/\s+/).length : (rec.platformSpecific || {}).wordCount || 0;
   const ex = rec._extraction || {};
-  const vg = rec.sources.length && rec.answerText ? computeVerbatimGrounding(rec.answerText, rec.sources) : null;
+  const vg = rec.sources.length && rec.answerText ? computeVerbatimGrounding(noCites(rec.answerText), rec.sources) : null;
   const TABS = [
     ["tech", "Technical details"],
     vg ? ["ground", "Grounding check"] : null,
@@ -3301,7 +3353,7 @@ function atDetailsSection(rec, { searches, pages, kind, engineLabel, answerPanel
       ["Engine", `${engineLabel} · ${rec.model || `${engineLabel} default`}`],
       ["Engine's own label", rec.turnUseCase || (rec.platformSpecific || {}).useCase || "—"],
       ["Searched the web", searched(rec) ? `Yes${searches.count ? ` · ${plural(searches.count, "search", "searches")}` : ""}` : "No"],
-      ["Kind of answer", kind.label],
+      ["Type of answer", kind.label],
       ["Answer length", words ? `${words.toLocaleString()} words` : "not captured"],
       ["Pages read · cited", `${rec.sources.length} · ${pages.rows.length}`],
       ["Products · places · images", `${(rec.products || []).length} · ${(rec.places || []).length} · ${(rec.images || []).length}`],
@@ -3653,9 +3705,9 @@ function sitesListEl(dv, { fnByUrl = new Map(), openCited = false, onCite = null
   return list;
 }
 
-/* Every site it read (0.60.0): every domain, cited first, each opening to
+/* Every domain it read (0.60.0): every domain, cited first, each opening to
  * every page the engine read there (0.58.0), now with what the canvas adds:
- * the kinds of site it cited as one bar, where each site came in the
+ * the types of domain it cited as one bar, where each site came in the
  * engine's results, the brands its pages name, and filters for cited, read
  * only and cited without naming your brand. In Expert, each page's index and
  * ref as the engine sent them. */
@@ -3668,9 +3720,9 @@ function atPageLine(pg) {
   const names = (pg.brands || []).slice(0, 3).map((b) => b.brand);
   return `page read · ${(pg.words || 0).toLocaleString()} words${pg.method === "tab" ? " (in a hidden tab)" : ""}${names.length ? ` · names ${names.join(", ")}${pg.brands.length > 3 ? ` +${pg.brands.length - 3}` : ""}` : " · names none of the brands"}`;
 }
-// The bar at the top of "Every site it read": how many cited pages were read,
+// The bar at the top of "Every domain it read": how many cited pages were read,
 // and a button to read them now (asking for site access first if needed).
-// The same "Read the cited pages" action as the bar in "Every site it read".
+// The same "Read the cited pages" action as the bar in "Every domain it read".
 function atReadPagesButton(rec, text) {
   const btn = el("button", { className: "at-btn sm at-read-inline", type: "button" }, text);
   btn.onclick = async () => {
@@ -3716,11 +3768,11 @@ function atPagesBar(rec) {
 }
 
 function atSitesSection(rec, dv, { fnByUrl, pages, own, ctxKinds, positions, knownBrands }) {
-  const sec = atSection("at-sites", "Every site it read", "",
+  const sec = atSection("at-sites", "Every domain it read", "",
     el("span", { className: "ap-chips" },
-      apPill(`${dv.citedSites} cited`, "good", "Sites with at least one page the answer cites"),
-      dv.readOnlySites ? apPill(`${dv.readOnlySites} read, not cited`, "neutral", "Sites the engine opened but didn’t cite") : null));
-  sec.dataset.rail = "Every site it read";
+      apPill(`${dv.citedSites} cited`, "good", "Domains with at least one page the answer cites"),
+      dv.readOnlySites ? apPill(`${dv.readOnlySites} read, not cited`, "neutral", "Domains the engine opened but didn’t cite") : null));
+  sec.dataset.rail = "Every domain it read";
   const pagesBar = atPagesBar(rec);
   if (pagesBar) sec.append(pagesBar);
   // Which index served each page (labrador, bright, oxylabs, serp) is asked
@@ -3780,7 +3832,7 @@ function atSitesSection(rec, dv, { fnByUrl, pages, own, ctxKinds, positions, kno
       b.onclick = () => { atSiteFilter = f; apply(); };
       filters.append(b);
     });
-  sec.append(filters, el("p", { className: "ap-muted at-sites-lead" }, "Cited sites first. Open one for every page the engine read there; a cited page's number is its citation in the answer."), list);
+  sec.append(filters, el("p", { className: "ap-muted at-sites-lead" }, "Cited domains first. Open one for every page the engine read there; a cited page's number is its citation in the answer."), list);
   apply();
   return sec;
 }
@@ -3948,7 +4000,7 @@ function atImagesSection(rec, own, ctxKinds) {
       el("span", { className: "at-img-lead" }, glyphEl("link", 12), im.sourceUrl || im.link ? `${atHost(im.sourceUrl || im.link)} page` : "no click destination captured"),
       el("span", { className: "ap-muted at-img-brand" }, [brand || "no brand", im.price].filter(Boolean).join(" · "))));
   });
-  const legend = el("div", { className: "at-img-kinds" }, el("span", { className: "at-eyebrow" }, "Images by kind of site"),
+  const legend = el("div", { className: "at-img-kinds" }, el("span", { className: "at-eyebrow" }, "Images by type of domain"),
     ...[...kinds.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => el("span", {}, el("i", { style: `background:var(${AP_KIND_VAR[k] || "--kind-other"})` }), `${k} `, el("b", {}, String(n)))));
   sec.append(grid, legend);
   return sec;
@@ -4027,9 +4079,9 @@ function atPlacesSection(rec, own) {
   const table = el("div", { className: "at-table at-place-table", role: "table", "aria-labelledby": "at-places-h" });
   table.append(el("div", { className: "at-tr at-th", role: "row" },
     el("span", { role: "columnheader" }, "Pin"), el("span", { role: "columnheader" }, "Place"), el("span", { role: "columnheader" }, "Rating"),
-    el("span", { role: "columnheader" }, "Kind"), el("span", { role: "columnheader" }, "Links on its card"), el("span", { role: "columnheader" }, "Mentioned in the text"),
+    el("span", { role: "columnheader" }, "Type"), el("span", { role: "columnheader" }, "Links on its card"), el("span", { role: "columnheader" }, "Mentioned in the text"),
     el("span", { role: "columnheader" }, "Listing from")));
-  const answer = String(rec.answerText || "").toLowerCase();
+  const answer = noCites(rec.answerText).toLowerCase();
   const feeds = new Map();
   rec.places.forEach((p, i) => {
     const mine = own && String(p.name || "").toLowerCase().startsWith(own.name.toLowerCase());
@@ -4109,7 +4161,7 @@ function atCmpSummary(main, cv, { own, n }) {
   const tiles = el("div", { className: "cv-tiles at-cmp-tiles" },
     ...[["Same brand first", o.sameFirst ? "Yes" : "No", n > 1 ? `across ${n} engines` : ""],
       ["Brands mentioned by all", `${o.brandsAll} of ${o.brands}`, "brands in any answer"],
-      ["Sites cited by more than one", `${o.sitesShared} of ${o.sitesCited}`, "sites cited"],
+      ["Domains cited by more than one", `${o.sitesShared} of ${o.sitesCited}`, "domains cited"],
       ["Similar searches", String(o.searchesShared), "run by more than one engine"],
       ["Products shown by more than one", `${o.productsShared} of ${o.products}`, "product cards"]].map(([l, v, sub]) =>
       el("div", { className: "cv-tile" }, el("span", { className: "cv-tile-l" }, l), el("span", { className: "cv-tile-v" }, v), el("span", { className: "cv-tile-s" }, sub))));
@@ -4139,7 +4191,7 @@ function atCmpSummary(main, cv, { own, n }) {
       el("span", { role: "cell", className: e.ads.length ? "at-ad-cell" : "ap-muted" }, e.ads.length ? e.ads.join(", ") : e.adFormat ? "none" : "no ad format")));
   });
   t.append(el("div", { className: "at-scroll" }, table),
-    el("p", { className: "ap-muted at-foot" }, "Answer: the kind of answer and its length. Mentions: times any brand was mentioned. site: searches limited to chosen sites."));
+    el("p", { className: "ap-muted at-foot" }, "Answer: the type of answer and its length. Mentions: times any brand was mentioned. site: searches limited to chosen sites."));
   main.append(t);
 }
 
@@ -4168,8 +4220,8 @@ function atCmpBrands(main, cv, { head, gridRow, n }) {
 
 const AT_KIND_COLOR = { "Your site": "var(--you)", "Review sites": "var(--kind-review)", "Retailers": "var(--kind-retail)", "Rival brand sites": "var(--kind-rival)", "Forums & social": "var(--kind-forum)", "Public & reference": "var(--kind-public)", "Other": "var(--kind-other)" };
 function atCmpSources(main, cv, { head, gridRow, n }) {
-  const k = atSection("at-cmp-kinds", "Kinds of site each engine cited", "");
-  k.dataset.rail = "Kinds of site";
+  const k = atSection("at-cmp-kinds", "Types of domain each engine cited", "");
+  k.dataset.rail = "Types of domain";
   cv.kindMix.forEach((e) => {
     const bar = el("div", { className: "cv-mix", "aria-hidden": "true" });
     e.parts.forEach((p) => bar.append(el("i", { style: `width:${(p.n * 100 / Math.max(1, e.total)).toFixed(1)}%;background:${AT_KIND_COLOR[p.label]}` })));
@@ -4179,11 +4231,11 @@ function atCmpSources(main, cv, { head, gridRow, n }) {
   });
   main.append(k);
 
-  const ssec = atSection("at-cmp-sites", "Which sites each engine used", "", el("span", { className: "ap-legend" }, el("span", {}, el("i", { className: "dot cited" }), "cited (pages)"), el("span", {}, el("i", { className: "dot read" }), "read only")));
-  ssec.dataset.rail = "Sites each engine used";
+  const ssec = atSection("at-cmp-sites", "Which domains each engine used", "", el("span", { className: "ap-legend" }, el("span", {}, el("i", { className: "dot cited" }), "cited (pages)"), el("span", {}, el("i", { className: "dot read" }), "read only")));
+  ssec.dataset.rail = "Domains each engine used";
   const cols = `minmax(140px, 1.3fr) 110px repeat(${n}, minmax(64px, 96px)) 72px`;
   const sg = el("div", { className: "at-grid-table", role: "table", style: `grid-template-columns:${cols}` });
-  sg.append(gridRow(el("span", { role: "columnheader" }, "Site"), el("span", { role: "columnheader" }, "Kind"), ...head(), el("span", { role: "columnheader", className: "num" }, "Cited by")));
+  sg.append(gridRow(el("span", { role: "columnheader" }, "Domain"), el("span", { role: "columnheader" }, "Type"), ...head(), el("span", { role: "columnheader", className: "num" }, "Cited by")));
   const { rows, pager } = atCmpPaged("sites", cv.siteGrid, 15);
   rows.forEach((x) => sg.append(gridRow(
     el("span", { role: "rowheader", className: "at-ellipsis" }, x.domain),
@@ -4508,7 +4560,7 @@ function renderAnalyzeLegacy(rec, root) {
   // it per breakpoint (see .analyze-brand-slot in panel.css); the narrow
   // popup layout keeps it in normal reading order via flex `order`.
   let brandCard = null;
-  if (rec.brandMentions && rec.brandMentions.length) {
+  if (brandsOf(rec).length) {
     // Noise removal, aliasing and SKU collapsing all live in
     // src/lib/mention-list.js so the merge rules are testable. A capture that
     // named "Google Pixel 10a" and "Google" used to show both as separate
@@ -4519,7 +4571,7 @@ function renderAnalyzeLegacy(rec, root) {
     // not matching with brands" — the card was listing SKUs ("Realme P4")
     // while the Entities card right below it listed the vendors ("Realme").
     // Feeding those in as collapse roots makes the two agree.
-    const cleanMentions = normalizeMentions(rec.brandMentions, knownVendors(rec));
+    const cleanMentions = normalizeMentions(brandsOf(rec), knownVendors(rec));
     const bc = el("div", { className: "card", id: "card-brand-mentions" },
       el("h3", {}, `Brand Mentions (${cleanMentions.length})`));
 
@@ -4791,7 +4843,7 @@ function renderAnalyzeLegacy(rec, root) {
       ["Products", rec.products.length, "card-products"],
       ["Images", rec.images.length, "card-images"],
       ["Entities", rec.entities.length, "card-entities"],
-      ["Brand mentions", rec.brandMentions.length, "card-brand-mentions"],
+      ["Brand mentions", brandsOf(rec).length, "card-brand-mentions"],
     ].filter((r) => r[1] > 0);
     
     if (rows.length) {
@@ -5464,7 +5516,7 @@ function renderAnalyzeLegacy(rec, root) {
   // first thing shown before any of what it's cross-referencing has been
   // seen.
   if (rec.sources && rec.sources.length && rec.answerText) {
-    const vg = computeVerbatimGrounding(rec.answerText, rec.sources);
+    const vg = computeVerbatimGrounding(noCites(rec.answerText), rec.sources);
     const scoreColor = vg.score >= 70 ? "var(--accent-emerald, #10b981)" : vg.score >= 40 ? "#f59e0b" : "#ef4444";
     const grdCard = el("div", { className: "card", id: "card-grounding-integrity" },
       el("div", { className: "card-header" },
@@ -5601,7 +5653,7 @@ let currentFilteredRecs = [];
  * searchable history of everything captured (src/lib/historyView.js works
  * it out): one row per prompt, grouped by day, with the engines that answered
  * it, how often it was asked and what the answer held; filters for the
- * period, the engines, the kind of answer and the week; and a second view of
+ * period, the engines, the type of answer and the week; and a second view of
  * the searches the engines ran. The search looks in the prompts, in the
  * searches the engines ran and, through the background ("search-answers"),
  * in the answers themselves.
@@ -6077,7 +6129,7 @@ function renderDashboardImpl() {
     row.append(camp);
     top.append(row);
     if (period === "custom") top.append(rangeBox());
-    const kinds = el("div", { className: "db-kindchips", role: "group", "aria-label": "Kind of answer" });
+    const kinds = el("div", { className: "db-kindchips", role: "group", "aria-label": "Type of answer" });
     KINDS.forEach((k) => {
       const n = v.kindCounts[k.id] || 0;
       const on = !!dbKinds[k.id];
@@ -6367,7 +6419,7 @@ function downloadDetailedFormat(records, format) {
       const citedS = r.sources.filter(s => s.outcome === "cited");
       const fetchedS = r.sources.filter(s => s.outcome !== "cited");
       const fan = [...(r.fanout?.search||[]), ...(r.fanout?.shopping||[]), ...(r.fanout?.image||[])].map(f => typeof f === "string" ? f : f?.query || "").filter(Boolean).join(" | ");
-      const brands = (r.brandMentions || []).filter((b) => b.count > 0).map((b) => b.brand).join("; ");
+      const brands = brandsOf(r).filter((b) => b.count > 0).map((b) => b.brand).join("; ");
       const places = (r.places || []).map((p) => [p.name, p.priceRange].filter(Boolean).join(" ")).join("; ");
       const ads = (r.ads || []).map((a) => [a.advertiser, a.title, a.targetUrl || a.targetDomain].filter(Boolean).join(" — ")).join("; ");
       const row = [i + 1, dateStr, timeStr, r.platform || "chatgpt", q(r.userPrompt), r.searched ? "Yes" : "No",
@@ -6703,7 +6755,7 @@ function downloadDetailedFormat(records, format) {
   // Brand mentions — count 0 means shown in a card but never named in prose.
   const brandRows = [];
   records.forEach((r, i) => {
-    (r.brandMentions || []).forEach((b) => {
+    brandsOf(r).forEach((b) => {
       brandRows.push([
         i + 1, r.userPrompt || "", stamp(r), b.brand || "", b.category || "",
         b.relation || "", typeof b.count === "number" ? b.count : 0,
@@ -6911,8 +6963,11 @@ let cpScrollY = 0;
 function renderCampaignsImpl() {
   const live = $("#loader");
   if (!live) return;
-  const sc = activeScroller();
-  cpScrollY = sc ? sc.scrollTop : 0;
+  // The scroll position is the Campaigns page's own (1.0.9): rebuilt while Analyze is showing (a capture
+  // arrived, the list reloaded), the scroller holds Analyze's offset, and that was put on the campaign page.
+  const onCampaigns = activeTabName() === "loader";
+  const sc = onCampaigns ? activeScroller() : null;
+  cpScrollY = sc ? sc.scrollTop : (TAB_SCROLL.loader || 0);
   const root = document.createElement("div");
   const shownId = geoActive()?.id || null;
   try { renderCampaignsInto(root); } finally { swapWhenReady(live, root, sc, cpScrollY, shownId); }
@@ -6997,17 +7052,16 @@ function renderCampaignPicker(profile, { compact = false } = {}) {
     menu.append(el("div", { className: "cp-pick-sep", role: "separator" }));
     const full = GEO_PROFILES.length >= MAX_PROFILES;
     const why = `You can keep up to ${MAX_PROFILES} campaigns. To start another, delete one: it stays under Recently deleted for 7 days.`;
-    const add = el("button", { type: "button", role: "menuitem", className: "cp-pick-item", id: "cpNewFull", disabled: full, title: full ? why : "" },
-      el("span", { className: "cp-pick-name" }, "+ New campaign"), full ? el("span", { className: "cp-pick-sub" }, `${MAX_PROFILES} of ${MAX_PROFILES} used: delete one first`) : null);
+    const add = el("button", { type: "button", role: "menuitem", className: "btn primary cp-pick-act", id: "cpNewFull", disabled: full, title: full ? why : "Start a new campaign" }, "+ New campaign");
     add.onclick = async () => {
       close();
       const r = await send({ type: "geo-profile-save", profile: makeProfile({ name: `Campaign ${GEO_PROFILES.length + 1}` }) });
       if (r.ok) { geoActiveId = r.profile.id; campaignManageOpen = false; loadGeo(); } else showToast(r.error, "error");
     };
-    const imp = el("button", { type: "button", role: "menuitem", className: "cp-pick-item", id: "cpImport", disabled: full, title: full ? why : "Open a campaign someone shared with you" }, el("span", { className: "cp-pick-name" }, "Import…"));
+    const imp = el("button", { type: "button", role: "menuitem", className: "btn cp-pick-act", id: "cpImport", disabled: full, title: full ? why : "Open a campaign someone shared with you" }, "Import…");
     imp.onclick = () => { close(); openImportDialog(); };
-    menu.append(add, imp);
-    if (full) menu.append(el("p", { className: "geo-limit-note cp-pick-note", id: "cpLimitNote" }, why));
+    menu.append(el("div", { className: "cp-pick-acts" }, add, imp));
+    if (full) menu.append(el("p", { className: "geo-limit-note cp-pick-note cp-pick-why", id: "cpLimitNote" }, `${MAX_PROFILES} of ${MAX_PROFILES} campaigns used. ${why}`));
     if (TRASHED_PROFILES.length) {
       const t = el("button", { type: "button", role: "menuitem", className: "cp-pick-item", id: "cpTrashToggle", "aria-expanded": showDeleted ? "true" : "false" },
         el("span", { className: "cp-pick-name" }, `Recently deleted (${TRASHED_PROFILES.length})`), el("span", { className: "cp-pick-tick", "aria-hidden": "true" }, showDeleted ? "▾" : "▸"));
@@ -7076,7 +7130,7 @@ function renderCampaignSwitcher() {
 
 /* ---------- A campaign's results (0.50.0) ----------
  * Release 4 of the canvas redesign: the campaign board. One brand at a time
- * ("viewing as", your own by default): how it shows up by kind of answer,
+ * ("viewing as", your own by default): how it shows up by type of answer,
  * against each competitor, on each engine, run by run, topic by topic and
  * prompt by prompt, and which sites the engines lean on, including the ones
  * that cite rivals and never mention it. The figures come from
@@ -7106,7 +7160,7 @@ const CS_MEASURE = {
   mentions: ["Brand mentioned in answers", "Visibility, share of voice, position"],
   citations: ["Your site cited", "Pages the engines cite, and the gaps"],
   products: ["Product cards and stores", "Card share, card position, where cards send buyers"],
-  images: ["Images", "Which sites supply images, where clicks land"],
+  images: ["Images", "Which domains supply images, where clicks land"],
   local: ["Map listings", "Pin position and listing details, for places"],
 };
 const CB_FOCUS = [
@@ -7154,13 +7208,13 @@ function renderCampaignResults(profile) {
       else await renderCampaignBoard(box, profile);
       // A run in progress isn't on the board yet (0.62.2, asked): say so.
       if (running) box.prepend(el("p", { className: "cb-run-wait", role: "status" }, "A run is in progress. Its answers appear here when it finishes or is stopped; the board below is the runs already finished."));
-      if (box.isConnected && scroller && y > 0 && scroller.scrollTop !== y) scroller.scrollTop = y;
+      if (box.isConnected && scroller && y > 0 && scroller.scrollTop !== y && activeTabName() === "loader") scroller.scrollTop = y;
     } finally { done(); }
   }, 0));
   return box;
 }
 
-/* Which kinds of site an answer kind cited (0.59.0, replacing the advice
+/* Which types of domain an answer kind cited (0.59.0, replacing the advice
    column): one thin stacked bar in the site-kind colours and the shares as
    text, so colour is never the only carrier. */
 function cbSourceMix(k) {
@@ -7181,7 +7235,9 @@ async function renderCampaignDashView(box, profile) {
   box.textContent = "";
   box.append(host);
   const r = await renderCampaignDash(host, profile, {
-    send, openCapture, toast: showToast,
+    send, toast: showToast,
+    // A prompt or page opens Analyze: the dashboard's place is written down first (page, switch, filters, open rows, popup, pager, scroll).
+    openCapture: (id) => { rememberDash(); return openCapture(id); },
     // Retry from the Runs page: the bar's own Retry button, with its confirm (1.0.8).
     retryMissing: () => { const b = document.getElementById("cpRetryMissing"); if (b) b.click(); else showToast("Nothing is missing from the last run."); },
     // The Competitive set page's suggestions (1.0.8).
@@ -7392,7 +7448,7 @@ async function renderCampaignBoard(box, profile) {
 
   /* --- the board (0.64.0): src/lib/campaignView.js, drawn by ui/campaignView.js --- */
   // The sources table with its drill-downs stays, at the foot of Sources.
-  const srcBox = cbSection("cb-sources", "Every site, with its pages", "", el("div", { className: "muted small" }, "Loading sources…"));
+  const srcBox = cbSection("cb-sources", "Every domain, with its pages", "", el("div", { className: "muted small" }, "Loading sources…"));
   // For Run vs run (0.80.0): the runs with answers, newest first, and the
   // comparison of any two, worked out by the worker over the same engines
   // and tags as the board.
@@ -7505,7 +7561,7 @@ async function renderCampaignSources(sec, profile, { runId, focusBrand } = {}) {
  */
 /* A brand's page against yours (0.50.0; laid out as the canvas's
  * TabBrandDetail in 0.55.0): the two brands' numbers, one head-to-head bar,
- * where each is placed on each engine, which kinds of site and which sites
+ * where each is placed on each engine, which types of domain and which sites
  * back each, and every prompt's verdict per engine with a score. The figures
  * are campaignBoard.js's brandDetail(); this only draws them. */
 async function renderCampaignBrandDetail(box, profile) {
@@ -7583,8 +7639,8 @@ async function renderCampaignBrandDetail(box, profile) {
   /* --- where each brand's citations come from: mirrored bars --- */
   if (d.kinds.length) {
     const max = Math.max(1, ...d.kinds.flatMap((k) => [k.them, k.you]));
-    const list = el("div", { className: "cb-mirror", role: "table", "aria-label": "Cited pages that mention each brand, by kind of site" });
-    list.append(el("div", { className: "cb-mirror-row cb-th", role: "row" }, el("span", { role: "columnheader" }, "Kind of site"), el("span", { role: "columnheader", className: "num" }, them), el("span", { role: "columnheader" }, you)));
+    const list = el("div", { className: "cb-mirror", role: "table", "aria-label": "Cited pages that mention each brand, by type of domain" });
+    list.append(el("div", { className: "cb-mirror-row cb-th", role: "row" }, el("span", { role: "columnheader" }, "Type of domain"), el("span", { role: "columnheader", className: "num" }, them), el("span", { role: "columnheader" }, you)));
     d.kinds.forEach((k) => list.append(el("div", { className: "cb-mirror-row", role: "row" },
       el("span", { role: "rowheader" }, k.label),
       el("span", { role: "cell", className: "cb-mirror-l" }, el("span", { className: "num" }, String(k.them)), el("span", { className: "cb-mbar vs-them", style: `width:${(k.them / max) * 100}%` })),
@@ -7597,7 +7653,7 @@ async function renderCampaignBrandDetail(box, profile) {
   const smax = Math.max(1, ...d.sites.flatMap((x) => [x.them, x.you]));
   const VERDICT = (x) => (x.them && !x.you ? [`Only ${them}`, "bad"] : x.you && !x.them ? [`Only ${you}`, "good"] : x.them > x.you ? [`${them} ahead`, "warn"] : x.you > x.them ? [`${you} ahead`, "good"] : ["Even", "neutral"]);
   const st = el("div", { className: "cb-whom", role: "table", "aria-label": "Who cites whom" });
-  st.append(el("div", { className: "cb-whom-row cb-th", role: "row" }, ...["Site", "Kind", `Cites ${them}`, `${them} ◂▸ ${you}`, `Cites ${you}`, "Verdict"].map((x, i) => el("span", { role: "columnheader", className: i === 2 || i === 4 ? "num" : i === 3 ? "c" : "" }, x))));
+  st.append(el("div", { className: "cb-whom-row cb-th", role: "row" }, ...["Domain", "Type", `Cites ${them}`, `${them} ◂▸ ${you}`, `Cites ${you}`, "Verdict"].map((x, i) => el("span", { role: "columnheader", className: i === 2 || i === 4 ? "num" : i === 3 ? "c" : "" }, x))));
   d.sites.forEach((x) => {
     const [v, tone] = VERDICT(x);
     const own = !!(profile.brand && profile.brand.url && x.site.includes(normDomainLabel(profile.brand.url).replace(/^www\./, "")));
@@ -7686,7 +7742,7 @@ const ORDINAL = (n) => { const x = Math.round(n); const s = ["th", "st", "nd", "
 const EX_TABLES = [
   ["answers", "Answers", "One row per prompt × engine × run", true],
   ["mentions", "Brand mentions", "Position, mentions, what it was picked for", true],
-  ["pages", "Pages opened", "Every page read or cited, with its kind of site", false],
+  ["pages", "Pages opened", "Every page read or cited, with its type of domain", false],
   ["searches", "Engine searches", "The searches behind each answer", false],
   ["products", "Product cards and stores", "Cards, prices, ratings and every store listed", false],
   ["images", "Images", "Who supplied each image", false],
@@ -7696,17 +7752,17 @@ const EX_SUMMARY = [
   ["Start here", "Contents, definitions, how to use the pickers", null], ["Overview", "Headline numbers, brands, engines, findings", null],
   ["Trends", "Every brand across runs, line charts", "multi"], ["Brands", "Scorecard, engine heatmap, head to head", null],
   ["Prompts", "Every prompt × brand; best rival", null], ["Answer types", "Shopping, informational, images, memory, local", null],
-  ["Sources", "Kinds of site, gaps, top 25 pages", "pages"], ["Products", "Card share, stores, images", "productsOrImages"],
+  ["Sources", "Types of domain, gaps, top 25 pages", "pages"], ["Products", "Card share, stores, images", "productsOrImages"],
   ["Searches", "Searches per engine; every distinct search", "searches"], ["Run over run", "Your position per prompt and engine, run by run", "multi"],
-  ["Actions", "Missing prompts, gap sites, store fixes", null],
+  ["Actions", "Missing prompts, gap domains, store fixes", null],
 ];
 // The PDF report's pages (src/lib/campaignReport.js's REPORT_PAGES).
 const EX_PDF_PAGES = [
   ["summary", "Summary", "Headline numbers, visibility by run, findings"],
   ["brands", "Brands", "Scorecard, visibility per engine, head to head, backing"],
   ["prompts", "Prompts", "Position on every prompt and engine; where you are missing"],
-  ["sources", "Sources", "Kinds of site, most-cited sites and pages, gaps"],
-  ["products", "Kinds of answer and products", "Card share, where cards send buyers, images"],
+  ["sources", "Sources", "Types of domain, most-cited domains and pages, gaps"],
+  ["products", "Types of answer and products", "Card share, where cards send buyers, images"],
   ["searches", "Engine searches", "Searches per engine and the most repeated ones"],
   ["method", "Method", "Definitions, runs and the full prompt list"],
 ];
@@ -7993,9 +8049,33 @@ function renderOnboardingBanner() {
 }
 
 // Soft-delete: recoverable from "Recently deleted" for TRASH_RETENTION_DAYS.
+// A confirmation in the app's own dialog family (title, text, Cancel + one action), resolving true or false.
+function confirmDialog({ title, body, okLabel = "Confirm", danger = false }) {
+  return new Promise((resolve) => {
+    document.getElementById("confirm-modal-backdrop")?.remove();
+    const backdrop = el("div", { id: "confirm-modal-backdrop", className: "modal-backdrop" });
+    const modal = el("div", { className: "modal-content sh-modal cf-modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "cf-title", "aria-describedby": "cf-body" });
+    const closeBtn = el("button", { className: "modal-close-btn", type: "button", title: "Close", "aria-label": "Close" }, "×");
+    const ok = el("button", { className: `btn ${danger ? "danger" : "primary"}`, type: "button", id: "cfOk" }, okLabel);
+    const cancel = el("button", { className: "btn ghost", type: "button", id: "cfCancel" }, "Cancel");
+    modal.append(el("div", { className: "modal-header" }, el("h3", { className: "modal-title", id: "cf-title" }, title), closeBtn),
+      el("div", { className: "modal-body" }, el("p", { className: "dlg-why", id: "cf-body" }, body)),
+      el("div", { className: "modal-footer dlg-footer" }, cancel, ok));
+    backdrop.append(modal); document.body.append(backdrop);
+    const close = wireModalDismiss(backdrop, modal);
+    let answered = false;
+    const done = (v) => { if (answered) return; answered = true; resolve(v); close(); };
+    // Escape or a click on the backdrop removes the dialog without a button: that is a "no".
+    const obs = new MutationObserver(() => { if (!backdrop.isConnected) { obs.disconnect(); if (!answered) { answered = true; resolve(false); } } });
+    obs.observe(document.body, { childList: true });
+    closeBtn.onclick = () => done(false); cancel.onclick = () => done(false); ok.onclick = () => done(true);
+    (danger ? cancel : ok).focus();
+  });
+}
+
 function trashCampaign(profile) {
   return async () => {
-    if (!confirm(`Delete "${profile.name || "this campaign"}"?\n\nIt moves to Recently deleted and can be restored for ${TRASH_RETENTION_DAYS} days, after which it's purged automatically.`)) return;
+    if (!(await confirmDialog({ title: `Delete ${profile.name || "this campaign"}?`, body: `It moves to Recently deleted and can be restored for ${TRASH_RETENTION_DAYS} days, after which it is purged automatically.`, okLabel: "Delete campaign", danger: true }))) return;
     const r = await send({ type: "geo-profile-trash", id: profile.id });
     if (r.ok) { geoActiveId = null; loadGeo(); } else showToast(r.error, "error");
   };
@@ -8615,7 +8695,15 @@ function renderPromptManager(profile, dis, persistDetails) {
         }
         try {
           const rows = /\.xlsx$/i.test(file.name) ? await parseXlsx(await file.arrayBuffer()) : parseCsv(await file.text());
-          const prompts = rowsToPrompts(rows);
+          // Tags with commas in them ("Growth, Height & Evidence"): one tag each, or a list? Asked before anything is added (1.0.9).
+          const tagInfo = commaTags(rows);
+          let splitTags = true;
+          if (tagInfo.withComma) {
+            const choice = await askTagSplit({ file: file.name, info: tagInfo, count: rowsToPrompts(rows, { splitTags: false }).length });
+            if (!choice) return;
+            splitTags = choice === "split";
+          }
+          const prompts = rowsToPrompts(rows, { splitTags });
           if (!prompts.length) { showToast("No prompts found in that file — make sure column A has your prompts.", "error"); return; }
           await addRows(prompts, "Imported");
         } catch (err) {
@@ -8952,6 +9040,46 @@ function saveBytes(fileName, b64) {
 }
 const fmtMB = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
+/**
+ * "Some tags contain commas" (1.0.9, approved mockup): keep each as one tag, or split at the commas.
+ * @returns {Promise<"keep"|"split"|null>} null when it was cancelled
+ */
+function askTagSplit({ file, info, count }) {
+  return new Promise((resolve) => {
+    document.getElementById("tagsplit-modal-backdrop")?.remove();
+    const backdrop = el("div", { id: "tagsplit-modal-backdrop", className: "modal-backdrop" });
+    const modal = el("div", { className: "modal-content sh-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "ts-title", style: "max-width:560px" });
+    const closeBtn = el("button", { className: "modal-close-btn", type: "button", title: "Close", "aria-label": "Close" }, "×");
+    modal.append(el("div", { className: "modal-header" }, el("div", {}, el("h3", { className: "modal-title", id: "ts-title" }, "Some tags contain commas"),
+      el("p", { className: "muted small" }, `${info.withComma} of the ${info.tagged} tags in ${file} do. How should they be read?`)), closeBtn));
+    const chip = (t) => el("span", { className: "cd-chip" }, t);
+    const sample = String(info.sample || "");
+    const option = (id, title, chips, on) => {
+      const radio = el("input", { type: "radio", name: "tagsplit", id, value: id });
+      radio.checked = on;
+      return el("label", { className: "ts-opt", style: "display:flex;gap:10px;border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer" },
+        radio, el("span", {}, el("b", {}, title), el("span", { className: "cdash", style: "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;background:none;min-height:0" }, ...chips)));
+    };
+    const keep = option("tsKeep", "Keep each as one tag", [chip(sample)], true);
+    const split = option("tsSplit", "Split at commas", sample.split(",").map((t) => chip(t.trim())).filter(Boolean), false);
+    const cancel = el("button", { className: "btn ghost", type: "button" }, "Cancel");
+    const go = el("button", { className: "btn primary", type: "button", id: "tsImport" }, `Import ${count} prompt${count === 1 ? "" : "s"}`);
+    modal.append(el("div", { className: "modal-body sh-body", style: "display:flex;flex-direction:column;gap:12px" }, keep, split,
+      el("div", { style: "display:flex;gap:8px;justify-content:flex-end" }, cancel, go)));
+    backdrop.append(modal);
+    document.body.append(backdrop);
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; obs.disconnect(); close(); resolve(v); };
+    const close = wireModalDismiss(backdrop, modal);
+    // Escape, the backdrop and × all remove the dialog: that is a cancel.
+    const obs = new MutationObserver(() => { if (!backdrop.isConnected) finish(null); });
+    obs.observe(document.body, { childList: true });
+    closeBtn.onclick = () => finish(null);
+    cancel.onclick = () => finish(null);
+    go.onclick = () => finish(split.querySelector("input").checked ? "split" : "keep");
+  });
+}
+
 async function openShareDialog(profile) {
   document.getElementById("share-modal-backdrop")?.remove();
   const backdrop = el("div", { id: "share-modal-backdrop", className: "modal-backdrop" });
@@ -8966,7 +9094,8 @@ async function openShareDialog(profile) {
     el("label", { className: "sh-check" }, raw, el("span", {}, el("b", {}, "Include the raw captures"), el("span", { className: "muted small" }, " · larger, and lets them re-read the answers with a newer CitoSkeleton"))),
     el("div", { className: "sh-way" }, el("h4", { className: "sh-h" }, "As a file"), el("p", { className: "muted small" }, "Send it any way you like. They open it from Campaigns → Import."), fileBtn),
     el("div", { className: "sh-way" }, el("h4", { className: "sh-h" }, "By code"), codeBox),
-    status));
+    status),
+    el("div", { className: "modal-footer dlg-footer" }, (() => { const b = el("button", { className: "btn", type: "button", id: "shClose" }, "Close"); b.onclick = () => closeBtn.click(); return b; })()));
   backdrop.append(modal);
   document.body.append(backdrop);
   const close = wireModalDismiss(backdrop, modal);
@@ -9005,49 +9134,102 @@ async function openShareDialog(profile) {
 async function openImportDialog() {
   document.getElementById("import-modal-backdrop")?.remove();
   const backdrop = el("div", { id: "import-modal-backdrop", className: "modal-backdrop" });
-  const modal = el("div", { className: "modal-content sh-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "im-title" });
+  const modal = el("div", { className: "modal-content sh-modal im-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "im-title", "aria-describedby": "im-sub" });
   const closeBtn = el("button", { className: "modal-close-btn", type: "button", title: "Close", "aria-label": "Close" }, "×");
-  modal.append(el("div", { className: "modal-header" }, el("div", {}, el("h3", { className: "modal-title", id: "im-title" }, "Import a shared campaign"), el("div", { className: "muted small" }, "It's added as a campaign of your own, beside the ones you have. Nothing of yours changes.")), closeBtn));
-  const file = el("input", { type: "file", id: "imFile", accept: ".cito,.json,application/json,application/octet-stream", className: "sh-file" });
-  const status = el("p", { className: "sh-status", role: "status", id: "imStatus" });
-  const codeBox = el("div", { className: "sh-code-box" });
-  modal.append(el("div", { className: "modal-body sh-body" },
-    el("div", { className: "sh-way" }, el("h4", { className: "sh-h" }, "From a file"), el("p", { className: "muted small" }, "A .cito file someone sent you."), file),
-    el("div", { className: "sh-way" }, el("h4", { className: "sh-h" }, "Open a code"), codeBox),
-    status));
+  modal.append(el("div", { className: "modal-header" }, el("div", { className: "dlg-titles" }, el("h3", { className: "modal-title", id: "im-title" }, "Import a shared campaign"), el("p", { className: "dlg-sub", id: "im-sub" }, "It is added as a campaign of your own, beside the ones you have. Nothing you have is changed.")), closeBtn));
+
+  // The file: a drop zone, a real button, and the native input kept out of sight.
+  const file = el("input", { type: "file", id: "imFile", accept: ".cito,.json,application/json,application/octet-stream", className: "dz-input", tabindex: "-1", "aria-hidden": "true" });
+  const pick = el("button", { type: "button", className: "btn", id: "imChoose" }, "Choose file");
+  const dz = el("div", { className: "dz", id: "imDrop" },
+    el("span", { className: "dz-ico", "aria-hidden": "true" }),
+    el("div", { className: "dz-text" }, el("b", {}, "Drop a .cito file here"), el("span", { className: "dz-or" }, "or")),
+    pick, file);
+  dz.querySelector(".dz-ico").innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>';
+  const chosen = el("div", { className: "dz-file", id: "imChosen", hidden: true });
+  const chosenName = el("span", { className: "dz-file-name" });
+  const chosenSize = el("span", { className: "dz-file-size" });
+  const removeBtn = el("button", { type: "button", className: "btn sm ghost", "aria-label": "Remove the chosen file" }, "Remove");
+  chosen.append(el("span", { className: "dz-file-ico", "aria-hidden": "true" }, "▤"), chosenName, chosenSize, removeBtn);
+
+  const status = el("p", { className: "sh-status dlg-status", role: "status", "aria-live": "polite", id: "imStatus" });
+  const prog = el("div", { className: "dlg-progress", hidden: true, role: "progressbar", "aria-label": "Importing" }, el("span", {}));
+  const codeBox = el("div", { className: "sh-code-box im-code" });
+
+  const importBtn = el("button", { className: "btn primary", type: "button", id: "imGo", disabled: true }, "Import");
+  const cancelBtn = el("button", { className: "btn ghost", type: "button", id: "imCancel" }, "Cancel");
+  modal.append(
+    el("div", { className: "modal-body sh-body" },
+      el("section", { className: "dlg-sec", "aria-labelledby": "im-h-file" }, el("h4", { className: "dlg-h", id: "im-h-file" }, "From a file"), dz, chosen),
+      el("section", { className: "dlg-sec", "aria-labelledby": "im-h-code" }, el("h4", { className: "dlg-h", id: "im-h-code" }, "With a share code"), codeBox),
+      prog, status),
+    el("div", { className: "modal-footer dlg-footer" }, cancelBtn, importBtn));
   backdrop.append(modal);
   document.body.append(backdrop);
   const close = wireModalDismiss(backdrop, modal);
-  closeBtn.onclick = close;
-  const done = (r) => {
-    if (!r || !r.ok) { status.textContent = (r && r.error) || "Couldn't import it."; status.className = "sh-status bad"; return; }
-    close();
-    showToast(`Imported ${r.name}: ${plural(r.counts.prompts, "prompt")}, ${plural(r.counts.answers, "answer")}.`);
-    geoActiveId = r.profileId;
-    campaignManageOpen = false;
-    loadGeo();
-  };
-  file.onchange = async () => {
-    const f = file.files && file.files[0];
+  closeBtn.onclick = close; cancelBtn.onclick = close;
+
+  const setStatus = (text, kind) => { status.textContent = text || ""; status.className = `sh-status dlg-status${kind ? " " + kind : ""}`; };
+  const busy = (on) => { prog.hidden = !on; modal.classList.toggle("is-busy", on); importBtn.disabled = on || !picked; };
+  let picked = null;
+  const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const choose = (f) => {
     if (!f) return;
-    status.textContent = "Reading…";
-    status.className = "sh-status";
-    const buf = await f.arrayBuffer();
-    done(await send({ type: "campaign-bundle-import", data: bufToB64(buf) }));
+    if (!/\.(cito|json)$/i.test(f.name)) { setStatus("That is not a .cito file. Choose the file someone sent you, it ends in .cito.", "bad"); return; }
+    picked = f; chosenName.textContent = f.name; chosenSize.textContent = fmtSize(f.size);
+    chosenName.title = f.name; chosen.hidden = false; dz.classList.add("has-file"); importBtn.disabled = false; setStatus("");
+  };
+  const clear = () => { picked = null; file.value = ""; chosen.hidden = true; dz.classList.remove("has-file"); importBtn.disabled = true; setStatus(""); pick.focus(); };
+  pick.onclick = () => file.click();
+  file.onchange = () => choose(file.files && file.files[0]);
+  removeBtn.onclick = clear;
+  dz.tabIndex = -1;
+  ["dragenter", "dragover"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
+  dz.addEventListener("drop", (e) => choose(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]));
+
+  const done = (r) => {
+    busy(false);
+    if (!r || !r.ok) { setStatus((r && r.error) || "Could not import it. Check that it is a campaign file from CitoSkeleton.", "bad"); return; }
+    setStatus(`Imported ${r.name}: ${plural(r.counts.prompts, "prompt")}, ${plural(r.counts.answers, "answer")}.`, "ok");
+    setTimeout(() => {
+      close();
+      showToast(`Imported ${r.name}: ${plural(r.counts.prompts, "prompt")}, ${plural(r.counts.answers, "answer")}.`);
+      geoActiveId = r.profileId;
+      campaignManageOpen = false;
+      loadGeo();
+    }, 600);
+  };
+  importBtn.onclick = async () => {
+    if (!picked) return;
+    busy(true); setStatus("Reading the file…");
+    try {
+      const buf = await picked.arrayBuffer();
+      setStatus("Adding it to your campaigns…");
+      done(await send({ type: "campaign-bundle-import", data: bufToB64(buf) }));
+    } catch (_) { done({ ok: false, error: "Could not read that file." }); }
+  };
+
+  // The code: always shown, disabled with its reason in plain sight when it cannot be used.
+  const input = el("input", { type: "text", id: "imCode", className: "filter sh-code-input", placeholder: "ABCDE-FGHJK", autocomplete: "off", spellcheck: "false", "aria-describedby": "imCodeWhy" });
+  input.setAttribute("aria-label", "Share code");
+  const open = el("button", { className: "btn", type: "button", id: "imOpen" }, "Open code");
+  const why = el("p", { className: "dlg-why", id: "imCodeWhy" });
+  codeBox.append(el("label", { className: "dlg-label", for: "imCode" }, "Share code"), el("div", { className: "sh-code-row" }, input, open), why);
+  const lock = (reason, action) => {
+    input.disabled = true; open.disabled = true; why.textContent = reason; why.classList.add("is-off");
+    if (action) why.append(" ", action);
   };
   const cs = await send({ type: "cloud-status" });
-  if (!cs || !cs.ready) {
-    codeBox.append(el("p", { className: "muted small" }, "Accounts aren't switched on yet. Ask for the file instead."));
-  } else if (!cs.signedIn) {
-    const go = el("button", { className: "btn sm ghost", type: "button" }, "Sign in…");
+  if (!cs || !cs.ready) lock("Share codes are off because accounts are not switched on yet. Use a file instead.");
+  else if (!cs.signedIn) {
+    const go = el("button", { className: "linkbtn", type: "button" }, "Sign in");
     go.onclick = () => { close(); openAccount(); };
-    codeBox.append(el("p", { className: "muted small" }, "Sign in to open a code."), go);
+    lock("Share codes need you to be signed in.", go);
   } else {
-    const input = el("input", { type: "text", id: "imCode", className: "filter sh-code-input", placeholder: "ABCDE-FGHJK", autocomplete: "off", spellcheck: "false", "aria-label": "Share code" });
-    const open = el("button", { className: "btn primary", type: "button" }, "Open");
-    open.onclick = withBusy(open, "Opening…", async () => done(await send({ type: "campaign-share-open", code: input.value })));
+    why.textContent = "A code someone gave you: it opens their campaign as one of yours.";
+    open.onclick = withBusy(open, "Opening…", async () => { busy(true); setStatus("Opening the code…"); done(await send({ type: "campaign-share-open", code: input.value })); });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") open.click(); });
-    codeBox.append(el("div", { className: "sh-code-row" }, input, open));
   }
 }
 
@@ -9077,7 +9259,10 @@ function renderCampaignHead(profile) {
   if (profile.lastRunAt && !inPopup()) send({ type: "geo-run-list", profileId: profile.id }).then((r) => {
     const last = r && r.ok ? (r.runs || [])[0] : null;
     if (!last || last.status === "running") return;
-    lastRunLink.textContent = fmt("{captured} of {expected} captured ›", { captured: last.captured || 0, expected: last.expected || 0 });
+    // Distinct prompt × engine answered (1.0.9): the run's own counter also counts retries and repeats ("841 of 796").
+    const ofRun = ALL_RECORDS.filter((x) => x.geo && x.geo.runId === last.id);
+    const got = ofRun.length ? new Set(ofRun.filter((x) => answerKind(x).id !== "noanswer").map((x) => (x.geo.promptId || x.userPrompt) + "|" + x.platform)).size : Math.min(last.captured || 0, last.expected || 0);
+    lastRunLink.textContent = fmt("{captured} of {expected} captured ›", { captured: got, expected: last.expected || 0 });
     lastRunBit.hidden = false;
   });
 
@@ -9187,17 +9372,15 @@ function renderCampaignHead(profile) {
     inPopup()
       ? el("div", { className: "cp-name" }, el("h1", { id: "cpName" }, profile.name || "Campaign"), el("span", { className: "cp-sub" }, sub))
       : el("div", { className: "cp-name cp-name-pick" }, renderCampaignPicker(profile), el("span", { className: "cp-sub" }, sub, lastRunBit)),
-    inPopup() ? null : missing,
     actions));
 
   const notes = [];
   // The last run's date is in the title line (1.0.6: it was said three times).
   if (due && vol.submissions && !holding) notes.push(el("div", { className: "geo-due" }, "Today's run hasn't happened yet."));
   if (vol.submissions > 60) notes.push(el("div", { className: "warn-box" }, el("span", {}, `${vol.submissions} automated submissions in one run is a lot of activity on one account. Consider splitting your prompts across campaigns or pausing some, and keep an eye on the run rather than leaving it unattended.`)));
-  head.append(...notes);
+  head.append(missing, ...notes);
   // Answers missing from the last finished run (0.78.1): asked again on
   // their engines only, and added to that same run.
-  if (inPopup()) head.append(missing);
   if (!cpLive.live) send({ type: "geo-run-missing", profileId: profile.id }).then((m) => {
     if (!m || !m.ok || !m.count || cpLive.live) return;
     const parts = Object.entries(m.byEngine || {}).filter(([, n]) => n).map(([e, n]) => `${n} on ${atEngineLabel(e)}`);
@@ -9770,7 +9953,7 @@ $("#exportExcel")?.addEventListener("click", () => {
     <body>
       <table border="1">
         <thead>
-          <tr style="background-color: #f1f5f9; color: #0f172a; font-weight: bold;">
+          <tr style="background-color: #f1f5f9; color: #0f172a; font-weight: 600;">
             <th style="width: 150px">Date</th>
             <th style="width: 120px">Platform</th>
             <th style="width: 300px">User Prompt</th>
@@ -11357,7 +11540,7 @@ function pointAggregate(rec) {
     }
   });
   const brands = new Map();
-  (rec.brandMentions || []).forEach((b) => {
+  brandsOf(rec).forEach((b) => {
     // count 0 = "shown but not narrated" — still presence, tracked separately
     const prev = brands.get(b.brand) || { count: 0, shown: false };
     prev.count += b.count || 0;
@@ -11417,8 +11600,8 @@ function renderOverTime(out, ot, { label, own, fmtAt, engineName }) {
     const tiles = el("div", { className: "at-kpis" });
     const tile = (k, v) => tiles.append(el("div", { className: "at-kpi" }, el("span", { className: "at-kpi-k" }, k), el("span", { className: "at-kpi-v" }, v)));
     if (c.you) tile(`${own.name}’s place`, `${c.you.from ? apOrd(c.you.from) : "not mentioned"} → ${c.you.to ? apOrd(c.you.to) : "not mentioned"}`);
-    tile("Cited sites kept", c.kept == null ? "—" : `${c.kept}%`);
-    tile("Cited sites", `+${c.gained} · −${c.lost}`);
+    tile("Cited domains kept", c.kept == null ? "—" : `${c.kept}%`);
+    tile("Cited domains", `+${c.gained} · −${c.lost}`);
     tile("Searches", `${c.searches[0]} → ${c.searches[1]}`);
     if (c.words[0] && c.words[1]) tile("Answer length", `${c.words[0]} → ${c.words[1]} words`);
     s1.append(tiles);
@@ -11459,10 +11642,10 @@ function renderOverTime(out, ot, { label, own, fmtAt, engineName }) {
   }
 
   if (ot.sites.length && ot.runs.length > 1) {
-    const s3 = sec("ot-sites", "Sites cited, run by run", "filled = cited in that run");
+    const s3 = sec("ot-sites", "Domains cited, run by run", "filled = cited in that run");
     const grid = el("div", { className: "at-grid-table ot-sites", role: "table", style: `grid-template-columns: minmax(150px, 1.4fr) repeat(${ot.runs.length}, minmax(34px, 60px)) 96px` });
     const row = (...cells) => el("div", { className: "at-grid-row", role: "row" }, ...cells);
-    grid.append(row(el("span", { role: "columnheader" }, "Site"), ...ot.runs.map((r) => el("span", { role: "columnheader", className: "c", title: fmtAt(r.at) }, `#${r.n}`)), el("span", { role: "columnheader" }, "Trend")));
+    grid.append(row(el("span", { role: "columnheader" }, "Domain"), ...ot.runs.map((r) => el("span", { role: "columnheader", className: "c", title: fmtAt(r.at) }, `#${r.n}`)), el("span", { role: "columnheader" }, "Trend")));
     ot.sites.forEach((x) => grid.append(row(el("span", { role: "rowheader", className: "at-matrix-site" }, x.domain),
       ...x.cells.map((on, i) => el("span", { role: "cell", className: "c", "aria-label": `run ${i + 1}: ${on ? "cited" : "not cited"}` }, el("i", { className: on ? "dot cited" : "dot none" }))),
       el("span", { role: "cell" }, el("span", { className: `ot-trend t-${x.trend.replace(/\s.*$/, "")}` }, x.trend)))));
@@ -12132,7 +12315,7 @@ document.addEventListener("mouseover", (e) => {
     el("p", { className: "fs-lead" }, "It shows which brands and websites the AI engines recommend, and where yours stands. Everything stays on this computer."),
     el("ol", { className: "fs-steps" },
       step(1, "Ask an AI engine anything", "Use ChatGPT, Gemini, Perplexity, Grok or Google AI Mode as you normally do. Each answer is saved here by itself.", abEngineChips(true)),
-      step(2, "Open it here", "Analyze shows what the engine searched, the sites it cited and the brands it mentioned."),
+      step(2, "Open it here", "Analyze shows what the engine searched, the domains it cited and the brands it mentioned."),
       step(3, "Track your brand", "A campaign asks the same questions on every engine and measures your brand against your competitors.", camp),
       step(4, "Optional: the built-in AI", "", aiSlot)),
     el("div", { className: "fs-foot" }, ok));

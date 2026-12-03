@@ -21,6 +21,7 @@
  * real platform limitation (documented in project memory), not a bug here.
  */
 
+import { brandsOf } from "./brandVerdict.js";
 import { tokenizeAnswerMarkup } from "../adapters/chatgpt.js";
 import { ANSWER_TEXT_CAP } from "../schema.js";
 import { computeSearchFunnel } from "./funnel-omitted.js";
@@ -477,7 +478,7 @@ export function buildExportModel(record) {
   // writes (see grok.js's convertGrokCitationMarkers) specifically so it
   // could reuse this renderer rather than needing its own — the underlying
   // shape (a URL-keyed positional marker) is identical for both.
-  const usesCiteMarker = record.platform === "perplexity" || record.platform === "grok";
+  const usesCiteMarker = ["perplexity", "grok", "aio", "aimode", "gemini"].includes(record.platform);
   const rendered = isChatGpt
     ? renderChatGptAnswer(record)
     : usesCiteMarker
@@ -512,7 +513,7 @@ export function buildExportModel(record) {
     truncated: (record.answerText || "").length >= ANSWER_TEXT_CAP,
     sources: record.sources || [],
     fanout: record.fanout || { search: [], shopping: [], image: [] },
-    brandMentions: record.brandMentions || [],
+    brandMentions: brandsOf(record),
     products: record.products || [],
     places: record.places || [],
     entities: record.entities || [],
@@ -544,7 +545,7 @@ export function buildExportModel(record) {
       citedCount: (record.sources || []).filter((x) => x.outcome === "cited").length,
       productCount: (record.products || []).length,
       placeCount: (record.places || []).length,
-      brandCount: (record.brandMentions || []).length,
+      brandCount: brandsOf(record).length,
       extraction: record._extraction || null,
     },
     // Image URLs are hosted externally (images.openai.com / merchant CDNs),
@@ -619,8 +620,8 @@ function renderSourcesSection(model) {
 function renderSnapshotSection(model) {
   const d = model.diagnostics || {};
   const fa = model.fanoutAnalysis || {};
-  const named = (model.brandMentions || []).filter((b) => b.count > 0);
-  const shownOnly = (model.brandMentions || []).length - named.length;
+  const named = brandsOf(model).filter((b) => b.count > 0);
+  const shownOnly = brandsOf(model).length - named.length;
   const omitted = ((model.funnel || {}).omittedBrands || []).length;
   const cells = [
     ["Brands mentioned", String(named.length)],

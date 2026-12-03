@@ -12,6 +12,7 @@
  * exportDoc.js's, built from escaped text plus its own fixed set of tags.
  */
 
+import { brandsOf } from "./brandVerdict.js";
 import { answerKind, knownVendors, searchesView, brandsView, ownBrandFor, yourBrandView, changesView, pagesView, adsView } from "./analyzeView.js";
 import { buildExportModel } from "./exportDoc.js";
 import { computeBrandMatrix, sameBrand } from "./funnel-omitted.js";
@@ -96,7 +97,7 @@ export function answerReport(rec, { previous = null, profiles = [], generatedAt 
     return t && t[1] > 1 ? `${t[1]} of ${productRows.length} cards send buyers to ${t[0]}.` : "";
   })();
 
-  const passagesOf = (name) => ((rec.brandMentions || []).find((m) => sameBrand(m.brand, name)) || {}).passages || [];
+  const passagesOf = (name) => (brandsOf(rec).find((m) => sameBrand(m.brand, name)) || {}).passages || [];
   const brandRows = brands.rows.map((b) => ({
     position: b.position, name: b.name, isYou: b.isYou, count: b.count, shownOnly: b.shownOnly,
     pickedFor: extractBrandAspects(passagesOf(b.name)).slice(0, 2).join(", "),
@@ -121,7 +122,7 @@ export function answerReport(rec, { previous = null, profiles = [], generatedAt 
   const technical = [
     ["Captured", dateTime(rec.capturedAt)],
     ["Engine", `${engine}${rec.model ? ` · ${rec.model}` : ""}`],
-    ["Kind of answer", kind.label],
+    ["Type of answer", kind.label],
     ["Answer length", words ? `${words.toLocaleString(undefined)} words` : "not captured"],
     ["Searched the web", rec.searched || sources.length ? "yes" : "no"],
     ["Pages opened", `${sources.length} (${cited.length} cited)`],

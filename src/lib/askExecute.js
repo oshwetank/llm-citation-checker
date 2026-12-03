@@ -9,6 +9,7 @@
  * (coverage): answers used, turns in scope with no answer or stopped by a
  * usage limit, engines asked for that the scope never ran, the run.
  */
+import { brandsOf } from "./brandVerdict.js";
 import { campaignInsights, brandTrend } from "./insights.js";
 import { usageLimitOf, normName } from "./geo.js";
 import { GLOSSARY } from "./glossary.js";
@@ -18,7 +19,7 @@ import { indexFor, keywordHits, byAnswer } from "./passages.js";
 const answered = (r) => String(r.answerText || "").trim().length > 0;
 const runOf = (r) => (r.geo && r.geo.runId) || r.runId || null;
 const clip = (s, n) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
-const named = (r) => (r.brandMentions || []).filter((m) => m && m.brand && (m.count || 0) > 0).map((m) => m.brand);
+const named = (r) => brandsOf(r).filter((m) => m && m.brand && (m.count || 0) > 0).map((m) => m.brand);
 const MAX_REFS = 8;
 
 export const NOT_RECORDED = "CitoSkeleton records what the AI engines answer: the brands they name, in what order, and the sites they cite or read. It does not see clicks, traffic, impressions, spend or Google rankings, so it can't answer that. It can tell you how often your site is cited, and in which answers.";
@@ -41,7 +42,7 @@ function scoped(records, plan, collectionId) {
     if (s.signedIn && ((r.session && r.session.signedIn) || "unknown") !== s.signedIn) return false;
     // Answers that treat the named brand this way, by the AI labels.
     const stance = Array.isArray(s.stance) ? s.stance[0] : s.stance;
-    if (stance && !(r.brandMentions || []).some((m) => m && m.aiStance === stance && (!plan.subject.brands.length || plan.subject.brands.some((b) => fold(b) === fold(m.brand))))) return false;
+    if (stance && !brandsOf(r).some((m) => m && m.aiStance === stance && (!plan.subject.brands.length || plan.subject.brands.some((b) => fold(b) === fold(m.brand))))) return false;
     return true;
   });
 }

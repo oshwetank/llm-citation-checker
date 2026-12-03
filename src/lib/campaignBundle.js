@@ -126,13 +126,24 @@ export function cleanImportedRecord(r) {
   return rec;
 }
 // The setup, prompts and runs: plain data, addresses checked the same way.
+// A campaign's websites are kept as people type them ("pedanova.com"). scrubUrls
+// blanks anything without http(s), so a shared campaign arrived with no website and
+// no citations (3 Dec 2026). A plain host is not a script address: it is kept.
+const BARE_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>"']*)?$/i;
+function cleanProfile(o) {
+  const c = cleanImported(o);
+  const keep = (to, from) => { if (to && from && !to.url && typeof from.url === "string" && BARE_HOST.test(from.url.trim())) to.url = from.url.trim(); };
+  keep(c.brand, o.brand);
+  if (Array.isArray(c.competitors) && Array.isArray(o.competitors)) c.competitors.forEach((x, i) => keep(x, o.competitors[i]));
+  return c;
+}
 const cleanImported = (o) => { const c = JSON.parse(JSON.stringify(o)); scrubUrls(c); return c; };
 
 // Unpacks with fresh ids. `newId` is injectable for tests.
 export function readBundle(bundle, { newId = () => crypto.randomUUID(), now = Date.now(), name = null } = {}) {
   const b = checkBundle(bundle);
   b.records = b.records.filter((r) => r && typeof r === "object").map(cleanImportedRecord);
-  b.profile = cleanImported(b.profile);
+  b.profile = cleanProfile(b.profile);
   b.prompts = b.prompts.filter((p) => p && typeof p === "object").map(cleanImported);
   b.runs = b.runs.filter((r) => r && typeof r === "object").map(cleanImported);
   b.raws = b.raws.filter((r) => r && typeof r === "object");

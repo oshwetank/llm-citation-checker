@@ -64,13 +64,13 @@ console.log("\na brand named many times in ONE answer is not a top competitor");
   // The distinction the ranking exists for: consistency across answers beats
   // volume inside a single one.
   const records = [
-    rec(1, [{ brand: "Loud", count: 40 }]),
-    rec(2, [{ brand: "Steady", count: 1 }]),
-    rec(3, [{ brand: "Steady", count: 1 }]),
+    rec(1, [{ brand: "Lodvig", count: 40 }]),
+    rec(2, [{ brand: "Stedova", count: 1 }]),
+    rec(3, [{ brand: "Stedova", count: 1 }]),
   ];
   const names = autoCompetitorsFrom(records, profile).map((c) => c.name);
   check("the brand in two answers outranks the one shouted in a single answer",
-    names[0] === "Steady", names.join("|"));
+    names[0] === "Stedova", names.join("|"));
 }
 
 console.log("\na competitor is a brand, not a SKU");
@@ -88,7 +88,7 @@ console.log("\na competitor is a brand, not a SKU");
 
   // …but only a genuine prefix collapses. "Vivid" is not "Vivo", and
   // "Applebee's" is not "Apple".
-  const distinct = autoCompetitorsFrom([rec(1, ["Apple", "Applebees"])], profile);
+  const distinct = autoCompetitorsFrom([rec(1, ["Appelo", "Applenova"])], profile);
   check("a name that merely starts with the same letters stays separate",
     distinct.length === 2, distinct.map((c) => c.name).join("|"));
 }
@@ -198,7 +198,7 @@ console.log("\ndegenerate input never throws");
   check("blank brand names are dropped",
     autoCompetitorsFrom([rec(1, [{ brand: "  ", count: 1 }])], profile).length === 0);
   check("limit is respected",
-    autoCompetitorsFrom([rec(1, ["A", "B", "C", "D"])], profile, 2).length === 2);
+    autoCompetitorsFrom([rec(1, ["Avelto", "Brinda", "Corvex", "Dalmor"])], profile, 2).length === 2);
   check("a zero limit yields nothing",
     autoCompetitorsFrom([rec(1, ["A", "B"])], profile, 0).length === 0);
 }
