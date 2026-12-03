@@ -62,6 +62,7 @@ const PLATFORM_LABELS = {
   perplexity: "Perplexity",
   grok: "Grok",
   aimode: "AI Mode",
+  aio: "AI Overview",
 };
 
 function esc(s) {

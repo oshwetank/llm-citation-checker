@@ -4,10 +4,51 @@
  * and performs Loader auto-submit (only for navigations the worker vouches for).
  */
 (() => {
-  // Google (1.0.6): only AI Mode's pages (/search?udm=50); an ordinary
-  // results page is left alone.
+  // Google (1.0.6): AI Mode's pages (/search?udm=50) are read below. An
+  // ordinary results page (1.0.9) is only read for its AI Overview, here.
   if (/(^|.)google.[a-z.]+$/i.test(location.hostname) && !/(^|.)gemini.google.com$/i.test(location.hostname)
-    && !(location.pathname === "/search" && /[?&]udm=50(?:&|$)/.test(location.search))) return;
+    && !(location.pathname === "/search" && /[?&]udm=50(?:&|$)/.test(location.search))) {
+    if (location.pathname === "/search") watchAiOverview();
+    return;
+  }
+
+  /*
+   * The AI Overview on a results page (1.0.9). It arrives in the page's own
+   * HTML or is written in a moment later, into #m-x-content (clipped behind
+   * "Show more", but all there), with its sources' real URLs in the data
+   * islands inside it. Sent once its text has stopped changing, once per
+   * question and answer. The "All" results only: not Images, News, Shopping
+   * and the rest (tbm= or udm=), where Google writes none.
+   */
+  function watchAiOverview() {
+    const params = new URLSearchParams(location.search);
+    if (!params.get("q") || params.get("tbm") || params.get("udm")) return;
+    const box = () => document.getElementById("m-x-content");
+    const textOf = (el) => String((el && (el.innerText || el.textContent)) || "").replace(/\s+/g, " ").trim();
+    const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+    let last = "", same = 0, sent = false, tries = 0;
+    const tick = () => {
+      if (sent || ++tries > 90) return; // about a minute
+      const el = box();
+      const t = textOf(el);
+      if (t.length < 40) { last = t; same = 0; return void setTimeout(tick, 700); }
+      if (t !== last) { last = t; same = 0; return void setTimeout(tick, 700); }
+      if (++same < 3) return void setTimeout(tick, 700);
+      sent = true;
+      // A page opened again (back, reload) with the same overview isn't a new answer.
+      const key = `cito-aio:${params.get("q")}:${hash(t)}`;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (_) { /* no storage: send */ }
+      try {
+        chrome.runtime.sendMessage({
+          type: "raw-conversation",
+          payload: { url: location.href, reqBody: null, transport: "serp-dom", raw: el.outerHTML, end: "page", capturedAt: Date.now(), pageUrl: location.href },
+        }, () => void chrome.runtime.lastError);
+      } catch (_) { /* the extension was reloaded: this page is cut off */ }
+    };
+    const start = () => setTimeout(tick, 700);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+    else start();
+  }
   // Shared marker published by the MAIN-world script for this page load. Read it
   // LAZILY: both content scripts run at document_start and their relative order
   // across worlds isn't guaranteed, so reading it eagerly can race and silently

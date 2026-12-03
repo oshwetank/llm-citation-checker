@@ -4537,7 +4537,8 @@ function renderAnalyzeLegacy(rec, root) {
     "gemini": "Google Search Tool (Gemini)",
     "perplexity": "Perplexity Search Engine",
     "grok": "Grok X Search Engine",
-    "aimode": "Google AI Mode"
+    "aimode": "Google AI Mode",
+    "aio": "Google AI Overview"
   };
   addTechKv("Tool Name", rec.searched ? (tools[rec.platform] || "Web Search Tool") : "—");
   
@@ -5737,7 +5738,7 @@ const AK_GLYPH = { shopping: "cart", info: "book", local: "pin", images: "image"
 let dbQuery = "";
 let dbScope = { prompts: true, answers: true, fan: true };
 let dbFiltersOpen = false; // the full tab's Filters panel (0.78.0), closed by default
-let dbEngines = { chatgpt: true, gemini: true, perplexity: true, grok: true, aimode: true };
+let dbEngines = { chatgpt: true, gemini: true, perplexity: true, grok: true, aimode: true, aio: true };
 let dbPeriod = null;         // null until picked: the view's default, widened if that would show nothing
 let dbRange = null;          // { from, to } as "YYYY-MM-DD" when the period is "custom"
 let dbRepeat = false;
@@ -8218,7 +8219,7 @@ function renderCampaignSetup(profile, dis) {
     el("div", { className: "cs-block-head" }, engLabelRow));
   const engGrid = el("div", { className: "cs-engine-grid" });
   const startEngines = new Set(start.engines || []);
-  ENGINES.forEach((e) => {
+  ENGINES.filter((e) => !e.captureOnly).forEach((e) => {
     const off = dis || !e.available;
     const tile = el("button", {
       type: "button", className: "cs-engine", disabled: off,
@@ -8385,7 +8386,7 @@ function renderCampaignSetup(profile, dis) {
     };
     const missing = SETUP_REQUIRED.filter((r) => !ok[r.key]);
     titleText.textContent = v.name.trim() || "New campaign";
-    engCount.textContent = tr(`${v.engines.length} of ${ENGINES.length} selected.`);
+    engCount.textContent = tr(`${v.engines.length} of ${ENGINES.filter((e) => !e.captureOnly).length} selected.`);
     if (dis || locked) return missing;
 
     const attempted = setupAttemptedFor === profile.id;
@@ -8519,6 +8520,9 @@ const ENGINE_ICON_SVG = {
   // Google AI Mode (1.0.5): a plain mark (a search glass with a spark), not
   // Google's logo; currentColor, like Grok's.
   aimode: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/><path d="M10 7.5v5M7.5 10h5" stroke-width="1.6"/></svg>`,
+  // Google's AI Overview on a results page (1.0.9): a plain mark too, lines
+  // of text under a spark.
+  aio: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l1.6 3.4L17 8l-3.4 1.6L12 13l-1.6-3.4L7 8l3.4-1.6Z"/><path d="M4 17h16M4 21h10"/></svg>`,
 };
 
 // Builds a fresh element each call — the same node can't be appended in two
@@ -9771,7 +9775,8 @@ $("#exportExcel")?.addEventListener("click", () => {
     gemini: "#fce7f3",
     perplexity: "#fef3c7",
     grok: "#d1fae5",
-    aimode: "#fef3c7"
+    aimode: "#fef3c7",
+    aio: "#ecfccb"
   };
 
   currentFilteredRecs.forEach(r => {
@@ -10806,7 +10811,7 @@ function renderAbout() {
 
 // The capture check (0.73.1): one row per engine with what to do, and a
 // "Refresh" button for a tab cut off from the extension.
-const CAP_ENGINE = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+const CAP_ENGINE = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overview" };
 let capReport = "";
 async function renderCaptureCheck() {
   const rows = $("#capCheckRows");
@@ -11999,7 +12004,7 @@ document.addEventListener("mouseover", (e) => {
  * person should know at once, with the two things that help: refreshing
  * that tab, and the capture report to send us. */
 {
-  const ENGINE_NAME = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode" };
+  const ENGINE_NAME = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overview" };
   const box = document.getElementById("missedBanner");
   const ago = (t) => { const m = Math.max(1, Math.round((Date.now() - t) / 60000)); return m === 1 ? "a minute ago" : `${m} minutes ago`; };
   const draw = (list) => {

@@ -54,6 +54,7 @@ import { adapt as adaptGemini } from "./adapters/gemini.js";
 import { adapt as adaptPerplexity } from "./adapters/perplexity.js";
 import { adapt as adaptGrok } from "./adapters/grok.js";
 import { adapt as adaptAiMode } from "./adapters/aimode.js";
+import { adapt as adaptAio } from "./adapters/aio.js";
 import { adaptPageCopy, isPageCopy } from "./adapters/pageCopy.js";
 import { cleanPrompt } from "./lib/promptText.js";
 import {
@@ -79,6 +80,7 @@ const ADAPTERS = {
   perplexity: adaptPerplexity,
   grok: adaptGrok,
   aimode: adaptAiMode,
+  aio: adaptAio,
 };
 
 const AI_TAB_MATCHES = [
@@ -507,8 +509,12 @@ function platformFromUrl(url) {
   if (/perplexity\.ai|\/api\/sse\/query|\/api\/thread|\/rest\/queries/i.test(u)) return "perplexity";
   if (/grok\.com|x\.com\/i\/grok|app-chat\/conversations/i.test(u)) return "grok";
   if (/chatgpt\.com|chat\.openai\.com|backend-api/i.test(u)) return "chatgpt";
-  // Google AI Mode (1.0.5): its page and its answer requests.
-  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/(?:search|async\/fol)/i.test(u)) return "aimode";
+  // Google AI Mode (1.0.5): its page (/search?udm=50) and its answer requests.
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/async\/fol/i.test(u)) return "aimode";
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/search\b/i.test(u)) {
+    // An ordinary results page (1.0.9): the AI Overview on it.
+    return /[?&]udm=50(?:&|#|$)/.test(u) ? "aimode" : "aio";
+  }
   return "chatgpt";
 }
 
@@ -796,6 +802,8 @@ async function deriveAndStore(rawRow, rawText, settings, { settle = true } = {})
     },
     { tracked: trackedFrom(cfg) }
   );
+  // An AI Overview block with no text in it (1.0.9) reads as nothing.
+  if (!record) return null;
   record.projectId = rawRow.projectId || null;
   record.runId = rawRow.runId || null;
   record.geo = rawRow.geo || null;

@@ -58,6 +58,9 @@ export const ENGINES = [
   { id: "grok", label: "Grok", host: "grok.com", available: true },
   // Google AI Mode (1.0.5): turned on in Settings, which asks Chrome for google.com.
   { id: "aimode", label: "AI Mode", host: "google.com", available: true, beta: true },
+  // Google's AI Overview on an ordinary results page (1.0.9): captured while
+  // browsing, never run by a campaign, so not offered for one.
+  { id: "aio", label: "AI Overview", host: "google.com", available: false, captureOnly: true },
 ];
 
 export const availableEngines = () => ENGINES.filter((e) => e.available);

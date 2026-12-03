@@ -103,8 +103,10 @@ console.log("\nengine registry reflects what can actually run");
     avail.join(",")
   );
   check("claude is not registered at all", !ENGINES.some((e) => e.id === "claude"));
-  check("all 5 registered engines are available (AI Mode, 1.0.5)",
-    ENGINES.filter((e) => e.available).length === 5 && ENGINES.length === 5);
+  check("all 5 campaign engines are available (AI Mode, 1.0.5)",
+    ENGINES.filter((e) => e.available).length === 5 && ENGINES.filter((e) => !e.captureOnly).length === 5);
+  // AI Overview (1.0.9): named for its captures, never offered to a campaign.
+  check("AI Overview is registered capture-only", ENGINES.some((e) => e.id === "aio" && e.captureOnly && !e.available) && !availableEngines().some((e) => e.id === "aio"));
   // A profile requesting an engine that isn't registered must have it
   // silently dropped, not silently kept — this is the save-time backstop
   // for a value that reached makeProfile some other way (a hand-built

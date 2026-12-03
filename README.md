@@ -20,6 +20,9 @@ device unless you choose to share that campaign: the AI runs on your computer.
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.0.9** (3 December 2026): **Google's AI Overview is captured.**
+>   - **An AI Overview on an ordinary Google search is saved**, as its own engine, "AI Overview": the answer, its sources with their real addresses (Google itself links only to redirects), and its product cards. Nothing to switch on; Images, News and the other tabs are left alone, and opening the same page again saves no second copy.
+>   - **The Dashboard's summary strip is gone** from the full tab (the count, "When you asked" and "Kind of answer").
 > - **1.0.8** (29 November 2026): **the campaign dashboard.**
 >   - **A campaign's results open as a dashboard** in the full tab: 21 pages in a side menu that folds away (overview, prompt rankings, gaps, tags, citations, sources, community, impact, products, searches, answer search, head to head, changes, competitive set, stability, funnel, content, surfaces, search intent, social vs web, engine-only sites), with engine logos, filters by run, engine, tag and answer type, and the change since the run before.
 >   - **Sections that need more runs are greyed out**, and say how many more runs open them (2, 3 or 5).

@@ -38,6 +38,19 @@ The store's version was 0.36. 1.0.0 is the first release since; the store pack i
 - **The update test now tests the update.** `test/upgrade-capture.test.mjs` used to load the new build over the old one in the same profile, and Chrome kept running the old service-worker script: every check after the "update" tested the old background. The profile's stored worker scripts are now dropped between the runs (as a store update does) and the test checks that `build-info` answers with this build. CI runs it from v0.80.0 and from v0.36.0 (`--from 4d5a046`).
 - **Help for a first-time user** (`src/lib/onboarding.js`, tested by `getting-started.test` and `onboarding-ui.test`): Get started on the Dashboard (five steps, ticked by what was done; `cito-gs-*` in localStorage), "Based on N answers…" and **What to do next** on a campaign's overview, example prompts in setup (**Fill in examples**), `ui/help.html` (linked from Get started and About), and the welcome guide's **What's changed** step for an update from before 0.80 (`citoUpdatedFrom`, recorded on update by `background.js`). All of it is translated; the language picker marks the five translations beta.
 
+## Release 1.0.9: Google's AI Overview (3 Dec 2026)
+
+Reported by the owner: a normal Google search for "best sneakers for man under 2000" showed an AI Overview, and the tool saved nothing. Both content scripts returned early on every Google page except AI Mode (`/search?udm=50`).
+- `src/content-iso.js` `watchAiOverview()`: on `/search` with a `q=` and no `tbm=` or `udm=`, waits for `#m-x-content` to hold text that stops changing (three reads 0.7 s apart, about a minute at most), then sends its `outerHTML` once as a `raw-conversation` (`transport: "serp-dom"`). A `sessionStorage` key (question and a hash of the text) stops a reload or Back from sending it again. `content-main.js` is unchanged: no network reading on results pages.
+- `src/background.js` `platformFromUrl`: a Google `/search` address without `udm=50` is engine `aio`; `/async/fol…` and `udm=50` stay `aimode`. `ADAPTERS.aio`; `storeCapture` now treats an adapter's `null` as nothing to store.
+- `src/adapters/aio.js`: reads the block with `lib/aiModeStream.js`. It cuts the source list (the first `<ul>` of `data-src-id` cards, keeping its islands) and the citation chips' labels out of the answer; it swaps a source card's site root for the pill's full URL on the same site; and it drops "(around ₹…)" from card names.
+- `lib/aiModeStream.js`: `islands()` also reads the results page's island header, which has one more field (`TAG|||ids|[json]`), and `readIslands()` reads its flat pill (`["<uuid>", null, null, 0, favicon, site, n, url, …]`). AI Mode's own shapes are unchanged (`aimode-stream.test`).
+- `geo.js` `ENGINES` has `aio` with `captureOnly: true` and `available: false`: it is named everywhere, but campaign setup leaves it out, since a campaign can't ask a results page. The label "AI Overview" is in every engine map, and `aio` is in the Dashboard's engine filter.
+- Tests: `aio-overview.test` (unit; synthetic block in `test/helpers/aio-block.mjs`) and `aio-capture.test` (browser: the real extension on a mock results page that writes the overview in two steps). Checked live on 3 Dec 2026 with the owner's query: one record, two sources with real URLs, five product cards.
+- Not done: AI Overviews in campaigns; Google hosts other than www.google.com (the extension has no access to them); an overview Google writes only after a click ("Generate").
+
+The Dashboard's summary strip (total, weeks, kinds of answer) is removed from the full tab, as asked; the popup keeps its one-line summary and kind chips. `dashboard.test` checks the strip is gone.
+
 ## Release 1.0.8: the campaign dashboard (29 Nov 2026)
 
 Built on 1.0.7 (PR #37's branch, merged in), since that is what the owner runs.
