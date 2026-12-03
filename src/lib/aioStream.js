@@ -46,6 +46,13 @@ export function elementWith(html, attr) {
 export function panelStart(html) {
   const h = String(html || "");
   const strip = (s) => decodeEntities(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  // The cards linked only through Google's /goto (live, 29 Nov 2026,
+  // 1.0.10): each list item opens a data-src-id card.
+  const card = h.search(/<li\b[^>]*>\s*<div\b[^>]*\bdata-src-id=/);
+  if (card > 0) {
+    const ul = h.lastIndexOf("<ul", card);
+    return ul >= 0 && card - ul < 600 ? ul : card;
+  }
   for (const m of h.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)) {
     const aria = (m[0].match(/\baria-label="([^"]{12,})"/) || [])[1];
     const href = (m[0].match(/\bhref="([^"]+)"/) || [])[1];

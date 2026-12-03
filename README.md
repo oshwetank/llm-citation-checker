@@ -20,6 +20,9 @@ device unless you choose to share that campaign: the AI runs on your computer.
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.0.10** (3 December 2026): **AI Overviews from your own searches, and a lighter Dashboard.**
+>   - **An AI Overview on a Google search you make yourself is saved**, under AI Overviews, like a campaign's: the answer, its sources and its product cards. Overviews that link their sources through Google's own redirects now keep the real addresses, in campaigns too. Only the overview is read, never the results; the "All" results only; opening the same page again saves no second copy.
+>   - **The Dashboard's summary strip is gone** from the full tab (the count, "When you asked" and "Kind of answer"). The popup keeps its one-line summary.
 > - **1.0.8** (29 November 2026): **the campaign dashboard, and Google AI Overviews.**
 >   - **Google AI Overviews, the sixth engine (beta).** Campaigns read the overview box Google shows above its results. A search where Google showed no overview says "no overview", and isn't counted as missing. New campaigns, and campaigns made before, include it and AI Mode from their next run.
 >   - **A campaign's results open as a dashboard** in the full tab: 22 pages in a side menu that folds away (overview, prompt rankings, gaps, tags, citations, sources, community, impact, products, searches, answer search, head to head, run vs run, runs & setup changes, competitive set, stability, funnel, content, surfaces, search intent, social vs web, engine-only sites), with engine logos, filters by run, engine, tag and answer type, and the change since the run before. Sections that need more runs are greyed out and say how many more runs open them. The popup keeps the compact board.

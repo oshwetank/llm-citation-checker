@@ -25,9 +25,11 @@ const clean = (u) => String(u).replace(/#:~:text=.*$/, "");
 export function islands(html) {
   const out = [];
   let errors = 0;
-  for (const m of String(html || "").matchAll(/<!--([A-Za-z0-9]{5,8})\|([^|]*)\|([^|]*)\|(\[[\s\S]*?\])-->/g)) {
-    if (m[4] === "[]") continue;
-    try { out.push({ tag: m[1], json: JSON.parse(decodeEntities(m[4])) }); } catch (_) { errors++; }
+  // AI Mode: TAG|ids|ids|[json]. An AI Overview on a results page (1.0.10,
+  // live 29 Nov 2026) has one field more: TAG|||ids|[json].
+  for (const m of String(html || "").matchAll(/<!--([A-Za-z0-9]{5,8})((?:\|[^|<>[]*){2,3})\|(\[[\s\S]*?\])-->/g)) {
+    if (m[3] === "[]") continue;
+    try { out.push({ tag: m[1], json: JSON.parse(decodeEntities(m[3])) }); } catch (_) { errors++; }
   }
   return { islands: out, errors };
 }
@@ -45,6 +47,11 @@ export function readIslands(list) {
     // An inline citation pill: ["<uuid>", [title, snippet, favicon, …, url]]
     if (typeof a[0] === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(a[0]) && Array.isArray(a[1]) && typeof a[1][0] === "string") {
       const url = a[1].find((x) => isExternal(x) && !/favicon/i.test(x));
+      if (url) pills.add(clean(url));
+    }
+    // The results page's pill is flat (1.0.10): ["<uuid>", null, null, 0, favicon, site, n, url, …]
+    if (typeof a[0] === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(a[0]) && a[1] == null && a.length >= 8) {
+      const url = a.find((x) => isExternal(x) && !/favicon/i.test(x));
       if (url) pills.add(clean(url));
     }
     // A product card: [1, null, [title, shoppingImage, price, null, rating], …]
