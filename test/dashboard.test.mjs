@@ -188,8 +188,8 @@ try {
     check("and how often it was asked", shop[0] && /asked 2×/.test(shop[0].muted), shop[0] && shop[0].muted);
     const g = await page.evaluate(() => [...document.querySelectorAll("#dashboard .db-group-h")].map((h) => h.textContent));
     check("rows are grouped by day, today first", /^Today/.test(g[0] || ""), g.join(" | "));
-    const s = await page.evaluate(() => ({ total: document.querySelector(".db-total-n")?.textContent, weeks: document.querySelectorAll(".db-week").length, kinds: document.querySelectorAll(".db-kindbtn").length }));
-    check("a total, eight weeks of bars and six kinds of answer", Number(s.total) >= 2 && s.weeks === 8 && s.kinds === 6, JSON.stringify(s));
+    // 1.0.10: the summary strip (count, weeks, kinds) was removed from the full tab.
+    check("no summary strip above the list", await page.evaluate(() => !document.querySelector("#dashboard .db-summary, #dashboard .db-strip")));
   }
 
   console.log("\nSearch: prompts, the engines' searches, the answers");
@@ -198,7 +198,6 @@ try {
     const rows = await rowsNow();
     check("a word in a prompt finds it", rows.length >= 1 && rows.every((r) => /smartphone/i.test(r.text)), rows.map((r) => r.text).join(" | "));
     check("the match is highlighted", await page.evaluate(() => !!document.querySelector(".db-row mark.db-hit")));
-    check("the total says what matched", await page.evaluate(() => /match “smartphone”/.test(document.querySelector(".db-total-l")?.textContent || "")));
     await type(words.fanWord);
     const f = ours(await rowsNow());
     check("a word only an engine searched for finds the prompt", f.length === 1 && f[0].text === LOCAL && /An engine searched/.test(f[0].muted), JSON.stringify(f));
@@ -225,22 +224,11 @@ try {
     const r = ours(await rowsNow());
     check("ChatGPT off: the ChatGPT-only prompt goes, the one Gemini answered stays", r.length === 1 && r[0].text === SHOP, r.map((x) => x.text).join(" | "));
     await page.evaluate(() => [...document.querySelectorAll(".db-chip.engine")].find((b) => /ChatGPT/.test(b.textContent))?.click());
-    await page.evaluate(() => [...document.querySelectorAll(".db-kindbtn")].find((b) => /Local/.test(b.textContent))?.click());
-    await page.waitForTimeout(300);
-    const k = await rowsNow();
-    check("a kind of answer picked shows only that kind", k.length >= 1 && k.every((x) => x.text === LOCAL || !ours([x]).length) && ours(k).length === 1 && ours(k)[0].text === LOCAL, k.map((x) => x.text).join(" | "));
-    await page.evaluate(() => [...document.querySelectorAll(".db-kindbtn")].find((b) => /Local/.test(b.textContent))?.click());
     await page.evaluate(() => [...document.querySelectorAll(".db-seg-btn")].find((b) => b.textContent === "Today")?.click());
     await page.waitForTimeout(300);
     const t = ours(await rowsNow());
     check("Today keeps today's prompts", t.length === 2, t.length);
     await page.evaluate(() => [...document.querySelectorAll(".db-seg-btn")].find((b) => b.textContent === "All time")?.click());
-    await page.evaluate(() => [...document.querySelectorAll(".db-week")].pop()?.click());
-    await page.waitForTimeout(300);
-    const w = await page.evaluate(() => ({ pressed: document.querySelector(".db-week:last-child")?.getAttribute("aria-pressed"), hint: document.querySelector(".db-when-box .db-muted")?.textContent || "" }));
-    check("clicking this week's bar picks the week", w.pressed === "true" && /Week of/.test(w.hint), JSON.stringify(w));
-    await page.evaluate(() => [...document.querySelectorAll(".db-week")].pop()?.click());
-
     // A custom span of days (0.60.2, asked for).
     await page.evaluate(() => [...document.querySelectorAll(".db-seg-btn")].find((b) => b.textContent === "Custom…")?.click());
     await page.waitForTimeout(300);

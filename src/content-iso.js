@@ -10,8 +10,49 @@
   // opened it (its markers, or this tab already a run's tab): your own
   // searches are never read.
   const runSearch = location.pathname === "/search" && (/[?&]lcfc=1(?:&|$)/.test(location.search) || (() => { try { return !!sessionStorage.getItem("lcfcFired"); } catch (_) { return false; } })());
+  // 1.0.10, asked for by the owner ("in a normal Google search … the tool
+  // was not able to record" the overview): your own searches' AI Overviews
+  // are saved too, read off the page as a run reads them (below). Only the
+  // overview box is read, never the results; nothing is sent without one.
   if (/(^|.)google.[a-z.]+$/i.test(location.hostname) && !/(^|.)gemini.google.com$/i.test(location.hostname)
-    && !(location.pathname === "/search" && /[?&]udm=50(?:&|$)/.test(location.search)) && !runSearch) return;
+    && !(location.pathname === "/search" && /[?&]udm=50(?:&|$)/.test(location.search)) && !runSearch) {
+    if (location.pathname === "/search") watchOwnOverview();
+    return;
+  }
+
+  /*
+   * An AI Overview on a search you made yourself (1.0.10): the "All" results
+   * only (no tbm= or udm=, where Google writes none). The box,
+   * [data-scope-id="turn"][data-aioc], is sent once its text has stopped
+   * growing (five reads 0.7 s apart, about a minute at most), as a run sends
+   * it ("aio-dom"), once per question and answer: Back or a reload of the
+   * same page sends nothing new.
+   */
+  function watchOwnOverview() {
+    const params = new URLSearchParams(location.search);
+    if (!params.get("q") || params.get("tbm") || params.get("udm")) return;
+    const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+    let len = -1, stable = 0, tries = 0;
+    const tick = () => {
+      if (++tries > 90) return;
+      const box = document.querySelector('[data-scope-id="turn"][data-aioc]');
+      const text = box ? String(box.innerText || "") : "";
+      if (text.length <= 40) { len = -1; stable = 0; return void setTimeout(tick, 700); }
+      if (text.length !== len) { len = text.length; stable = 0; return void setTimeout(tick, 700); }
+      if (++stable < 5) return void setTimeout(tick, 700);
+      const key = `cito-aio:${params.get("q")}:${hash(text)}`;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (_) { /* no storage: send */ }
+      try {
+        chrome.runtime.sendMessage({
+          type: "raw-conversation",
+          payload: { url: location.href, reqBody: null, transport: "aio-dom", raw: box.outerHTML, end: "page", capturedAt: Date.now(), pageUrl: location.href },
+        }, () => void chrome.runtime.lastError);
+      } catch (_) { /* the extension was reloaded: this page is cut off from it */ }
+    };
+    const start = () => setTimeout(tick, 700);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+    else start();
+  }
   // Shared marker published by the MAIN-world script for this page load. Read it
   // LAZILY: both content scripts run at document_start and their relative order
   // across worlds isn't guaranteed, so reading it eagerly can race and silently
