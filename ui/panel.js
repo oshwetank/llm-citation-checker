@@ -6234,32 +6234,8 @@ function renderDashboardImpl() {
         el("span", { className: "db-muted" }, ` · ${t.answers} answer${t.answers === 1 ? "" : "s"}${t.kindLine ? ` · ${t.kindLine}` : ""}`)),
       bars);
     wrap.append(sum);
-  } else {
-    const total = el("div", { className: "db-total" },
-      el("div", { className: "db-total-n" }, String(t.prompts)),
-      el("div", { className: "db-total-l" }, totalLabel),
-      el("div", { className: "db-muted" }, `${t.answers} answer${t.answers === 1 ? "" : "s"} on ${t.engines} engine${t.engines === 1 ? "" : "s"}`),
-      el("div", { className: "db-muted" }, span));
-    const when = el("div", { className: "db-when-box" },
-      el("div", { className: "db-box-head" }, el("h2", { className: "db-h" }, "When you asked"), el("span", { className: "db-muted" }, dbWeek ? `Week of ${shortDate(dbWeek)} · click again to clear` : "Click a week to see only those prompts")),
-      bars);
-    const kindBox = el("div", { className: "db-kinds" },
-      el("div", { className: "db-box-head" }, el("h2", { className: "db-h" }, "Kind of answer"), el("span", { className: "db-muted" }, "click to filter")));
-    const stack = el("div", { className: "db-stack", role: "img", "aria-label": KINDS.map((k) => `${v.kindCounts[k.id] || 0} ${tr(k.label)}`).join(", ") });
-    KINDS.forEach((k) => { const n = v.kindCounts[k.id] || 0; if (n) stack.append(el("span", { className: `k-${k.id}${v.anyKind && !dbKinds[k.id] ? " dim" : ""}`, style: `flex:${n} 1 0`, title: `${k.label} · ${n}` })); });
-    const kl = el("div", { className: "db-kindlist" });
-    KINDS.forEach((k) => {
-      const n = v.kindCounts[k.id] || 0;
-      const on = !!dbKinds[k.id];
-      const b = el("button", { className: `db-kindbtn k-${k.id}${on ? " on" : ""}${n ? "" : " zero"}`, type: "button", "aria-pressed": on ? "true" : "false" },
-        el("span", { className: "db-kind-ic" }, glyphEl(AK_GLYPH[k.id], 14)), el("span", { className: "db-kind-l" }, k.label), el("span", { className: "db-n" }, String(n)));
-      b.onclick = () => { dbKinds = { ...dbKinds, [k.id]: !on }; renderDashboard(); };
-      kl.append(b);
-    });
-    kindBox.append(stack, kl);
-    // One strip, not three tall cards (0.78.0).
-    wrap.append(el("section", { className: "db-summary db-strip db-card", "aria-label": "Summary" }, total, when, kindBox));
   }
+  // 1.0.9: the full tab's summary strip (count, weeks, kinds) is gone, as asked.
 
   /* --- the list --- */
   const list = el("section", { className: "db-card db-list", "aria-label": "Your prompts" });
