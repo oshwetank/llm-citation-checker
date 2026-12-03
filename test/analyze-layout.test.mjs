@@ -167,7 +167,7 @@ try {
       const heights = rows.map((r) => Math.round(r.getBoundingClientRect().height));
       return {
         rows: rows.length,
-        backRows: back.querySelectorAll(".at-backing-row:not(.dropped)").length,
+        backRows: back.querySelectorAll(".at-src-row:not(.head):not(.dropped)").length,
         quotes: document.querySelectorAll("#analyze .at-main .brand-quote, #analyze .at-main blockquote").length,
         ordinals: rows.filter((r) => /^\d+$/.test(r.querySelector(".at-rank")?.textContent || "")).length,
         counts: rows.filter((r) => /^×\d+$/.test(r.querySelector(".at-glance-n")?.textContent || "")).length,

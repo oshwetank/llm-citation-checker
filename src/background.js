@@ -15,6 +15,8 @@
 import { probeIsRead } from "./lib/geminiChannel.js";
 import { createAiService } from "./aiService.js";
 import { db } from "./lib/db.js";
+import { toLight } from "./lib/recordLight.js";
+import { runPhase, canRun } from "./lib/runPhase.js";
 import {
   turnBudgetMs, legEta, runTookMs, INTER_PROMPT_MIN_MS, INTER_PROMPT_MAX_MS, nextGapMs,
   CONCURRENT_TABS_PER_ENGINE, tabsForEngine, LEG_START_STAGGER_MS, shardPrompts,
@@ -268,9 +270,13 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   const url = info.url || (tab && tab.url) || "";
   if (!loader.running || !/^https:\/\/www\.google\.[a-z.]+\/sorry\//i.test(url)) return;
   const found = legForTab(tabId);
-  if (!found || found.plat !== "aimode") return;
-  logEvent("run:captcha:aimode", "turn", "Google asked to confirm you're not a robot", { platform: "aimode", runId: loader.runId });
-  pauseForLimit("aimode", "Google asked to confirm you're not a robot", { manual: true }).catch((e) => logErr("aimode:captcha", e));
+  if (!found || (found.plat !== "aimode" && found.plat !== "aio")) return;
+  // Both Google engines wait for the person: the check is for the whole of Google.
+  for (const plat of ["aimode", "aio"]) {
+    if (!loader.platforms || !loader.platforms[plat]) continue;
+    logEvent(`run:captcha:${plat}`, "turn", "Google asked to confirm you're not a robot", { platform: plat, runId: loader.runId });
+    pauseForLimit(plat, "Google asked to confirm you're not a robot", { manual: true }).catch((e) => logErr(`${plat}:captcha`, e));
+  }
 });
 
 // Whether a message from an engine page is dropped because capture is
@@ -431,8 +437,30 @@ async function importCampaignBundle(bundle, { from = "" } = {}) {
   return { ok: true, profileId: out.profile.id, name: out.profile.name, counts: { prompts: out.prompts.length, runs: out.runs.length, answers: out.records.length } };
 }
 
+/* AI Mode and AI Overviews join every campaign made before them (1.0.8,
+ * approved 29 Nov 2026: "I need the AI Mode and AIO to appear … I don't want
+ * to switch it on"). Once, from each campaign's next run; earlier runs keep
+ * the engines they had, and run-vs-run compares the engines both runs had. */
+const GOOGLE_ENGINES_KEY = "googleEnginesAdded108";
+async function addGoogleEnginesOnce() {
+  const got = await chrome.storage.local.get(GOOGLE_ENGINES_KEY);
+  if (got[GOOGLE_ENGINES_KEY]) return;
+  for (const p of await db.getAll("profiles")) {
+    const engines = Array.isArray(p.engines) ? p.engines : [];
+    const add = ["aimode", "aio"].filter((e) => !engines.includes(e));
+    if (!add.length) continue;
+    const next = [...engines, ...add];
+    // Logged like any setup change, so Runs & setup changes shows when they joined.
+    const changes = p.locked ? [...(p.changes || []), { at: Date.now(), kind: "engines", detail: `${engines.join(", ")} → ${next.join(", ")}` }] : p.changes;
+    await db.put("profiles", { ...p, engines: next, changes });
+  }
+  await chrome.storage.local.set({ [GOOGLE_ENGINES_KEY]: Date.now() });
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
   if (details && details.reason === "update") repairOnce().catch((e) => logErr("repair", e));
+  if (details && details.reason === "update") addGoogleEnginesOnce().catch((e) => logErr("addGoogleEngines", e));
+  if (details && details.reason === "update") startRedetect().catch((e) => logErr("redetect", e));
   // An update or reload of the extension is the same browser session: its
   // tabs keep their ids. Chrome clears session storage all the same, so the
   // run's session nonce no longer matched and a run in flight was restored
@@ -509,12 +537,11 @@ function platformFromUrl(url) {
   if (/perplexity\.ai|\/api\/sse\/query|\/api\/thread|\/rest\/queries/i.test(u)) return "perplexity";
   if (/grok\.com|x\.com\/i\/grok|app-chat\/conversations/i.test(u)) return "grok";
   if (/chatgpt\.com|chat\.openai\.com|backend-api/i.test(u)) return "chatgpt";
-  // Google AI Mode (1.0.5): its page (/search?udm=50) and its answer requests.
-  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/async\/fol/i.test(u)) return "aimode";
-  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/search\b/i.test(u)) {
-    // An ordinary results page (1.0.9): the AI Overview on it.
-    return /[?&]udm=50(?:&|#|$)/.test(u) ? "aimode" : "aio";
-  }
+  // Google AI Mode (1.0.5): its page and its answer requests. AI Overviews
+  // (1.0.8): an ordinary results page (no udm=50) and its /async/folsrch.
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/async\/folsrch/i.test(u)) return "aio";
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/search\b/i.test(u) && !/[?&]udm=50(?:&|$)/.test(u)) return "aio";
+  if (/^https?:\/\/(?:www\.)?google\.[a-z.]+\/(?:search|async\/fol)/i.test(u)) return "aimode";
   return "chatgpt";
 }
 
@@ -802,8 +829,6 @@ async function deriveAndStore(rawRow, rawText, settings, { settle = true } = {})
     },
     { tracked: trackedFrom(cfg) }
   );
-  // An AI Overview block with no text in it (1.0.9) reads as nothing.
-  if (!record) return null;
   record.projectId = rawRow.projectId || null;
   record.runId = rawRow.runId || null;
   record.geo = rawRow.geo || null;
@@ -1188,7 +1213,23 @@ async function readCitedPages(captureId, { force = false, manual = false } = {})
  * under the earliest copy's id; the copies it absorbed are dropped from
  * "derived". Every raw copy stays, so a reprocess rebuilds the same merge,
  * and deleting or pruning the record removes them with it (dropCapture). */
-async function settleSameAnswer(record) {
+/* One at a time (1.0.8). Two copies of a ChatGPT answer stored 2 s apart
+ * (live run, 28 Nov 2026) each looked for the other before it was written,
+ * so both stayed. In turn, the second finds the first. A record an earlier
+ * settle already folded away comes back as the record that holds it. */
+let settleChain = Promise.resolve();
+function settleSameAnswer(record) {
+  const run = settleChain.then(async () => {
+    if (record && record.captureId && !(await db.get("derived", record.captureId))) {
+      const near = await db.getByTimeRange("derived", (record.capturedAt || 0) - SAME_ANSWER_WINDOW_MS, (record.capturedAt || 0) + SAME_ANSWER_WINDOW_MS);
+      return near.find((r) => (r.mergedFrom || []).includes(record.captureId)) || record;
+    }
+    return settleSameAnswerNow(record);
+  });
+  settleChain = run.catch(() => {});
+  return run;
+}
+async function settleSameAnswerNow(record) {
   const key = answerKey(record);
   if (!key || !record.capturedAt) return record;
   // A reply id joins copies however far apart (lib/sameAnswer.js).
@@ -1294,6 +1335,50 @@ async function reprocessSignedOutChatGpt() {
   }
   logEvent("repair:signed-out-chatgpt", "capture", `read ${n} signed-out ChatGPT captures again`, { count: n });
   return n;
+}
+
+/* Old answers read again with this version's rules (1.0.8). One message
+ * that re-read all 9,000-odd captures ran past the 5 minutes Chrome gives a
+ * worker for one event and never finished, so old answers kept brands like
+ * "Weight" and shop names. Now the minute heartbeat reads them in slices of
+ * about 40 s, oldest first, keeps its place in storage, and waits while a
+ * campaign run is going. Started once by the update to 1.0.8. */
+const REDETECT_KEY = "redetect108";
+const REDETECT_SLICE_MS = 40000;
+async function startRedetect() {
+  const got = await chrome.storage.local.get(REDETECT_KEY);
+  if (got[REDETECT_KEY]) return;
+  await chrome.storage.local.set({ [REDETECT_KEY]: { cursor: 0, startedAt: Date.now(), done: false } });
+  redetectTick().catch((e) => logErr("redetect", e));
+}
+let redetecting = false;
+async function redetectTick() {
+  if (redetecting) return;
+  const got = await chrome.storage.local.get(REDETECT_KEY);
+  const st = got[REDETECT_KEY];
+  if (!st || st.done) return;
+  const snap = (await chrome.storage.local.get(LOADER_STATE_KEY))[LOADER_STATE_KEY];
+  if (snap && snap.running) return; // a run's answers come first
+  redetecting = true;
+  try {
+    const settings = await getSettings();
+    const timed = await db.getAllKeysSortedByTime("raw", Number.MAX_SAFE_INTEGER);
+    const seen = new Set(timed);
+    const ids = [...timed, ...(await db.getAllKeys("raw")).filter((k) => !seen.has(k))];
+    const t0 = Date.now();
+    let i = st.cursor || 0;
+    for (; i < ids.length && Date.now() - t0 < REDETECT_SLICE_MS; i++) {
+      try { const row = await db.get("raw", ids[i]); if (row) await deriveAndStore(row, undefined, settings); } catch (_) { /* keep going */ }
+    }
+    const done = i >= ids.length;
+    await chrome.storage.local.set({ [REDETECT_KEY]: { ...st, cursor: i, total: ids.length, done, ...(done ? { finishedAt: Date.now() } : {}) } });
+    if (done) {
+      logEvent("repair:redetect108", "capture", `read ${ids.length} stored captures again with 1.0.8's rules`, { count: ids.length });
+      broadcast({ type: "capture-updated" });
+    }
+  } finally {
+    redetecting = false;
+  }
 }
 
 async function reprocessAll() {
@@ -1433,7 +1518,21 @@ async function ensureSessionNonce() {
 
 let loader = newLoaderState();
 function newLoaderState() {
-  return { running: false, paused: false, options: {}, done: 0, errors: 0, total: 0, platforms: {}, runId: null, interrupted: null };
+  return { running: false, paused: false, options: {}, done: 0, errors: 0, total: 0, platforms: {}, runId: null, interrupted: null, controlSeq: 0 };
+}
+// True from the moment a start is accepted until it has started or given up
+// (ISM-01): `running` only turns on after the sign-in check, so without this
+// a second start could pass the check while the first was still waiting.
+let loaderStarting = false;
+function loaderPhase() {
+  const legsPaused = Object.values(loader.platforms || {}).some((pd) => pd.legs.some((l) => l.paused));
+  return runPhase({ running: loader.running, paused: loader.paused, starting: loaderStarting, interrupted: loader.interrupted, legsPaused });
+}
+// A leg's dispatch is out of date once the run was paused, stopped or
+// replaced, its engine sat out, or a newer dispatch for the same leg began
+// (ISM-01). loaderRunLeg checks this after every wait, before it sends.
+function legDispatchStale(L, leg, seq) {
+  return loader !== L || !L.running || L.paused || !!leg.paused || leg.dispatchSeq !== seq;
 }
 
 // The window a resumed run's new tabs open in: its own private window when it
@@ -1630,6 +1729,8 @@ chrome.alarms?.onAlarm?.addListener((alarm) => {
     heartbeatTick().catch((err) => logErr("heartbeatTick", err));
     // Answers left in the AI queue by a closed browser are picked up again.
     aiSvc.kick();
+    // Old answers read again with 1.0.8's rules, a slice a minute.
+    redetectTick().catch((err) => logErr("redetect", err));
   }
 });
 
@@ -2132,6 +2233,7 @@ function engineBaseUrl(plat) {
   if (plat === "perplexity") return "https://www.perplexity.ai/";
   if (plat === "grok") return "https://grok.com/";
   if (plat === "aimode") return "https://www.google.com/search?udm=50";
+  if (plat === "aio") return "https://www.google.com/search";
   return "https://chatgpt.com/";
 }
 
@@ -2144,6 +2246,7 @@ const ENGINE_HOSTS = {
   perplexity: ["perplexity.ai", "www.perplexity.ai"],
   grok: ["grok.com", "x.com"],
   aimode: ["www.google.com", "google.com"],
+  aio: ["www.google.com", "google.com"],
 };
 
 /**
@@ -2221,6 +2324,9 @@ async function resumeFromSnapshot(snap) {
     }
   }
 
+  // A new run started while the saved one was being read: the saved run
+  // must not replace it (ISM-01).
+  if (loader.running || loaderStarting) return;
   loader = {
     running: true,
     paused: restarted ? true : !!snap.paused,
@@ -2683,6 +2789,8 @@ async function loaderRunLeg(plat, leg) {
   // while its sibling platform's legs (a different account) keep going.
   // loader-resume clears this and calls loaderRunLeg again explicitly.
   if (leg.paused) return;
+  const L = loader;
+  const seq = leg.dispatchSeq = (leg.dispatchSeq || 0) + 1;
 
   clearWatchdog(leg);
 
@@ -2705,6 +2813,9 @@ async function loaderRunLeg(plat, leg) {
   // silently replaced by the next scheduled prompt. See checkTabOwnership's
   // header for why loader-verify alone doesn't cover this.
   const ownership = await checkTabOwnership(plat, leg);
+  // Paused, stopped or superseded while the tab was being checked: this
+  // prompt stays unsent (ISM-01).
+  if (legDispatchStale(L, leg, seq)) return;
   if (!ownership.ok) {
     if (ownership.reason === "tab_closed") {
       if (await replaceLegTab(plat, leg)) { retryTurn(plat, leg, "its tab was closed; a new one took over"); return; }
@@ -2733,6 +2844,7 @@ async function loaderRunLeg(plat, leg) {
       chrome.tabs.remove(old).catch(() => {});
       logEvent(`run:fresh-tab:${plat}`, "turn", `a fresh ${plat} tab after ${tabRecycleEvery(plat)} prompts`, { platform: plat, runId: loader.runId });
     } catch (_) { leg.turnsInTab = 0; }
+    if (legDispatchStale(L, leg, seq)) return;
   }
   leg.turnsInTab = (leg.turnsInTab || 0) + 1;
 
@@ -2749,6 +2861,7 @@ async function loaderRunLeg(plat, leg) {
   leg.inFlightIdx = leg.idx;
   leg.streamExtensions = 0;
   await persistLoaderState();
+  if (legDispatchStale(L, leg, seq)) { leg.turnsInTab--; return; }
 
   const search = plat === "chatgpt" && loader.options.forceSearch ? "&lcfcsearch=1" : "";
   // Gemini gets the question in lcfcq, which it doesn't read (1.0.5). From
@@ -2759,7 +2872,7 @@ async function loaderRunLeg(plat, leg) {
   const qKey = plat === "gemini" ? "lcfcq" : "q";
   const base = engineBaseUrl(plat);
   const url = `${base}${base.includes("?") ? "&" : "?"}${qKey}=${q}&lcfc=1&lcfctok=${leg.token}${search}`;
-  if (plat === "aimode") leg.sentTimes = [...(leg.sentTimes || []).filter((t) => Date.now() - t < 3600000), Date.now()];
+  if (plat === "aimode" || plat === "aio") leg.sentTimes = [...(leg.sentTimes || []).filter((t) => Date.now() - t < 3600000), Date.now()];
 
   // Marks how long to IGNORE this tab's own navigation events for — see the
   // chrome.tabs.onUpdated listener below for why this has to be time-based
@@ -2974,7 +3087,24 @@ chrome.tabs.onUpdated?.addListener((tabId, changeInfo) => {
   }, RELOAD_VERIFY_WAIT_MS);
 });
 
+// One start at a time (ISM-01). The claim is taken before the first wait, so
+// a second start (a double-click, or the queue starting the next campaign
+// 3 s after a run ends) is refused while the first is still checking
+// sign-in, instead of both passing the `running` check below and the later
+// `loader = newLoaderState()` orphaning the other run's tabs and watchdogs.
 async function loaderStart(prompts, options) {
+  if (!canRun(loaderPhase(), "start")) {
+    return { ok: false, busy: true, error: "A run is already in progress. Wait for it to finish, or stop it, before starting another." };
+  }
+  loaderStarting = true;
+  try {
+    return await loaderStartClaimed(prompts, options);
+  } finally {
+    loaderStarting = false;
+  }
+}
+
+async function loaderStartClaimed(prompts, options) {
   // Guard against a second run stomping the first: `loader` is one shared
   // in-memory object, so without this a double-click on "Start run" (or any
   // other overlapping loader-start/geo-run-start call while one is already
@@ -2984,7 +3114,7 @@ async function loaderStart(prompts, options) {
   // "2 prompts run together" could happen: not just a service-worker
   // restart race (Phase 1), but two starts landing in the same live worker.
   if (loader.running) {
-    return { ok: false, error: "A run is already in progress. Wait for it to finish, or stop it, before starting another." };
+    return { ok: false, busy: true, error: "A run is already in progress. Wait for it to finish, or stop it, before starting another." };
   }
   const clean = (prompts || []).map((p) => String(p).trim()).filter(Boolean);
   if (!clean.length) return { ok: false, error: "No prompts provided." };
@@ -3226,6 +3356,82 @@ async function queueAutoRetry() {
     logEvent("run:auto-retry", "turn", `queued the missing answers of "${profile.name || geo.profileId}" to be asked once more`, { profileId: geo.profileId, runId: geo.runId });
   } catch (e) { logErr("run:auto-retry", e); }
 }
+// Resume, one at a time (ISM-01). Two Resume clicks used to run side by side:
+// both saw the run paused and both sent every engine its next prompt, so each
+// was asked twice. Now a second Resume waits for the first and then finds
+// nothing paused; a Pause or Stop pressed while Resume is checking or opening
+// tabs wins, and tabs it opened for a run that was stopped are closed.
+let resumeChain = Promise.resolve();
+function loaderResume() {
+  const next = resumeChain.then(loaderResumeOnce, loaderResumeOnce);
+  resumeChain = next.catch(() => {});
+  return next;
+}
+async function loaderResumeOnce() {
+  // A run saved before the worker restarted is picked up first, so
+  // Resume works at once instead of after the next heartbeat (1.0.4).
+  if (!loader.running) await restoreRunIfAny().catch((err) => logErr("restoreRunIfAny", err));
+  // Resume clears BOTH kinds of pause with one click: a manual pause
+  // (loader.paused) and any platform sitting out a rate-limit
+  // cooldown (leg.paused) — there's only one Resume button, and the
+  // user reaching for it means "let everything that can run, run."
+  if (!canRun(loaderPhase(), "resume")) return { ok: true, ...loaderStatus() };
+  const L = loader;
+  const control = L.controlSeq || 0;
+  const runWasPaused = L.paused;
+  const toRun = [];
+  const opened = [];
+  // A run parked by rehydrate (browser closed mid-run) has no tabs
+  // left. Recreate one per LEG here, on the user's explicit click,
+  // rather than anywhere automatic — that keeps the original "no
+  // surprise tab" guarantee while making a long run resumable, now
+  // for however many concurrent tabs this run actually has.
+  for (const [plat, pd] of Object.entries(L.platforms)) {
+    for (const leg of pd.legs) {
+      const legWasPaused = !!leg.paused;
+      leg.paused = false;
+      if (leg.idx >= leg.prompts.length) continue; // this leg already finished
+      // Only one engine was cooling down: the others are mid-turn and are
+      // left alone, not asked their current prompt again.
+      if (!runWasPaused && !legWasPaused) continue;
+      toRun.push([plat, leg]);
+      let alive = false;
+      if (leg.tabId != null) {
+        try { await chrome.tabs.get(leg.tabId); alive = true; } catch (_) { alive = false; }
+      }
+      if (!alive) {
+        try {
+          // A signed-out run resumes in a private window, never
+          // in the signed-in one (0.79.0).
+          const winId = await resumeWindowId();
+          const tab = winId != null
+            ? await chrome.tabs.create({ windowId: winId, url: engineBaseUrl(plat), active: false })
+            : await chrome.tabs.create({ url: engineBaseUrl(plat), active: false });
+          leg.tabId = tab.id;
+          opened.push(tab.id);
+          chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
+        } catch (_) {
+          // Couldn't open a tab — leave the run paused rather than
+          // spinning; the user can retry Resume.
+          return { ok: false, error: "Couldn't open a tab to resume in. Check Chrome isn't blocking new tabs, then try Resume again." };
+        }
+      }
+    }
+  }
+  // Stopped, paused again or replaced while the tabs were checked or opened.
+  const overtaken = () => loader !== L || !L.running || (L.controlSeq || 0) !== control;
+  if (overtaken()) {
+    if (loader !== L || !L.running) for (const id of opened) chrome.tabs.remove(id).catch(() => {});
+    return { ok: true, ...loaderStatus() };
+  }
+  setLoaderPaused(false);
+  L.interrupted = null;
+  await persistLoaderState();
+  if (overtaken()) return { ok: true, ...loaderStatus() };
+  for (const [plat, leg] of toRun) loaderRunLeg(plat, leg);
+  return { ok: true, ...loaderStatus() };
+}
+
 let startingQueued = false;
 function startNextQueued() {
   if (startingQueued) return;
@@ -3233,7 +3439,7 @@ function startNextQueued() {
   // A moment for the finished run's tabs to close first.
   setTimeout(async () => {
     try {
-      while (!loader.running) {
+      while (!loader.running && !loaderStarting) {
         const q = await loadRunQueue();
         if (!q.length) break;
         const [next, ...rest] = q;
@@ -3241,6 +3447,12 @@ function startNextQueued() {
         // The sign-in check was offered when it was queued; a gate now would
         // have no one to answer it, so it isn't repeated.
         const res = await geoRunStart(next.profileId, { ...(next.runOpts || {}), skipAuthCheck: true });
+        if (res && res.busy) {
+          // Another start won the race (ISM-01): this campaign goes back to
+          // the front of the queue and starts when that run ends.
+          await chrome.storage.local.set({ [RUN_QUEUE_KEY]: [next, ...(await loadRunQueue())] });
+          break;
+        }
         if (res && res.ok) {
           logEvent("run:queue-start", "turn", `started the queued campaign "${next.name || next.profileId}"`, { profileId: next.profileId });
           break;
@@ -3536,6 +3748,19 @@ function loaderOnCapture(tabId, record, end) {
   const gotPrompt = normPrompt(record && record.userPrompt);
   if (wantPrompt && gotPrompt) {
     if (!promptTextMatches(wantPrompt, gotPrompt)) {
+      // The answer to a question this leg already gave up on (a turn that
+      // timed out at 90 s and finished later): it is stored, so that turn is
+      // answered after all. A live run of 28 Nov 2026 counted 6 such turns
+      // on ChatGPT and Grok as failed while all 12 answers were saved.
+      const lateIdx = (leg.prompts || []).findIndex((p, i) => i < leg.idx && leg.outcomes && leg.outcomes[i] && leg.outcomes[i].status === "failed" && promptTextMatches(normPrompt(p), gotPrompt));
+      if (lateIdx >= 0) {
+        leg.outcomes[lateIdx] = { status: "ok", late: true, at: Date.now() };
+        leg.failed = Math.max(0, (leg.failed || 0) - 1);
+        loader.errors = Math.max(0, (loader.errors || 0) - 1);
+        logEvent(`run:late-answer:${plat}`, "turn", "an answer arrived after its turn timed out; counted as answered", { platform: plat, promptIndex: geoIdxOf(leg, lateIdx), runId: loader.runId });
+        persistLoaderState().catch(() => {});
+        return;
+      }
       logErr(`run:late-capture:${plat}`, "capture did not match the prompt in flight", {
         platform: plat,
         promptIndex: geoIdxOf(leg, leg.idx),
@@ -3626,12 +3851,7 @@ function latestRunsOf(all) {
 
 // Strip heavy fields for list/aggregate views. The full record (with answerText)
 // is fetched per capture by `get-record` when Analyze opens it.
-function toLight(r) {
-  const { answerText, platformSpecific, ...rest } = r;
-  const ps = platformSpecific || {};
-  const { reasoning, ...psLight } = ps;
-  return { ...rest, platformSpecific: psLight, hasAnswerText: !!(answerText && answerText.length) };
-}
+// toLight() moved to src/lib/recordLight.js (1.0.8), shared with the panel's own read.
 
 const EXT_BASE = chrome.runtime.getURL("");
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -4478,7 +4698,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const brands = effectiveTrackedBrands(profile, all);
           const prompts = (await db.getAll("trackedPrompts")).filter((p) => p.profileId === msg.profileId)
             .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-          sendResponse({ ok: true, data: dashRecords(all, { brands, prompts, runs: runs.filter((r) => !live.has(r.id)), engines: profile.engines || [] }) });
+          const data = dashRecords(all, { brands, prompts, runs: runs.filter((r) => !live.has(r.id)), engines: profile.engines || [] });
+          // Brands the answers mention that aren't on the list, offered on the
+          // Competitive set page (1.0.8: the classic board's Brands tab had them).
+          const listed = new Set([profile.brand && profile.brand.name, ...(profile.competitors || []).map((c) => c && c.name)].filter(Boolean).map((n) => String(n).toLowerCase()));
+          // The run history and the setup's changes (1.0.8, "Runs & setup changes").
+          data.history = {
+            runs: runs.map((r) => ({ id: r.id, startedAt: r.startedAt || 0, finishedAt: r.finishedAt || null, status: r.status || "", engines: r.engines || [], expected: r.expected || 0, captured: r.captured || 0, failed: r.failed || 0, tookMs: runTookMs(r) })),
+            changes: (profile.changes || []).map((c) => ({ at: c.at, kind: c.kind, name: c.name, detail: c.detail })),
+          };
+          data.suggested = autoCompetitorsFrom(all, profile).map((b) => b.name).filter((n) => !listed.has(String(n).toLowerCase())).slice(0, 12);
+          sendResponse({ ok: true, data });
           break;
         }
         // Answer search on the dashboard: the passages that say the phrase.
@@ -4919,6 +5149,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse(await loaderStart(msg.prompts, msg.options));
           break;
         case "loader-pause":
+          loader.controlSeq = (loader.controlSeq || 0) + 1;
           setLoaderPaused(true);
           for (const pd of Object.values(loader.platforms)) {
             for (const leg of pd.legs) clearWatchdog(leg);
@@ -4926,59 +5157,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await persistLoaderState();
           sendResponse({ ok: true, ...loaderStatus() });
           break;
-        case "loader-resume": {
-          // A run saved before the worker restarted is picked up first, so
-          // Resume works at once instead of after the next heartbeat (1.0.4).
-          if (!loader.running) await restoreRunIfAny().catch((err) => logErr("restoreRunIfAny", err));
-          // Resume clears BOTH kinds of pause with one click: a manual pause
-          // (loader.paused) and any platform sitting out a rate-limit
-          // cooldown (leg.paused) — there's only one Resume button, and the
-          // user reaching for it means "let everything that can run, run."
-          const anyLegPaused = Object.values(loader.platforms).some((pd) => pd.legs.some((l) => l.paused));
-          if (loader.running && (loader.paused || anyLegPaused)) {
-            // A run parked by rehydrate (browser closed mid-run) has no tabs
-            // left. Recreate one per LEG here, on the user's explicit click,
-            // rather than anywhere automatic — that keeps the original "no
-            // surprise tab" guarantee while making a long run resumable, now
-            // for however many concurrent tabs this run actually has.
-            for (const [plat, pd] of Object.entries(loader.platforms)) {
-              for (const leg of pd.legs) {
-                leg.paused = false;
-                if (leg.idx >= leg.prompts.length) continue; // this leg already finished
-                let alive = false;
-                if (leg.tabId != null) {
-                  try { await chrome.tabs.get(leg.tabId); alive = true; } catch (_) { alive = false; }
-                }
-                if (!alive) {
-                  try {
-                    // A signed-out run resumes in a private window, never
-                    // in the signed-in one (0.79.0).
-                    const winId = await resumeWindowId();
-                    const tab = winId != null
-                      ? await chrome.tabs.create({ windowId: winId, url: engineBaseUrl(plat), active: false })
-                      : await chrome.tabs.create({ url: engineBaseUrl(plat), active: false });
-                    leg.tabId = tab.id;
-                    chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
-                  } catch (_) {
-                    // Couldn't open a tab — leave the run paused rather than
-                    // spinning; the user can retry Resume.
-                    sendResponse({ ok: false, error: "Couldn't open a tab to resume in. Check Chrome isn't blocking new tabs, then try Resume again." });
-                    return;
-                  }
-                }
-              }
-            }
-            setLoaderPaused(false);
-            loader.interrupted = null;
-            await persistLoaderState();
-            for (const [plat, pd] of Object.entries(loader.platforms)) {
-              for (const leg of pd.legs) loaderRunLeg(plat, leg);
-            }
-          }
-          sendResponse({ ok: true, ...loaderStatus() });
+        case "loader-resume":
+          sendResponse(await loaderResume());
           break;
-        }
         case "loader-stop":
+          loader.controlSeq = (loader.controlSeq || 0) + 1;
           for (const pd of Object.values(loader.platforms)) {
             for (const leg of pd.legs) clearWatchdog(leg);
           }

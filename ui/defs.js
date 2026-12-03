@@ -8,7 +8,7 @@
  * Glossary terms keep their own structured tooltip (data-term).
  */
 export const DEFS = [
-  ['[data-tab="analyze"]', "Analyze: one captured answer at a time — the brands it named, the sites it used, the searches it ran."],
+  ['[data-tab="analyze"]', "Analyze: one captured answer at a time — the brands it mentioned, the sites it used, the searches it ran."],
   ['[data-tab="dashboard"]', "Dashboard: everything you've captured, searchable, with filters for engine, date and campaign."],
   ['[data-tab="loader"]', "Campaigns: a list of prompts sent to several AI engines, measured the same way each run."],
   ['[data-tab="ask"]', "Ask: questions about your own captured data, answered on this computer."],

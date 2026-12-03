@@ -185,11 +185,11 @@ export const CONCURRENT_TABS_PER_ENGINE = 2;
  * (Google's robot check came after 5 AI Mode loads in 7 minutes in the
  * research run). A limit or a robot check still pauses only that engine. */
 export const TABS_PER_ENGINE = {};
-export const CAREFUL_TABS_PER_ENGINE = { chatgpt: 1, aimode: 1 };
+export const CAREFUL_TABS_PER_ENGINE = { chatgpt: 1, aimode: 1, aio: 1 };
 export const INTER_PROMPT_BY_ENGINE = {};
-export const CAREFUL_INTER_PROMPT = { aimode: { min: 60000, max: 120000 } };
+export const CAREFUL_INTER_PROMPT = { aimode: { min: 60000, max: 120000 }, aio: { min: 60000, max: 120000 } };
 export const HOURLY_CAP = {};
-export const CAREFUL_HOURLY_CAP = { aimode: 30 };
+export const CAREFUL_HOURLY_CAP = { aimode: 30, aio: 30 };
 const HOUR = 60 * 60 * 1000;
 /**
  * How long a leg waits before its next question: the engine's gap, and

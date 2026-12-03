@@ -152,7 +152,7 @@ function summaryPage(m, p) {
       <div class="meta"><span>Your brand <b>${m.own.name}</b>${m.own.domain ? ` · ${m.own.domain}` : ""}</span>${m.competitors.length ? html`<span>Competitors <b>${m.competitors.join(", ")}</b></span>` : ""}<span>Runs <b>${m.runDates.length > 4 ? `${m.runDates.length} runs, ${m.runDates[0]} – ${m.runDates[m.runDates.length - 1]}` : m.runDates.join(" · ")}</b></span><span>Answers <b>${N(m.answers.all)}</b></span></div></div>`,
     blocks: [
       blk(html`<div class="kpis">${k}</div>`),
-      blk(html`<div class="grid32">${card("Visibility by run", note("Share of answers that named each brand. All engines."), lineChart(p.trend))}${card("What the numbers say", html`<ul class="find">${p.findings.map((f, i) => html`<li><b class="k">${String(i + 1)}</b><span>${f}</span></li>`)}</ul>`)}</div>`),
+      blk(html`<div class="grid32">${card("Visibility by run", note("Share of answers that mentioned each brand. All engines."), lineChart(p.trend))}${card("What the numbers say", html`<ul class="find">${p.findings.map((f, i) => html`<li><b class="k">${String(i + 1)}</b><span>${f}</span></li>`)}</ul>`)}</div>`),
       blk(card(`Share of voice, ${m.run.label.toLowerCase()}`, note("A brand’s mentions ÷ mentions of every tracked brand."),
         barList(p.sov.map((b) => ({ label: b.name, value: b.value, color: colorOf(b.name), bold: b.isOwn }))))),
     ],
@@ -164,17 +164,17 @@ function brandsPage(m, p) {
   const own = m.own.name;
   const rows = p.scorecard.map((b) => html`<tr${raw(b.isOwn ? ' class="you"' : "")}><td><span class="sw" style="background:${raw(colorOf(b.name))}"></span>${b.name}${b.auto ? html` <span class="small muted">found in answers</span>` : ""}</td><td class="n">${P(b.visibility)}</td><td class="n">${P(b.shareOfVoice)}</td><td class="n">${D1(b.avgPosition)}</td><td class="n">${N(b.namedFirst)}</td><td class="n">${P(b.backedPct)}</td><td class="n">${N(b.ownCitations)}</td><td class="n">${P(b.cardShare)}</td></tr>`);
   const heat = p.heat.rows.map((r) => html`<tr><td>${r.isOwn ? html`<b>${r.name}</b>` : r.name}</td>${r.cells.map((v) => { const c = heatCell(v); return html`<td class="c" style="background:${raw(c.bg)};color:${raw(c.fg)};font-weight:700">${c.t}</td>`; })}</tr>`);
-  const H2H = [["ahead", "#047857", `${own} ahead`, true], ["onlyYou", "#86efac", `Only ${own}`], ["both", "#e2e8f0", "Both, no order"], ["neither", "#cbd5e1", "Neither named"], ["onlyThem", "#fca5a5", "Only rival"], ["behind", "#be123c", "Rival ahead", true]];
+  const H2H = [["ahead", "#047857", `${own} ahead`, true], ["onlyYou", "#86efac", `Only ${own}`], ["both", "#e2e8f0", "Both, no order"], ["neither", "#cbd5e1", "Neither mentioned"], ["onlyThem", "#fca5a5", "Only rival"], ["behind", "#be123c", "Rival ahead", true]];
   const BACK = [["independent", "#1b5fb4", "Independent pages", true], ["ownOnly", "#8db6ef", "Own site only"], ["nothing", "#f4a8a8", "Nothing behind it"], ["memory", "#cbd5e1", "From memory"]];
   const used = (defs, list) => defs.filter(([key]) => list.some((r) => r[key]));
   const h2hDefs = used(H2H, p.h2h);
   const backDefs = used(BACK, p.backing);
   return {
-    titles: html`<div class="titles"><span class="eyebrow">Brands</span><h2>Who gets named, how often, and what backs them</h2></div>`,
+    titles: html`<div class="titles"><span class="eyebrow">Brands</span><h2>Who gets mentioned, how often, and what backs them</h2></div>`,
     blocks: [
-      blk(html`${table(["Brand", ["Visibility", "n"], ["Share of voice", "n"], ["Avg position", "n"], ["Named first", "n"], ["Backed by independent pages", "n"], ["Own-site citations", "n"], ["Card share", "n"]], rows, { split: true })}${note("Backed by independent pages = a cited page other than the brand’s own site mentions it. Avg position: 1 = named first.")}`, { split: true }),
-      blk(html`<div class="grid2">${card(`Visibility on each engine, ${run}`, table(["Brand", ...p.heat.engines.map((e) => [e, "c"])], heat), note(`Darker = named more often.${p.heat.note ? ` ${p.heat.note}` : ""}`))}${p.h2h.length ? card(`${own} head to head, ${run}`, legend(h2hDefs.map(([, c, t]) => [c, t])), stackedBars(p.h2h.map((r) => ({ label: r.name, parts: h2hDefs.map(([key, color, , dark]) => ({ n: r[key], color, dark })) }))), note(`Count of the ${p.answers} answers. Green = ${own} ahead, red = rival ahead.`)) : card("Head to head", note("No competitors on this campaign yet."))}</div>`),
-      blk(html`<div class="grid32">${card(`What backs each brand, ${run}`, legend(backDefs.map(([, c, t]) => [c, t])), stackedBars(p.backing.map((r) => ({ label: r.name, parts: backDefs.map(([key, color, , dark]) => ({ n: r[key], color, dark })) }))), note("Count of answers naming the brand, by what stands behind the mention. Independent pages are the strongest backing."))}${card("What the engines recommend each brand for", p.recommend.length
+      blk(html`${table(["Brand", ["Visibility", "n"], ["Share of voice", "n"], ["Avg position", "n"], ["Mentioned first", "n"], ["Backed by independent pages", "n"], ["Own-site citations", "n"], ["Card share", "n"]], rows, { split: true })}${note("Backed by independent pages = a cited page other than the brand’s own site mentions it. Avg position: 1 = mentioned first.")}`, { split: true }),
+      blk(html`<div class="grid2">${card(`Visibility on each engine, ${run}`, table(["Brand", ...p.heat.engines.map((e) => [e, "c"])], heat), note(`Darker = mentioned more often.${p.heat.note ? ` ${p.heat.note}` : ""}`))}${p.h2h.length ? card(`${own} head to head, ${run}`, legend(h2hDefs.map(([, c, t]) => [c, t])), stackedBars(p.h2h.map((r) => ({ label: r.name, parts: h2hDefs.map(([key, color, , dark]) => ({ n: r[key], color, dark })) }))), note(`Count of the ${p.answers} answers. Green = ${own} ahead, red = rival ahead.`)) : card("Head to head", note("No competitors on this campaign yet."))}</div>`),
+      blk(html`<div class="grid32">${card(`What backs each brand, ${run}`, legend(backDefs.map(([, c, t]) => [c, t])), stackedBars(p.backing.map((r) => ({ label: r.name, parts: backDefs.map(([key, color, , dark]) => ({ n: r[key], color, dark })) }))), note("Count of answers mentioning the brand, by what stands behind the mention. Independent pages are the strongest backing."))}${card("What the engines recommend each brand for", p.recommend.length
         ? table(["Brand", "Most-given reasons (times)"], p.recommend.map((r) => html`<tr${raw(r.isOwn ? ' class="you"' : "")}><td>${r.name}</td><td>${r.aspects.map((a, i) => html`${i ? " · " : ""}${a.label} <b>${String(a.n)}</b>`)}</td></tr>`))
         : note("The answers gave no reasons often enough to list."))}</div>`),
     ],
@@ -186,16 +186,16 @@ function promptsPage(m, p) {
   const head = ["ID", "Prompt", ...p.engines.map((e) => [e, "c"]), ...(p.hasPrevious ? [["Change", "c"]] : []), "Strongest rival", [`Cites ${own} site`, "c"]];
   const rows = p.rows.map((r) => html`<tr><td><b>${r.id}</b></td><td class="wrap">${r.text}<br><span class="small muted">${[r.tags.join(", "), r.kind].filter(Boolean).join(" · ")}</span></td>${r.cells.map((c) => html`<td class="c">${pos(c)}</td>`)}${p.hasPrevious ? html`<td class="c">${r.change == null ? html`<span class="small muted">new</span>` : html`<span class="pill ${r.change > 0 ? "good" : r.change < 0 ? "bad" : "neutral"}">${r.change > 0 ? `+${r.change}` : r.change < 0 ? String(r.change) : "="}</span>`}</td>` : ""}<td>${r.rival ? html`${r.rival.name} <span class="small muted">${P(r.rival.pct)}</span>` : "—"}</td><td class="c">${String(r.citesOwn)}</td></tr>`);
   const never = card("Never first: where to push", p.neverFirst.length
-    ? table(["Prompt", [`Engines naming ${own}`, "n"]], p.neverFirst.map((r) => html`<tr><td><b>${r.id}</b> ${clip(r.text, 70)}</td><td class="n">${r.naming} of ${r.asked}</td></tr>`), { split: true })
-    : note(`${own} came first wherever it was named.`));
+    ? table(["Prompt", [`Engines mentioning ${own}`, "n"]], p.neverFirst.map((r) => html`<tr><td><b>${r.id}</b> ${clip(r.text, 70)}</td><td class="n">${r.naming} of ${r.asked}</td></tr>`), { split: true })
+    : note(`${own} came first wherever it was mentioned.`));
   const missing = card(`Missing on an engine, ${m.run.label.toLowerCase()}`, p.missing.length
-    ? table(["Prompt", "Engine", "Named first instead"], p.missing.map((x) => html`<tr><td>${x.id}</td><td>${x.engine}</td><td>${x.firstInstead ? html`<b>${x.firstInstead}</b>` : html`<span class="muted">no tracked brand</span>`}</td></tr>`), { split: true })
-    : note(`Every engine named ${own} on every prompt.`));
+    ? table(["Prompt", "Engine", "Mentioned first instead"], p.missing.map((x) => html`<tr><td>${x.id}</td><td>${x.engine}</td><td>${x.firstInstead ? html`<b>${x.firstInstead}</b>` : html`<span class="muted">no tracked brand</span>`}</td></tr>`), { split: true })
+    : note(`Every engine mentioned ${own} on every prompt.`));
   const long = p.neverFirst.length > 8 || p.missing.length > 8;
   return {
     titles: html`<div class="titles"><span class="eyebrow">Prompts</span><h2>Where ${own} came, prompt by prompt, ${m.run.label.toLowerCase()}</h2></div>`,
     blocks: [
-      blk(html`<div class="legend"><span><span class="pos p1">#1</span> named first</span><span><span class="pos p2">#2</span> second</span><span><span class="pos p3">#3</span> lower</span><span><span class="pos p3">card</span> only on a product card</span><span><span class="pos p0">✕</span> not named</span>${p.hasPrevious ? html`<span>Change = engines naming ${own} vs ${m.run.previous}</span>` : ""}</div>`),
+      blk(html`<div class="legend"><span><span class="pos p1">#1</span> mentioned first</span><span><span class="pos p2">#2</span> second</span><span><span class="pos p3">#3</span> lower</span><span><span class="pos p3">card</span> only on a product card</span><span><span class="pos p0">✕</span> not mentioned</span>${p.hasPrevious ? html`<span>Change = engines mentioning ${own} vs ${m.run.previous}</span>` : ""}</div>`),
       blk(table(head, rows, { split: true }), { split: true }),
       ...(long ? [blk(never, { split: true }), blk(missing, { split: true })] : [blk(html`<div class="grid2">${never}${missing}</div>`)]),
     ],
@@ -214,7 +214,7 @@ function sourcesPage(m, p) {
         table(["Kind of site", ["Read", "n"], ["Cited", "n"], ["Cited rate", "n"], ["Share of citations", "n"]], p.kinds.map((k) => html`<tr${raw(k.label === "Your site" ? ' class="you"' : "")}><td><span class="sw" style="background:${raw(KIND_COLORS[k.label] || "#94a3b8")}"></span>${k.label}</td><td class="n">${N(k.read)}</td><td class="n">${N(k.cited)}</td><td class="n">${P(k.citedRate)}</td><td class="n">${P(k.share)}</td></tr>`)),
         note(`Read = every page the engines opened (${N(p.read)}); cited = linked in the answer (${N(p.citedTotal)}).`))),
       blk(card(`Most-cited sites, ${run}`,
-        p.sites.length ? table(["Site", "Kind", "Citations", ["Cited", "n"], ["Read", "n"], [`Cited pages naming ${own}`, "n"], ""], p.sites.map((s) => html`<tr${raw(s.kind === "Your site" ? ' class="you"' : "")}><td>${s.site}</td><td class="small muted">${s.kind}</td><td><div class="bar" style="width:30mm"><i style="width:${raw(String(Math.round((s.cited / maxCited) * 100)))}%;background:${raw(KIND_COLORS[s.kind] || "#94a3b8")}"></i></div></td><td class="n">${N(s.cited)}</td><td class="n">${N(s.read)}</td><td class="n">${N(s.namingYou)}</td><td>${s.rivalsOnly ? html`<span class="pill bad">Rivals only</span>` : ""}</td></tr>`), { split: true }) : note("No page was cited in this run."),
+        p.sites.length ? table(["Site", "Kind", "Citations", ["Cited", "n"], ["Read", "n"], [`Cited pages mentioning ${own}`, "n"], ""], p.sites.map((s) => html`<tr${raw(s.kind === "Your site" ? ' class="you"' : "")}><td>${s.site}</td><td class="small muted">${s.kind}</td><td><div class="bar" style="width:30mm"><i style="width:${raw(String(Math.round((s.cited / maxCited) * 100)))}%;background:${raw(KIND_COLORS[s.kind] || "#94a3b8")}"></i></div></td><td class="n">${N(s.cited)}</td><td class="n">${N(s.read)}</td><td class="n">${N(s.namingYou)}</td><td>${s.rivalsOnly ? html`<span class="pill bad">Rivals only</span>` : ""}</td></tr>`), { split: true }) : note("No page was cited in this run."),
         p.sites.some((s) => s.rivalsOnly) ? note(`“Rivals only” = an independent site whose cited pages name a rival but never ${own}: the clearest places to win coverage.`) : ""), { split: true }),
       ...(p.pagesCited.length ? [blk(card(`Pages cited most, ${run}`, table(["Page", "Kind", ["Times cited", "n"], [`Names ${own}`, "c"]], p.pagesCited.map((x) => html`<tr${raw(x.kind === "Your site" ? ' class="you"' : "")}><td class="wrap"><b>${clip(x.title, 90)}</b><br><span class="url">${clip(String(x.url || x.site).replace(/^https?:\/\/(www\.)?/, ""), 90)}</span></td><td class="small muted">${x.kind}</td><td class="n">${N(x.cited)}</td><td class="c">${x.namesYou ? html`<span class="pill good">yes</span>` : html`<span class="pill neutral">no</span>`}</td></tr>`), { split: true })), { split: true })] : []),
     ],
@@ -225,7 +225,7 @@ function productsPage(m, p) {
   const run = m.run.label.toLowerCase();
   const own = m.own.name;
   const blocks = [
-    blk(html`${table(["Kind of answer", ["Answers", "n"], ["Searched web", "n"], [`${own} named`, "n"], [`Cites ${own} site`, "n"], [`${own} card share`, "n"]], p.kinds.map((k) => html`<tr><td><b>${k.label}</b></td><td class="n">${N(k.answers)}</td><td class="n">${P(k.searched)}</td><td class="n">${P(k.named)}</td><td class="n">${P(k.citesOwn)}</td><td class="n">${k.cardShare == null ? "—" : P(k.cardShare)}</td></tr>`))}${note("Shopping answers are won in the carousel, informational ones on the pages quoted, answers from memory over time.")}`),
+    blk(html`${table(["Kind of answer", ["Answers", "n"], ["Searched web", "n"], [`${own} mentioned`, "n"], [`Cites ${own} site`, "n"], [`${own} card share`, "n"]], p.kinds.map((k) => html`<tr><td><b>${k.label}</b></td><td class="n">${N(k.answers)}</td><td class="n">${P(k.searched)}</td><td class="n">${P(k.named)}</td><td class="n">${P(k.citesOwn)}</td><td class="n">${k.cardShare == null ? "—" : P(k.cardShare)}</td></tr>`))}${note("Shopping answers are won in the carousel, informational ones on the pages quoted, answers from memory over time.")}`),
   ];
   if (p.cardsTotal) {
     blocks.push(blk(html`<div class="grid2">${card(`Product card share, ${run}`, barList(p.cardShare.map((b) => ({ label: b.name, value: b.share, color: colorOf(b.name), bold: b.isOwn })), { width: 300, labelW: 64 }), note(`Of ${N(p.cardsTotal)} product cards shown.`))}${card(`Where ${own}’s cards send buyers`, p.destinations.length
@@ -236,7 +236,7 @@ function productsPage(m, p) {
     blocks.push(blk(card(`Product cards, ${run}`, note("No answer in this run showed product cards."))));
   }
   if (p.images.length) {
-    blocks.push(blk(card(`Images in answers, ${run}`, table(["Who supplied the image", "Kind of site", ["Images", "n"], "Shows"], p.images.map((x) => html`<tr><td>${x.site}</td><td class="small muted">${x.kind}</td><td class="n">${N(x.images)}</td><td>${x.shows || html`<span class="muted">no tracked brand</span>`}</td></tr>`)), note(`${N(p.imagesTotal)} images in all. The engine’s own copy = served from the engine’s image proxy, so the original site isn’t named.`))));
+    blocks.push(blk(card(`Images in answers, ${run}`, table(["Who supplied the image", "Kind of site", ["Images", "n"], "Shows"], p.images.map((x) => html`<tr><td>${x.site}</td><td class="small muted">${x.kind}</td><td class="n">${N(x.images)}</td><td>${x.shows || html`<span class="muted">no tracked brand</span>`}</td></tr>`)), note(`${N(p.imagesTotal)} images in all. The engine’s own copy = served from the engine’s image proxy, so the original site isn’t mentioned.`))));
   }
   return { titles: html`<div class="titles"><span class="eyebrow">Kinds of answer and products</span><h2>Different questions, different ways in</h2></div>`, blocks };
 }
@@ -286,7 +286,7 @@ function answerPage1(m) {
   const tone = (t) => (t === "good" ? "good" : t === "bad" ? "bad" : "warn");
   const backs = card("What backs each brand", m.brands.length
     ? table(["#", "Brand", ["Mentions", "n"], "Picked for", "Backing"], m.brands.map((b) => html`<tr${raw(b.isYou ? ' class="you"' : "")}><td><b>${b.position ? String(b.position) : "–"}</b></td><td>${b.name}${b.shownOnly ? html` <span class="small muted">card only</span>` : ""}</td><td class="n">${b.count ? `×${b.count}` : "—"}</td><td>${b.pickedFor || "—"}</td><td><span class="pill ${tone(b.backing.tone)}">${b.backing.label}</span></td></tr>`), { split: true })
-    : note("The answer named no brand."), m.brandNote ? note(m.brandNote) : "");
+    : note("The answer mentioned no brand."), m.brandNote ? note(m.brandNote) : "");
   const icon = { added: ["good", "+"], up: ["good", "↑"], down: ["bad", "↓"], dropped: ["bad", "−"], same: ["neutral", "="], site: ["neutral", "↻"] };
   const since = m.changes
     ? html`<div class="card tint"><h3>Since you last asked (${m.changes.at})</h3><ul class="find">${m.changes.items.map((c) => html`<li><b class="k"><span class="pill ${(icon[c.kind] || icon.same)[0]}">${(icon[c.kind] || icon.same)[1]}</span></b><span>${c.text}</span></li>`)}</ul></div>`
@@ -323,9 +323,9 @@ function answerPage2(m) {
 }
 
 function adsCard(m) {
-  const rows = m.ads.map((a) => html`<tr><td class="nw"><b>${a.advertiser}</b><br><span class="pill warn">${a.label}</span></td><td class="wrap">${a.preamble ? html`<span class="small muted">${a.preamble}</span><br>` : ""}${a.title ? html`<b>${a.title}</b>` : ""}${a.body ? html`<br>${a.body}` : ""}</td><td class="wrap small">${a.domain || "—"}${a.url ? html`<br><span class="muted url">${clip(a.url, 90)}</span>` : ""}</td><td class="small">${[a.placement, a.namedInAnswer ? "named in the answer too" : "not named in the answer", a.siteCited ? `its site cited ${a.siteCited}×` : a.siteRead ? `its site read ${a.siteRead}×, not cited` : ""].filter(Boolean).join(" · ")}</td></tr>`);
+  const rows = m.ads.map((a) => html`<tr><td class="nw"><b>${a.advertiser}</b><br><span class="pill warn">${a.label}</span></td><td class="wrap">${a.preamble ? html`<span class="small muted">${a.preamble}</span><br>` : ""}${a.title ? html`<b>${a.title}</b>` : ""}${a.body ? html`<br>${a.body}` : ""}</td><td class="wrap small">${a.domain || "—"}${a.url ? html`<br><span class="muted url">${clip(a.url, 90)}</span>` : ""}</td><td class="small">${[a.placement, a.namedInAnswer ? "mentioned in the answer too" : "not mentioned in the answer", a.siteCited ? `its site cited ${a.siteCited}×` : a.siteRead ? `its site read ${a.siteRead}×, not cited` : ""].filter(Boolean).join(" · ")}</td></tr>`);
   return card(`Ad shown with the answer`, table(["Advertiser", "What it said", "Links to", "Where · ties to the answer"], rows),
-    note(`${m.engine} placed this paid card with its answer. It isn’t part of the answer: the ad alone doesn’t count as the answer naming its advertiser.`));
+    note(`${m.engine} placed this paid card with its answer. It isn’t part of the answer: the ad alone doesn’t count as the answer mentioning its advertiser.`));
 }
 
 /* Citations become site chips and brand names are marked, as in Analyze. */

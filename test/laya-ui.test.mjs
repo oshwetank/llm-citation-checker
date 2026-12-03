@@ -168,9 +168,9 @@ try {
   console.log("\nAnalyze");
   const tab = await context.newPage();
   await tab.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab&capture=${res.captureId}`);
-  await tab.waitForSelector("#at-ai", { timeout: 15000 }).catch(() => {});
-  const t = await tab.evaluate(() => document.getElementById("at-ai")?.innerText || "");
-  check("the AI check says Laya, with what it found", /Laya/.test(t) && /What it asks/.test(t) && /Recommended/i.test(t), t.slice(0, 300));
+  await tab.waitForSelector("#at-glance", { timeout: 15000 }).catch(() => {});
+  // 1.0.8: the owner had the AI check section removed from Analyze.
+  check("Analyze shows no AI check section", await tab.evaluate(() => !!document.getElementById("at-glance") && !document.getElementById("at-ai")));
   await tab.close();
 
   console.log("\nLabel answers with");

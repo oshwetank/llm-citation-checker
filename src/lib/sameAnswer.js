@@ -83,7 +83,31 @@ function textsAgree(a, b) {
 // (reported: a prompt "Youbest good quality…" that was never asked).
 export const SAME_REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+// A page copy is read off the page's layout and drifts from the stream's
+// text soon after its first lines (a list, a table): the first letters
+// (60: a link chip can show in the copy early) must agree, on top of the same engine and question, close in time.
+function openingsAgree(a, b) {
+  const x = letters(a.answerText), y = letters(b.answerText);
+  const n = Math.min(60, x.length, y.length);
+  return n >= 40 && x.slice(0, n) === y.slice(0, n);
+}
+
 export function sameAnswer(a, b, windowMs = SAME_ANSWER_WINDOW_MS) {
+  // Google loads an AI Mode answer's page twice (the second with &sei=), and
+  // each load can answer: one question, two records 2 s apart (live run, 28
+  // Nov 2026). Its records carry no conversation or turn: the same question
+  // within a minute is one answer, the fuller copy kept.
+  if (a && b && a.platform === b.platform && (a.platform === "aimode" || a.platform === "aio") &&
+      norm(a.userPrompt) && norm(a.userPrompt) === norm(b.userPrompt) && Math.abs((a.capturedAt || 0) - (b.capturedAt || 0)) <= 60000 &&
+      !((a.platformSpecific || {}).turn === "followup" || (b.platformSpecific || {}).turn === "followup")) return true;
+  // A page copy has no turn id, so its key never met the network copy's
+  // ("gemini|turn:…"): every Gemini answer of a live run on 28 Nov 2026 was
+  // stored twice. Same engine, same question, same conversation (or one
+  // whose address had no id yet), texts that agree, close in time: one answer.
+  if (a && b && a.platform === b.platform && isPageCopy(a) !== isPageCopy(b) && norm(a.userPrompt) && norm(a.userPrompt) === norm(b.userPrompt) &&
+      // Gemini's stream names the conversation "c_e3ec…", its address "e3ec…".
+      (!a.conversationId || !b.conversationId || String(a.conversationId).replace(/^c_/, "") === String(b.conversationId).replace(/^c_/, "")) &&
+      Math.abs((a.capturedAt || 0) - (b.capturedAt || 0)) <= windowMs && openingsAgree(a, b)) return true;
   const k = answerKey(a);
   if (!k || k !== answerKey(b)) return false;
   const byId = /\|(?:reply|turn):/.test(k);

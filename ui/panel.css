@@ -968,10 +968,14 @@ body.tab .app-content {
    fixed backgrounds: the popup's details sheet (.ap-sheet, fixed to the
    bottom) was pinned to the bottom of the whole Analyze panel instead of the
    window, so on a scrolled popup it opened half below the footer. */
+/* No animation of its own (1.0.8). Reported: "the layout shift from bottom
+   to up in a 0.5 sec creating a jerk". This 4px rise was replaced by Motion's
+   entrance (.panel-enter) while a page opened, and when that class came off
+   at 500 ms the browser started this one from its first frame: the page
+   dropped 4px and rose again, half a second after every tab switch. */
 .panel.active {
   display: block;
   opacity: 1;
-  animation: panelFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* TRANSFORM ONLY — deliberately no opacity.
@@ -3880,7 +3884,8 @@ body.popup .pp-chip { font-size: 10px; }
    height as a floor across the swap so the page doesn't jump to zero and back
    within one frame; this fades the new content in over that, so the card
    resizes from its real old height to its real new one. */
-.swap-in { animation: swapIn 180ms ease-out; }
+/* 1.0.8: no slide either; the Dashboard tab redraws once after opening, and its 2px slide read as part of the jerk. */
+.swap-in { animation: none; }
 /* Transform only, for the reason spelled out at panelFadeIn: beginSwap() is
    called on #dashboard — a .panel — and .swap-in sits later in this file, so
    it overrode .panel.active's animation entirely. A swapIn that faded from
@@ -7337,9 +7342,11 @@ html[data-density="compact"] .cv-sec { gap: var(--card-gap); margin-top: var(--s
 /* Only when a page is opened (.panel-enter, set by switchTab for one
    animation), never on the re-renders that follow each keystroke. */
 html[data-motion="on"] .panel.panel-enter { animation: cito-fade var(--motion-base) var(--motion-ease) both; }
+/* A fade only, nothing that moves (1.0.8: content rising into place on every
+   tab switch read as a jerk). */
 html[data-motion="on"] .panel.panel-enter .card,
 html[data-motion="on"] .panel.panel-enter .db-row,
-html[data-motion="on"] .panel.panel-enter .cv-kpi { animation: cito-rise var(--motion-slow) var(--motion-ease) both; }
+html[data-motion="on"] .panel.panel-enter .cv-kpi { animation: cito-fade var(--motion-slow) var(--motion-ease) both; }
 html[data-motion="on"] .panel.panel-enter .db-row:nth-child(2) { animation-delay: 20ms; }
 html[data-motion="on"] .panel.panel-enter .db-row:nth-child(3) { animation-delay: 40ms; }
 html[data-motion="on"] .panel.panel-enter .db-row:nth-child(4) { animation-delay: 60ms; }
@@ -7658,3 +7665,73 @@ body.tab .app-content { min-height: calc(100vh - 80px); }
 
 /* "beta" beside a setting's name (1.0.7: Language). */
 .ab-beta { display: inline-block; margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; vertical-align: middle; background: var(--accent-subtle); color: var(--accent); }
+
+/* 1.0.8: full product names in grey after a brand (Analyze, campaign board),
+   AI Overviews' "no overview" cell, and the "beta" tag on engine tiles. */
+.brand-fullnames, .cv-fullnames { color: var(--muted, #6b7280); font-size: 12px; font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+/* The brand keeps its full width; the names take what is left and end in "…". */
+.cv-who:has(> .cv-fullnames) { overflow: hidden; max-width: 100%; }
+.cv-who > .cv-fullnames, .cv-who > .brand-fullnames { flex: 1 1 auto; }
+.cv-who > :not(.cv-fullnames):not(.brand-fullnames) { flex-shrink: 0; }
+.cv-pc.cv-pc-none { font-size: 11px; white-space: nowrap; cursor: pointer; border: 0; font: inherit; font-size: 11px; }
+.cs-engine-beta { font-weight: 500; font-size: 11px; }
+
+/* 1.0.8: cited pages by platform and by content (approved mockup, item 3). */
+.ap-split { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 10px; }
+.ap-split-one { display: flex; flex-direction: column; gap: 6px; }
+.ap-split-h { font-size: 12.5px; font-weight: 600; color: var(--fg-secondary, #44403c); }
+.ap-split .ap-kindbar { height: 10px; }
+.site-page-kind { display: inline-block; align-self: flex-start; width: fit-content; margin-inline-start: 8px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px; background: var(--surface-sunken, #f1f0ec); color: var(--fg-secondary, #44403c); white-space: nowrap; }
+
+/* 1.0.8: "Where it came from", said once (approved mockup, item 5). */
+.at-info { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; color: var(--fg-muted, #6b7280); cursor: help; font-size: 14px; }
+.at-src-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: 13.5px; margin: 2px 0 10px; }
+.at-src-table { display: grid; grid-template-columns: minmax(150px, 1.3fr) minmax(80px, .6fr) minmax(200px, 1.8fr) minmax(100px, .8fr); border: 1px solid var(--border, #e6e4de); border-radius: 10px; overflow: hidden; font-size: 13px; min-width: 560px; }
+.at-src-row { display: contents; }
+.at-src-row > span { padding: 9px 12px; border-top: 1px solid var(--line-soft, #eeece6); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.at-src-row.head > span { border-top: 0; background: var(--surface-sunken, #f7f6f2); font-weight: 600; color: var(--fg-secondary, #44403c); font-size: 12px; }
+.at-src-row.mine > span { background: var(--accent-subtle, #eef0ff); }
+.at-src-row.dropped > span { color: var(--fg-muted, #6b7280); }
+.at-src-brand { flex-direction: column; align-items: flex-start !important; }
+.at-src-sub { font-size: 12px; color: var(--fg-muted, #6b7280); }
+.at-src-none { color: var(--red-fg, #9a3412); }
+.at-src-cited .at-backer { margin: 0; }
+
+/* 1.0.8: the campaign bar (approved mockup https://claude.ai/artifact/TuYKCnmYRHXQjQAMw9bqNg). */
+.cp-pick { position: relative; display: inline-flex; }
+.cp-pick-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-sunken, #fbfaf7); color: var(--fg-primary); font: inherit; cursor: pointer; text-align: left; }
+.cp-pick-btn:hover { border-color: var(--accent); }
+.cp-pick-btn h1 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 700; }
+.cp-pick-label { font-size: 12px; color: var(--fg-muted); }
+.cp-pick.compact .cp-pick-btn { min-height: 32px; padding: 3px 10px; }
+.cp-pick-caret { font-size: 12px; color: var(--fg-secondary); }
+.cp-pick-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 70; width: 380px; max-width: calc(100vw - 32px); max-height: 70vh; overflow: auto; background: var(--card-bg, #fff); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 18px 40px -16px rgba(20,20,30,.35); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.cp-pick-menu[hidden] { display: none; }
+.cp-pick-h { font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--fg-muted); padding: 6px 10px; }
+.cp-pick-item { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; text-align: left; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--fg-primary); font: inherit; cursor: pointer; }
+.cp-pick-item.geo-chip { height: auto; }
+.cp-pick-item:hover:not(:disabled), .cp-pick-item.active { background: var(--accent-subtle, #f5f6ff); }
+.cp-pick-item:disabled { color: var(--fg-muted); cursor: not-allowed; }
+.cp-pick-name { font-weight: 600; font-size: 14px; grid-column: 1; }
+.cp-pick-sub { font-size: 12px; color: var(--fg-muted); grid-column: 1; font-weight: 400; display: block; }
+.cp-pick-tick { grid-column: 2; grid-row: 1 / span 2; color: var(--accent); font-weight: 700; }
+.cp-pick-sep { border-top: 1px solid var(--border); margin: 6px 0; }
+.cp-pick-note { margin: 2px 10px 6px; font-size: 12px; }
+.cp-pick-trash { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line-soft, #f1efe9); font-size: 13px; }
+.cp-pick-trash-name { flex: 1; display: flex; flex-direction: column; }
+.cp-name-pick { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.cp-title .cp-missing { margin: 0 0 0 auto; padding: 4px 4px 4px 12px; }
+.cp-title .cp-missing + .cp-actions { margin-inline-start: 0; }
+.loader-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.loader-bar { flex: 1 1 200px; max-width: 360px; height: 8px; border-radius: 4px; background: var(--accent-subtle, #eceaf9); overflow: hidden; }
+.loader-bar > span { display: block; height: 100%; background: var(--accent, #4338ca); }
+.loader-engines { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.loader-eng.paused { color: var(--amber-fg, #92400e); }
+details.loader-more { margin-top: 6px; font-size: 13px; }
+details.loader-more > summary { cursor: pointer; color: var(--fg-secondary); min-height: 28px; }
+/* The campaign bar's menus open over the results below it. */
+.cp-head { position: relative; z-index: 50; }
+.cp-pick-item.geo-chip, .cp-pick-item.geo-chip.active { border: 0; color: var(--fg-primary); box-shadow: none; font-weight: inherit; }
+.cp-pick-item.geo-chip.active { background: var(--accent-subtle, #f5f6ff); }
+.cp-switching, .cp-switching ~ * { opacity: .55; pointer-events: none; transition: opacity .15s; }
+.loader-whose { font-weight: 600; color: var(--fg-primary); }

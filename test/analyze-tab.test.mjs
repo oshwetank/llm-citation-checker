@@ -176,7 +176,7 @@ try {
     });
     check("the first section is the at-a-glance card", r.order[0] === "at-glance", r.order.join(" > "));
     check("three columns side by side", r.cols.length === 3 && r.cols.every((c) => c.top === r.cols[0].top) && r.cols[1].left > r.cols[0].left && r.cols[2].left > r.cols[1].left, JSON.stringify(r.cols));
-    check("headed brands, pages cited, searches", /^Brands named/.test(r.cols[0]?.h) && /^Pages cited/.test(r.cols[1]?.h) && /^Searches it ran/.test(r.cols[2]?.h), r.cols.map((c) => c.h).join(" | "));
+    check("headed brands, pages cited, searches", /^Brands mentioned/.test(r.cols[0]?.h) && /^Pages cited/.test(r.cols[1]?.h) && /^Searches it ran/.test(r.cols[2]?.h), r.cols.map((c) => c.h).join(" | "));
     check("it lists the brands, the cited pages and the searches", r.brands === 5 && r.pages === 2 && r.searches > 0, `${r.brands} brands, ${r.pages} pages, ${r.searches} searches`);
     check("every search is under how the answer was built", r.built === r.searches, `${r.built} vs ${r.searches}`);
     check("no search is cut off there", r.cut.length === 0, r.cut.join(" | "));
@@ -288,10 +288,11 @@ try {
     check("each card's stores, numbered in the card's order", r.stores.every((x) => x.length > 0 && /^1 /.test(x[0])), JSON.stringify(r.stores));
     const moved = await page.evaluate(() => ({
       links: document.querySelectorAll("#at-products .at-brand-link").length,
-      nested: [...document.querySelectorAll("#at-backing .at-backing-products")].map((x) => x.textContent),
+      // 1.0.8: one line per brand in the Where-it-came-from table.
+      nested: [...document.querySelectorAll("#at-backing .at-src-sub")].map((x) => x.textContent),
     }));
     check("each card's brand is a link", moved.links === 5, String(moved.links));
-    check("and each brand's row in Where it came from lists its products, with the pages naming each or that none does", moved.nested.length >= 3 && moved.nested.every((t) => /named on|no cited page names this product/.test(t)), JSON.stringify(moved.nested));
+    check("and each brand's row in Where it came from lists its products, with the pages naming each or that none does", moved.nested.length >= 3 && moved.nested.every((t) => /^\d+ products?, (?:\d+ on a cited page|none on a cited page)$/.test(t)), JSON.stringify(moved.nested));
     check("where the cards send buyers first, and the price per store stated as not captured", /First store on each card/i.test(r.facts) && /Not captured/i.test(r.facts) && /store’s own price/.test(r.facts), r.facts);
   }
 
@@ -299,17 +300,22 @@ try {
   {
     const r = await page.evaluate(() => {
       const sec = document.getElementById("at-backing");
-      const rows = sec ? [...sec.querySelectorAll(".at-backing-row:not(.dropped)")] : [];
+      // 1.0.8: one table, one row per brand (approved mockup item 5).
+      const rows = sec ? [...sec.querySelectorAll(".at-src-row:not(.head):not(.dropped)")] : [];
       return {
         rows: rows.length,
-        verdicts: rows.map((x) => x.querySelector(".ap-pill")?.textContent || ""),
+        verdicts: rows.map((x) => x.querySelector(".at-src-cited")?.textContent || ""),
+        status: sec?.querySelector(".at-src-status")?.textContent || "",
+        matrix: !!sec?.querySelector(".at-matrix"),
         firstName: rows[0]?.querySelector(".at-backing-name")?.textContent || "",
         todo: sec?.querySelector(".at-todo")?.textContent || "",
         advice: /what to do|get onto|drop out|keep their place|matter most/i.test(document.getElementById("analyze").innerText),
       };
     });
     check("a row for each named brand, in order", r.rows === 5 && r.firstName === "OnePlus", `${r.rows} rows, first ${r.firstName}`);
-    check("each with a plain verdict", r.verdicts.every((v) => /^(Backed by independent pages|Backed only by its own site|Read, not cited|No cited page names it|Not in what the engine sent|Nothing cited|From memory)$/.test(v)), r.verdicts.join(" | "));
+    check("each with the cited pages that mention it, or none", r.verdicts.every((v) => v === "none" || /\./.test(v)), r.verdicts.join(" | "));
+    check("what was checked, said once above the table", /pages? cited · /.test(r.status) || /cited no page|without searching/.test(r.status), r.status);
+    check("and no second grid of the same facts", !r.matrix);
     // 0.59.0: the owner asked for the data without the advice ("we are not
     // spoonfeeding here"). Until then the section closed with a "What to do"
     // line and the page opened with what "matters most".
@@ -538,7 +544,7 @@ try {
     await pane("products");
     check("product cards are lined up across engines", await page.evaluate(() => !!document.getElementById("at-cmp-products")));
     await pane("sum");
-    check("how the answers differ, in sentences", /ChatGPT named OnePlus first/.test(c.diffs["Who came first"] || ""), JSON.stringify(c.diffs).slice(0, 200));
+    check("how the answers differ, in sentences", /ChatGPT mentioned OnePlus first/.test(c.diffs["Who came first"] || ""), JSON.stringify(c.diffs).slice(0, 200));
     check("each engine in numbers", c.rows === 2, c.rows);
     check("where each brand came", c.brandRows >= 5, c.brandRows);
     check("which sites each engine used", c.sites >= 3, c.sites);
@@ -638,14 +644,15 @@ try {
       const sec = document.getElementById("at-backing");
       return {
         title: sec?.querySelector(".at-h")?.textContent || "",
-        lead: sec?.querySelector(".at-backing-lead")?.textContent || "",
+        lead: sec?.querySelector(".at-info")?.getAttribute("title") || "",
         matrix: sec ? sec.querySelectorAll(".at-matrix [role=row]").length : 0,
         sitesMeta: [...document.querySelectorAll("#at-sites .site-page-meta")].map((x) => x.textContent),
         filters: [...document.querySelectorAll("#at-sites .at-filter")].map((b) => b.textContent),
       };
     });
-    check("headed as on the canvas, with how backing is counted", r.title === "Where it came from" && /counts as backed/.test(r.lead) && /#N/.test(r.lead), r.title);
-    check("which sources name which brands, as a grid", r.matrix >= 2, r.matrix);
+    // 1.0.8: the method moved into an ⓘ, and the grid of sites × brands went (it repeated the table).
+    check("headed as on the canvas, with how backing is counted in its ⓘ", r.title === "Where it came from" && /counts as backed/.test(r.lead), r.title);
+    check("no second grid of sites against brands", r.matrix === 0, r.matrix);
     check("every page read shows where it came in ChatGPT's results", r.sitesMeta.some((t) => /#\d+ in its results/.test(t)), r.sitesMeta.slice(0, 4).join(" | "));
     check("filters for cited and read-only sites", r.filters.some((t) => /^All \d+/.test(t)) && r.filters.some((t) => /^Cited \d+/.test(t)) && r.filters.some((t) => /^Read only \d+/.test(t)), r.filters.join(" | "));
     await page.evaluate(() => [...document.querySelectorAll("#at-sites .at-filter")].find((b) => /^Read only/.test(b.textContent)).click());

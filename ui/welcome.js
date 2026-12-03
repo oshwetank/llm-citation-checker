@@ -68,10 +68,10 @@ const ART = {
     ["path", { d: "M238 105 L282 105", class: "arrow" }], ["path", { d: "M274 97 L284 105 L274 113", class: "arrow" }],
     C(340, 105, 62, "lens"), T(305, 92, "Zento #1", "t chip1"), T(305, 114, "Kovo #2", "t chip2"), T(305, 136, "3 sites cited", "t s"),
     L(386, 150, 410, 178, "handle"),
-  ], "An AI answer goes in; the brands it named and the sites it cited come out"),
+  ], "An AI answer goes in; the brands it mentioned and the sites it cited come out"),
   analyze: () => svg(420, 240, [
     R(20, 20, 380, 200, "card"), T(40, 50, "One answer, taken apart", "t b"),
-    R(40, 66, 160, 64, "tile"), T(52, 90, "Brands named", "t s"), T(52, 116, "Zento · Kovo · Lumora", "t"),
+    R(40, 66, 160, 64, "tile"), T(52, 90, "Brands mentioned", "t s"), T(52, 116, "Zento · Kovo · Lumora", "t"),
     R(220, 66, 160, 64, "tile"), T(232, 90, "Sites cited", "t s"), T(232, 116, "stylelab · fabricdesk", "t"),
     R(40, 144, 160, 60, "tile"), T(52, 168, "Searches it ran", "t s"), T(52, 192, "“linen shirt 2026”", "t"),
     R(220, 144, 160, 60, "tile"), T(232, 168, "Pictures & places", "t s"), R(232, 178, 30, 18, "pic", 4), R(268, 178, 30, 18, "pic", 4), R(304, 178, 30, 18, "pic", 4),
@@ -99,7 +99,7 @@ const ART = {
 
 let STEPS = [
   { id: "hello", title: "See how AI talks about your brand", sub: "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity and Grok give you, right in your browser, and shows which brands they name and which sites they trust." },
-  { id: "analyze", title: "Analyze: one answer, taken apart", sub: "Brands in the order they were named, the pages cited and the ones only read, the searches the engine ran, and its pictures and places." },
+  { id: "analyze", title: "Analyze: one answer, taken apart", sub: "Brands in the order they were mentioned, the pages cited and the ones only read, the searches the engine ran, and its pictures and places." },
   { id: "dashboard", title: "Dashboard: every prompt you've asked", sub: "Search everything you've captured, by engine, date or kind of answer." },
   { id: "campaigns", title: "Campaigns: your prompts, every engine, every run", sub: "Run a list of prompts on several engines at a human pace, then compare runs to see what moved." },
   { id: "ask", title: "Ask, and share", sub: "Ask questions of your own data, or take it to your favourite AI with the share icon." },

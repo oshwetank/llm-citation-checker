@@ -37,7 +37,7 @@ export const ABOUT_NEWS = [
   { head: "A campaign's results are one board.", body: "Pick a run, an engine, tags and a brand; see it by kind of answer, product cards, every competitor, each engine, each run and every prompt." },
   { head: "A page for each competitor.", body: "Head to head against your brand, engine by engine and prompt by prompt, with the sites that cite one and not the other." },
   { head: "The Dashboard is your prompt history.", body: "One row per prompt, grouped by day, searchable in your prompts, the answers and the engines' own searches." },
-  { head: "Analyze shows the answer as the engine did.", body: "The answer sits beside the analysis, with brands marked and citations named, and engines on the same prompt compared." },
+  { head: "Analyze shows the answer as the engine did.", body: "The answer sits beside the analysis, with brands marked and citations mentioned, and engines on the same prompt compared." },
 ];
 
 /* ---------- Metric glossary ---------- */

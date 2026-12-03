@@ -415,27 +415,25 @@ try {
   await page.evaluate(() => document.querySelector('[data-tab="loader"]')?.click());
   await page.waitForTimeout(2500);
   drain();
-  check("the campaign's results show in Campaigns", await page.evaluate(() => !!document.querySelector("#loader #campaignResults #cv-overview")));
-  // 0.64.0's board: a rival, the full comparison, a domain, a citation row,
-  // the citations' engine switch and a prompt.
-  // 0.67.0: each behind its section's tab, opened first; and the tabs
-  // themselves.
-  for (const sel of ["#cv-brands .cb-brand-btn", "#cv-compare .cv-more", "#cv-compare .cv-chip", "#cb-sources td.td-domain button", "#cv-sources .cv-doms .cv-link", "#cv-citations .cv-rowbtn", "#cv-citations .cv-seg button:nth-child(2)", "#cv-prompts .cv-ptoggle", "#cv-signals .loader-history-row"]) {
-    const sec = sel.startsWith("#cb-sources") ? "cv-sources" : sel.slice(1).split(" ")[0];
-    await page.evaluate(async (id) => { document.querySelector(`.cv-tab[data-section="${id}"]`)?.click(); await new Promise((r) => setTimeout(r, 1200)); }, sec);
-    const found = await page.evaluate((s) => document.querySelectorAll(s).length, sel);
-    check(`${sel} is there`, found > 0);
-    if (!found) continue;
-    await page.evaluate(async (s) => {
-      const n = document.querySelector(s);
-      if (n) { n.click(); await new Promise((r) => setTimeout(r, 1500)); }
-      document.querySelector(".modal-backdrop, .backdrop, #url-modal-backdrop")?.remove();
-      const back = document.querySelector(".cb-detail-head .analyze-context-back");
-      if (back) { back.click(); await new Promise((r) => setTimeout(r, 1500)); }
-    }, sel);
+  // 1.0.8: the full tab's results are the dashboard (the classic board is the
+  // popup's, covered by campaign-board-ui and campaign-drilldown). Every page
+  // opens without an error, and a prompt opens its answers.
+  await page.waitForFunction(() => document.querySelector("#loader #campaignResults .cdash .cd-navi"), null, { timeout: 30000 }).catch(() => {});
+  check("the campaign's results show in Campaigns", await page.evaluate(() => !!document.querySelector("#loader #campaignResults .cdash")));
+  const navs = await page.$$eval("#campaignResults .cd-navi", (bs) => bs.map((b) => b.getAttribute("aria-label")));
+  for (const label of navs) {
+    await page.evaluate((l) => document.querySelector(`#campaignResults .cd-navi[aria-label="${l}"]`)?.click(), label);
+    await page.waitForTimeout(150);
     const errs = drain();
-    check(`${sel} opens cleanly`, errs.length === 0, errs.join(" | "));
+    check(`dashboard page "${label}" opens cleanly`, errs.length === 0 && await page.evaluate(() => !!document.querySelector("#campaignResults .cd-h1")), errs.join(" | "));
   }
+  await page.evaluate(() => document.querySelector('#campaignResults .cd-navi[aria-label="Prompt rankings"]')?.click());
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector("#campaignResults .cd-tr.click .cd-lnk")?.click());
+  await page.waitForTimeout(600);
+  check("a prompt opens its answers", await page.evaluate(() => !!document.querySelector(".cd-drawer")));
+  await page.keyboard.press("Escape");
+  check("and closes cleanly", drain().length === 0);
 
   /* ---------- 5. exports ---------- */
   console.log("\nEvery export runs to completion");

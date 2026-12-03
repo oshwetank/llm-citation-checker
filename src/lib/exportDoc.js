@@ -62,7 +62,7 @@ const PLATFORM_LABELS = {
   perplexity: "Perplexity",
   grok: "Grok",
   aimode: "AI Mode",
-  aio: "AI Overview",
+  aio: "AI Overviews",
 };
 
 function esc(s) {
@@ -623,8 +623,8 @@ function renderSnapshotSection(model) {
   const shownOnly = (model.brandMentions || []).length - named.length;
   const omitted = ((model.funnel || {}).omittedBrands || []).length;
   const cells = [
-    ["Brands named", String(named.length)],
-    ["Shown, not named", String(shownOnly)],
+    ["Brands mentioned", String(named.length)],
+    ["Shown, not mentioned", String(shownOnly)],
     ["Retrieved but dropped", String(omitted)],
     ["Sources cited", `${d.citedCount || 0} of ${d.sourceCount || 0}`],
     ["Sub-queries", String(fa.count || 0)],
@@ -762,7 +762,7 @@ function renderBrandsSection(model) {
   const rows = brands
     .map((b) => {
       const ord = b.count > 0 ? `#${++pos} ` : "";
-      const badge = b.count > 0 ? `${b.count} mention${b.count === 1 ? "" : "s"}` : "Shown, not named";
+      const badge = b.count > 0 ? `${b.count} mention${b.count === 1 ? "" : "s"}` : "Shown, not mentioned";
       const models = (b.skus || []).length
         ? `<div class="muted">Models: ${escText(b.skus.join(", "))}</div>` : "";
       return `<li><span class="ord">${esc(ord)}</span><strong>${escText(b.brand)}</strong> <span class="muted">— ${badge}</span>${models}</li>`;
@@ -775,7 +775,7 @@ function renderBrandsSection(model) {
   // and #1 on a Dashboard campaign card (first among just your tracked
   // competitors) — two different, both-correct questions, easy to conflate
   // without this line making the scope explicit.
-  return `<h3>Brand mentions <span class="muted">(every brand named, in order of first appearance)</span></h3><p class="muted small">Ranked against every brand the engine named in this answer — not just the brands you track. See Campaign metrics for your rank among your own tracked competitors.</p><ul class="brand-list">${rows}</ul>`;
+  return `<h3>Brand mentions <span class="muted">(every brand mentioned, in order of first appearance)</span></h3><p class="muted small">Ranked against every brand the engine mentioned in this answer — not just the brands you track. See Campaign metrics for your rank among your own tracked competitors.</p><ul class="brand-list">${rows}</ul>`;
 }
 
 // A broken/expired external image degrades to just hiding the <img> (via

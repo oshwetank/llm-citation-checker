@@ -65,16 +65,16 @@ check("all seven pages, in order", eq(R.pages.map((p) => p.key), REPORT_PAGES.ma
 check("the lede names the engines and the prompts", R.lede === "How ChatGPT, Gemini and Perplexity answered 3 prompts in run 2, and where Zento showed up.", R.lede);
 {
   const k = Object.fromEntries(page(R, "summary").kpis.map((t) => [t.label, t]));
-  check("visibility: named in 4 of 6 answers, up 33 points from 1 of 3", k["Zento visibility"].value === "67%" && k["Zento visibility"].delta.text === "▲ 33 pts vs run 1" && k["Zento visibility"].delta.tone === 1, JSON.stringify(k["Zento visibility"]));
-  check("named first: 2 of 6 answers, up from none", k["Named first"].value === "33%" && k["Named first"].sub === "2 of 6 answers" && k["Named first"].delta.text === "▲ 33 pts vs run 1", JSON.stringify(k["Named first"]));
+  check("visibility: mentioned in 4 of 6 answers, up 33 points from 1 of 3", k["Zento visibility"].value === "67%" && k["Zento visibility"].delta.text === "▲ 33 pts vs run 1" && k["Zento visibility"].delta.tone === 1, JSON.stringify(k["Zento visibility"]));
+  check("mentioned first: 2 of 6 answers, up from none", k["Mentioned first"].value === "33%" && k["Mentioned first"].sub === "2 of 6 answers" && k["Mentioned first"].delta.text === "▲ 33 pts vs run 1", JSON.stringify(k["Mentioned first"]));
   check("source visibility: zento.in cited in 1 of 6", k["Source visibility"].value === "17%", JSON.stringify(k["Source visibility"]));
   check("card share: 2 of 4 cards are Zento's", k["Product card share"].value === "50%", JSON.stringify(k["Product card share"]));
   check("searched the web: 5 of 6 (the memory answer didn't)", k["Answers searched the web"].value === "83%" && k["Answers searched the web"].sub === "5 of 6 answers");
 }
 {
   const f = page(R, "summary").findings;
-  check("finding 1: a tie with Kovo is called a tie, not a lead", f[0] === "Zento was named in 67% of run 2 answers, up 33 points from run 1, level with Kovo.", f[0]);
-  check("finding 2: Kovo came first or alone in 3 answers (2 ahead + 1 alone)", f[1] === "Kovo is the closest rival (67% visibility). It came before Zento, or was named without it, in 3 of 6 answers.", f[1]);
+  check("finding 1: a tie with Kovo is called a tie, not a lead", f[0] === "Zento was mentioned in 67% of run 2 answers, up 33 points from run 1, level with Kovo.", f[0]);
+  check("finding 2: Kovo came first or alone in 3 answers (2 ahead + 1 alone)", f[1] === "Kovo is the closest rival (67% visibility). It came before Zento, or was mentioned without it, in 3 of 6 answers.", f[1]);
   check("finding 3: strongest and weakest engine", f[2] === "Strongest engine for Zento: Perplexity (100%). Weakest: Gemini (50%).", f[2]);
   check("finding 4: own site cited, and rtings.com cites only Kovo", f[3] === "zento.in was cited in 17% of answers. 1 independent site cited rivals but never Zento.", f[3]);
   check("finding 5: card share and its own store", f[4] === "Zento holds 50% of product cards; its own store is listed on 1 of its 2 cards.", f[4]);
@@ -84,7 +84,7 @@ check("the lede names the engines and the prompts", R.lede === "How ChatGPT, Gem
   const kovo = b.h2h.find((x) => x.name === "Kovo");
   check("head to head with Kovo: ahead 1, behind 2, only you 1, only Kovo 1, neither 1", eq([kovo.ahead, kovo.behind, kovo.onlyYou, kovo.onlyThem, kovo.neither], [1, 2, 1, 1, 1]), JSON.stringify(kovo));
   const z = b.scorecard.find((x) => x.name === "Zento");
-  check("scorecard: Zento named first twice, one own-site citation, half the cards", z.namedFirst === 2 && z.ownCitations === 1 && z.cardShare === 50, JSON.stringify(z));
+  check("scorecard: Zento mentioned first twice, one own-site citation, half the cards", z.namedFirst === 2 && z.ownCitations === 1 && z.cardShare === 50, JSON.stringify(z));
   const lumi = b.backing.find((x) => x.name === "Lumi");
   check("backing: Lumi's mention in the answer that never searched is from memory", lumi.memory === 1 && lumi.answers === 2, JSON.stringify(lumi));
 }
@@ -93,14 +93,14 @@ check("the lede names the engines and the prompts", R.lede === "How ChatGPT, Gem
   check("prompt IDs match the workbook's (by when each prompt was added)", eq(p.rows.map((r) => r.id), ["P01", "P02", "P03"]));
   const p1 = p.rows[0];
   check("P01: first on ChatGPT and Perplexity, second on Gemini; three engines name Zento, two more than run 1", eq(p1.cells.map((c) => c.pos), [1, 2, 1]) && p1.naming === 3 && p1.change === 2, JSON.stringify(p1));
-  check("missing: P02 on Gemini, where Kovo was named first", p.missing.some((x) => x.id === "P02" && x.engine === "Gemini" && x.firstInstead === "Kovo"), JSON.stringify(p.missing));
-  check("never first: P02, named on 1 of the 2 engines that answered", eq(p.neverFirst.map((x) => [x.id, x.naming, x.asked]), [["P02", 1, 2]]), JSON.stringify(p.neverFirst));
+  check("missing: P02 on Gemini, where Kovo was mentioned first", p.missing.some((x) => x.id === "P02" && x.engine === "Gemini" && x.firstInstead === "Kovo"), JSON.stringify(p.missing));
+  check("never first: P02, mentioned on 1 of the 2 engines that answered", eq(p.neverFirst.map((x) => [x.id, x.naming, x.asked]), [["P02", 1, 2]]), JSON.stringify(p.neverFirst));
 }
 {
   const s = page(R, "sources");
   check("sources: 8 pages read, 7 cited", s.read === 8 && s.citedTotal === 7, `${s.read} / ${s.citedTotal}`);
   check("the kinds add up to every page read", s.kinds.reduce((a, k) => a + k.read, 0) === 8);
-  check("rtings.com is marked rivals only: cited twice, never naming Zento", s.sites.find((x) => x.site === "rtings.com").rivalsOnly === true);
+  check("rtings.com is marked rivals only: cited twice, never mentioning Zento", s.sites.find((x) => x.site === "rtings.com").rivalsOnly === true);
 }
 {
   const pr = page(R, "products");
@@ -129,7 +129,7 @@ console.log("campaignReport: choices");
   const one = campaignReport(bundle({ runId: "r1" }));
   check("run 1 has nothing before it: no changes on any tile", one.run.label === "Run 1" && one.run.previous === null && page(one, "summary").kpis.every((k) => k.delta === null));
   check("and the prompt page has no change column", page(one, "prompts").hasPrevious === false);
-  check("a finding says who was named most when it wasn't Zento", page(one, "summary").findings[0] === "Zento was named in 33% of run 1 answers; Kovo was named most (100%).", page(one, "summary").findings[0]);
+  check("a finding says who was mentioned most when it wasn't Zento", page(one, "summary").findings[0] === "Zento was mentioned in 33% of run 1 answers; Kovo was mentioned most (100%).", page(one, "summary").findings[0]);
   const some = campaignReport(bundle({ sections: ["prompts", "method"] }));
   check("left-out pages are left out; the summary always stays", eq(some.pages.map((p) => p.key), ["summary", "prompts", "method"]));
   const old = campaignReport(bundle({ sections: ["prompts", "actions"] }));
@@ -145,7 +145,7 @@ console.log("answerReport");
   const A = answerReport(r2[0], { previous: r1[0], profiles: [profile] });
   check("chips: a shopping answer that searched, read 3 pages and showed 3 cards", eq(A.chips.map((c) => c.text), ["Shopping answer", "Searched the web · 2 searches", "3 pages read · 2 cited", "3 product cards", "No map", "No images"]), JSON.stringify(A.chips.map((c) => c.text)));
   const k = Object.fromEntries(A.kpis.map((t) => [t.label, t]));
-  check("two brands named, Zento first", k["Brands named"].value === "2" && k["Brands named"].sub === "Zento named first");
+  check("two brands mentioned, Zento first", k["Brands mentioned"].value === "2" && k["Brands mentioned"].sub === "Zento mentioned first");
   check("2 of 3 pages cited, 1 read only", k["Pages cited"].value === "2 of 3" && k["Pages cited"].sub === "1 read only");
   check("Zento #1, up from 2nd in run 1's answer", k["Zento position"].value === "#1" && /up from 2nd/.test(k["Zento position"].sub), k["Zento position"].sub);
   check("product cards: Zento's two, and where each sends buyers", eq(A.products.map((p) => [p.name, p.isYou, p.sendsTo]), [["Zento Pulse", true, "Amazon.in"], ["Kovo Air", false, "Flipkart"], ["Zento Mini", true, "zento.in"]]), JSON.stringify(A.products.map((p) => [p.name, p.isYou, p.sendsTo])));
@@ -158,7 +158,7 @@ console.log("answerReport");
   // "…named first with nothing it cited behind it — easy to lose next time"
   // was still on the answer report in 0.60.1: a forecast, not a reading.
   const bare = answerReport({ ...r2[0], sources: [] }, { previous: null, profiles: [profile] });
-  check("a brand named with no cited page behind it is said plainly", /^Zento was named first with no cited page behind it\.$/.test(bare.brandNote), bare.brandNote);
+  check("a brand mentioned with no cited page behind it is said plainly", /^Zento was mentioned first with no cited page behind it\.$/.test(bare.brandNote), bare.brandNote);
   const words = JSON.stringify([A.brandNote, first.brandNote, bare.brandNote, A.chips, first.chips]);
   check("no advice or forecasts on the answer report", !/easy to lose|next time|you should|consider|make sure|worth (?:targeting|pursuing)/i.test(words), words.slice(0, 200));
   check("an answer from memory: no search, no pages, and nothing to compare with", first.chips[1].text === "From memory · no search" && first.changes === null && first.opened.length === 0, JSON.stringify(first.chips));

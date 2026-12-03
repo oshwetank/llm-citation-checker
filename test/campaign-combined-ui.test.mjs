@@ -91,8 +91,8 @@ try {
   if (!sw) sw = await context.waitForEvent("serviceworker", { timeout: 20000 });
   const extId = sw.url().split("/")[2];
   const page = await context.newPage();
-  await page.setViewportSize({ width: 1400, height: 1000 });
-  await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab`);
+  await page.setViewportSize({ width: 600, height: 1000 }) /* 1.0.8: the classic board is the popup's */;
+  await page.goto(`chrome-extension://${extId}/ui/panel.html`);
   await page.evaluate(() => { localStorage.setItem("cito-tour-seen", "1"); localStorage.setItem("cito-board-mode", "classic"); });
   await page.reload(); // the panel reads the board mode when it loads
   await page.waitForTimeout(800);

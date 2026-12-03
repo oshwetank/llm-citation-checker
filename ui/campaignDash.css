@@ -225,3 +225,19 @@
 .cb-mode{margin:0 0 8px}
 .cv-tabs .cb-mode{display:flex;flex-wrap:nowrap;margin:8px 0 0;flex:0 0 auto}
 .cv-tabs .cb-mode button{flex:1 1 auto;justify-content:center;padding:0 6px;font-size:12px;white-space:nowrap}
+/* 1.0.8: a menu sits above its click-away layer (z 30). The sticky filter bar
+   is its own stacking layer at 19, so its menus (z 40 inside it) were under
+   that layer, and every click on an option only closed the menu
+   (reported: "campaign filter is not working at all"). */
+.cdash .cd-fbar:has(.cd-pop),.cdash .cd-side:has(.cd-pop){z-index:41}
+/* 1.0.8: Runs & setup changes */
+.cdash .cd-rh-sub{display:block;font-size:12px;color:var(--fg-muted);font-weight:400}
+.cdash .cd-rh-pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;background:var(--line-soft);color:var(--fg-secondary)}
+.cdash .cd-rh-pill.rh-ok{background:#e7f6ec;color:#166534}
+.cdash .cd-rh-pill.rh-warn{background:#fff7e6;color:#7c4a03}
+.cdash .cd-rh-pill.rh-bad{background:#fdecec;color:#9a3412}
+.cdash .cd-rh-pill.rh-run{background:var(--accent-subtle,#eef0ff);color:var(--accent)}
+.cdash .cd-rh-bar{display:inline-block;width:90px;height:6px;border-radius:3px;background:var(--line-soft);overflow:hidden;margin-right:8px;vertical-align:middle}
+.cdash .cd-rh-bar>span{display:block;height:100%;background:var(--accent)}
+.cdash .cd-tr.rh-change{background:color-mix(in srgb,var(--line-soft) 45%,transparent)}
+.cdash .cd-foot{margin:10px 2px 0;font-size:12.5px;color:var(--fg-muted)}

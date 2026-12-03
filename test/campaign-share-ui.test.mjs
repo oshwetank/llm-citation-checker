@@ -141,7 +141,10 @@ try {
   await B.ask({ type: "geo-profile-save", profile: { name: "Mine", brand: { name: "Kovo", url: "" }, engines: ["chatgpt"] } });
   await B.page.evaluate(() => document.querySelector('[data-tab="analyze"]')?.click());
   await B.page.evaluate(() => document.querySelector('[data-tab="loader"]')?.click());
-  await B.page.waitForSelector("#cpImport", { timeout: 10000 }).catch(() => {});
+  // 1.0.8: New and Import are in the campaign menu (the campaign's name).
+  await B.page.waitForSelector("#cpPick", { timeout: 10000 }).catch(() => {});
+  await B.page.click("#cpPick").catch(() => {});
+  await B.page.waitForSelector("#cpImport", { timeout: 5000 }).catch(() => {});
   check("Campaigns has Import…", await B.page.evaluate(() => !!document.getElementById("cpImport")));
   await B.page.evaluate(() => document.getElementById("cpImport")?.click());
   await B.page.waitForSelector("#import-modal-backdrop #imFile", { timeout: 5000 });

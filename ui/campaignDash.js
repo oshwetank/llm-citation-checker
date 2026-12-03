@@ -22,10 +22,17 @@ let data = null;       // dashRecords() for profileId
 let S = DASH_DEFAULTS();
 let searching = null;  // the query being searched
 let keysOn = false;
+let inflight = null;   // { id, at, p }: the campaign-dash request in flight
 const FOCUSABLE = "button, input, [tabindex]";
 
+/** Open one of the dashboard's pages (1.0.8: the campaign bar's "24 of 25 captured" opens Runs). */
+export function openDashPage(page) { if (data) set({ page, drawer: null, open: null }); else S = Object.assign({}, S, { page }); }
+
 /** Forget the page state (another campaign was opened). */
-export function resetCampaignDash() { S = DASH_DEFAULTS(); data = null; profileId = null; searching = null; }
+export function resetCampaignDash() { S = DASH_DEFAULTS(); data = null; profileId = null; searching = null; inflight = null; }
+
+/** Never reuse the request in flight: a run just ended, so its rows are out of date (ISM-03). */
+export function forgetCampaignDashRequest() { inflight = null; }
 
 /**
  * Draw the dashboard for one campaign into `box`.
@@ -41,7 +48,11 @@ export async function renderCampaignDash(box, profile, deps) {
   host.classList.add("cdash-host");
   host.textContent = "";
   host.append(Object.assign(document.createElement("div"), { className: "card", textContent: "Loading the dashboard…" }));
-  const r = await D.send({ type: "campaign-dash", profileId: profile.id });
+  // One request per campaign at a time (1.0.8): opening Campaigns drew the
+  // page twice, and both asked for the same rows at once.
+  // Only a request still on its way is shared (ISM-03): one that has come back may be older than the last answers saved, so the next draw asks again.
+  if (!inflight || inflight.id !== profile.id || inflight.done) { const req = { id: profile.id, at: Date.now(), done: false }; req.p = Promise.resolve(D.send({ type: "campaign-dash", profileId: profile.id })).finally(() => { req.done = true; }); inflight = req; }
+  const r = await inflight.p;
   if (host !== box) return { ok: false };
   if (!r || !r.ok) {
     host.textContent = "";
@@ -79,7 +90,7 @@ function draw() {
   const focusAt = active ? [...host.querySelectorAll(FOCUSABLE)].indexOf(active) : -1;
   let vals;
   try {
-    vals = dashModel(data, S, { set, toast: (m) => D.toast(m, "info"), openCapture: (id) => D.openCapture(id) });
+    vals = dashModel(data, S, { set, toast: (m) => D.toast(m, "info"), openCapture: (id) => D.openCapture(id), addCompetitors: (names) => D.addCompetitors && D.addCompetitors(names), retryMissing: D.retryMissing ? () => D.retryMissing() : null });
   } catch (e) {
     // A page that can't be worked out goes back to the overview rather than leaving the tab blank.
     console.error("campaign dashboard:", e);

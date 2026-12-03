@@ -16,7 +16,7 @@ import { normDomain } from "./siteKind.js";
 export const HISTORY_ID = "history";
 export const HISTORY_NAME = "My questions";
 export const ENGINES = ["chatgpt", "gemini", "perplexity", "grok", "aimode", "aio"];
-export const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overview" };
+export const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 // What people call each engine. Product names are the same in all six
 // interface languages; the common nicknames are added.
 export const ENGINE_ALIASES = {
@@ -25,7 +25,7 @@ export const ENGINE_ALIASES = {
   perplexity: ["perplexity", "pplx"],
   grok: ["grok", "xai", "x ai"],
   aimode: ["ai mode", "google ai mode", "aimode"],
-  aio: ["ai overview", "ai overviews", "google ai overview", "aio"],
+  aio: ["ai overviews", "ai overview", "google ai overview", "google ai overviews", "aio", "overviews"],
 };
 
 const answered = (r) => String(r.answerText || "").trim().length > 0;

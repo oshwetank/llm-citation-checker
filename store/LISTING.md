@@ -9,7 +9,7 @@ upload itself is `dist/citoskeleton-1.0.0-chrome.zip`, built with
 **Name** (from `_locales/*/messages.json`): CitoSkeleton
 
 **Summary** (132 characters max; already in `_locales/en/messages.json`):
-See what ChatGPT, Gemini, Perplexity and Grok search, fetch and cite — and which brands they name. Local-only, no account.
+See what ChatGPT, Gemini, Perplexity, Grok and Google AI search and cite, and which brands they name. Local-only, no account.
 
 **Category:** Productivity → Tools (or Developer Tools; Productivity is where SEO/GEO tools are usually found)
 
@@ -17,7 +17,7 @@ See what ChatGPT, Gemini, Perplexity and Grok search, fetch and cite — and whi
 
 **Description:**
 
-> CitoSkeleton shows you what AI engines actually do behind an answer: the searches ChatGPT, Gemini, Perplexity and Grok run, the pages they read, the sources they cite, and which brands make it into the reply, and in what order.
+> CitoSkeleton shows you what AI engines actually do behind an answer: the searches ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews run, the pages they read, the sources they cite, and which brands make it into the reply, and in what order.
 >
 > Everything happens in your own browser. CitoSkeleton reads the answers your browser already receives when you use these engines. It sends no request of its own, needs no account, and keeps your data on your computer.
 >
@@ -42,13 +42,13 @@ See what ChatGPT, Gemini, Perplexity and Grok search, fetch and cite — and whi
 ## Privacy practices tab
 
 **Single purpose:**
-Show users how AI answer engines (ChatGPT, Gemini, Perplexity, Grok) answer questions: the searches they run, the sources they read and cite, and the brands they name, and track a brand's visibility in those answers over time.
+Show users how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and AI Overviews) answer questions: the searches they run, the sources they read and cite, and the brands they name, and track a brand's visibility in those answers over time.
 
 **Permission justifications:**
 
 | Permission | Why |
 |---|---|
-| Host access: chatgpt.com, chat.openai.com, gemini.google.com, perplexity.ai, www.perplexity.ai, grok.com, x.com | The extension reads the answers these AI sites send to the user's browser, on those sites only, and types campaign prompts into them when the user runs a campaign. x.com is where Grok also runs. On chatgpt.com, after the user asks a question in a tab, it reads that one conversation the way ChatGPT's page loads it (the browser's own cookies and the page's device and account identifiers, no token), to record the answer. |
+| Host access: chatgpt.com, chat.openai.com, gemini.google.com, perplexity.ai, www.perplexity.ai, grok.com, x.com, www.google.com | The extension reads the answers these AI sites send to the user's browser, on those sites only, and types campaign prompts into them when the user runs a campaign. x.com is where Grok also runs. On www.google.com it reads only Google's AI answers: AI Mode, and the AI Overview box on a results page that a campaign run opened; it never reads the user's own Google searches. On chatgpt.com, after the user asks a question in a tab, it reads that one conversation the way ChatGPT's page loads it (the browser's own cookies and the page's device and account identifiers, no token), to record the answer. |
 | Content scripts on those sites | Capture the answer stream as the page receives it (main world) and pass it to the extension (isolated world). |
 | `storage`, `unlimitedStorage` | Captured answers and campaigns are stored locally in the browser; a campaign of several hundred answers, and the optional on-device AI model, exceed the default quota. |
 | `tabs` | Open the AI sites in tabs to run a campaign's prompts, and find the user's open engine tabs to report whether capture works there. |

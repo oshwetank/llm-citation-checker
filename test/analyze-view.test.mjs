@@ -80,7 +80,7 @@ console.log("\nSearches it ran: every query in full, in its lane, with what it w
   check("a 'vs' search is tagged comparison", v.rows[1].tag === "comparison", v.rows[1].tag);
   check("'best … under 3000' reads as buying", v.rows[0].tag === "buying", v.rows[0].tag);
   check("a shopping search is tagged products", v.rows[4].tag === "products", v.rows[4].tag);
-  check("searches naming a brand are counted (2: Zento/Kovo, Kovo)", v.namingBrand === 2, v.namingBrand);
+  check("searches mentioning a brand are counted (2: Zento/Kovo, Kovo)", v.namingBrand === 2, v.namingBrand);
   check("five searches is a narrow search against the published 6-12 band", v.breadth && v.breadth.band === "narrow" && v.breadth.short === "Narrow search", JSON.stringify(v.breadth));
   const g = searchesView({ searched: true, fanout: { search: [], shopping: [], image: [] }, sources: [src("a.com", "x")] }, []);
   check("searched but no queries published (Gemini): said, not shown as zero", g.unpublished === true && g.count === 0);
@@ -95,7 +95,7 @@ console.log("\nBrands named: every brand, what backs it, how it moved");
   check("your brand is marked", by.Zento.isYou && !by.Kovo.isYou);
   check("Zento: an independent page plus its own site", by.Zento.backing.verdict === "independent" && by.Zento.backing.label === "2 independent + own", by.Zento.backing.label);
   check("Kovo: an independent forum thread plus its own site", by.Kovo.backing.label === "1 independent + own", by.Kovo.backing.label);
-  check("Lumi: named on a cited review site", by.Lumi.backing.verdict === "independent", by.Lumi.backing.label);
+  check("Lumi: mentioned on a cited review site", by.Lumi.backing.verdict === "independent", by.Lumi.backing.label);
   // 0.62.1: "nothing" is said only as far as it was checked. The cited
   // pages here weren't read, so Arvo is "not in what the engine sent".
   check("Arvo: not in the titles and snippets the engine sent", by.Arvo.backing.verdict === "unchecked" && by.Arvo.backing.label === "Not in what the engine sent", by.Arvo.backing.label);
@@ -175,20 +175,20 @@ console.log("\nYour brand: who it is, and four numbers");
   ];
   check("a campaign capture uses that campaign's brand", ownBrandFor({ ...current, geo: { profileId: "p2" } }, profiles).name === "Ozo");
   check("an ad-hoc answer that names a tracked brand uses it", ownBrandFor(current, profiles).name === "Zento");
-  check("one campaign only: its brand, even when not named", ownBrandFor({ brandMentions: [] }, [profiles[1]]).name === "Ozo");
+  check("one campaign only: its brand, even when not mentioned", ownBrandFor({ brandMentions: [] }, [profiles[1]]).name === "Ozo");
   check("several campaigns, none named: no guess", ownBrandFor({ brandMentions: [] }, profiles) === null);
   check("a deleted campaign is ignored", ownBrandFor({ brandMentions: [] }, [{ ...profiles[1], deletedAt: 1 }]) === null);
 
   const y = yourBrandView(current, own, { previous });
   const t = Object.fromEntries(y.tiles.map((x) => [x.key, x]));
-  check("named first, with its mention count", t.answer.value === "Named first" && t.answer.sub === "×3 mentions", JSON.stringify(t.answer));
+  check("mentioned first, with its mention count", t.answer.value === "Mentioned first" && t.answer.sub === "×3 mentions", JSON.stringify(t.answer));
   check("cited pages that mention it", t.cited.value === "3 of 5" && t.cited.sub === "own site cited", JSON.stringify(t.cited));
   check("its product card position", t.cards.value === "Card 1 of 2", JSON.stringify(t.cards));
   check("its own store is listed on the card", t.store.value === "Listed", JSON.stringify(t.store));
   check("at most four numbers", y.tiles.length === 4);
-  check("compared with last time: still first", y.since === "still named first", y.since);
+  check("compared with last time: still first", y.since === "still mentioned first", y.since);
   const absent = yourBrandView({ ...current, brandMentions: [mention("Kovo", 2, 1)] }, own, {});
-  check("not named is said plainly", absent.tiles[0].value === "Not named", absent.tiles[0].value);
+  check("not mentioned is said plainly", absent.tiles[0].value === "Not mentioned", absent.tiles[0].value);
 }
 
 console.log("\nSince last time: the previous answer to the same prompt, same engine");
@@ -208,10 +208,10 @@ console.log("\nSince last time: the previous answer to the same prompt, same eng
 
   const c = changesView(current, previous);
   const texts = c.items.map((i) => i.text);
-  check("new brand said in words", texts.includes("Lumi is new — not named last time"), texts.join(" | "));
+  check("new brand said in words", texts.includes("Lumi is new — not mentioned last time"), texts.join(" | "));
   check("a move up said with both places", texts.includes("Kovo moved up from 3rd to 2nd"), texts.join(" | "));
   check("a dropped brand keeps its old place", texts.includes("Brio dropped out (was 2nd)"));
-  check("the leader holding first is said", texts.includes("Zento still named first"));
+  check("the leader holding first is said", texts.includes("Zento still mentioned first"));
   check("newly cited and no-longer-cited sites", texts.some((x) => x.startsWith("Newly cited: kovo.com")) && texts.includes("No longer cited: brio.co.in"), texts.join(" | "));
 }
 
@@ -271,23 +271,23 @@ console.log("\nwhere each recommendation came from: the pages, their place and d
   const l = brandsView(rec, { own }).rows.find((r) => r.name === "Lumi");
   check("pages read but not cited are kept apart", l.backing.readPages.map((p) => p.domain).join() === "gadgets360.com" && l.backing.readPages[0].pos === 6, JSON.stringify(l.backing.readPages));
   check("what the answer said about it, in a few words", z.took.includes("Long flights") && z.took.includes("Battery"), z.took.join(" | "));
-  check("a brand named without a reason has nothing there", brandsView(rec, { own }).rows.find((r) => r.name === "Kovo").took.length === 0);
+  check("a brand mentioned without a reason has nothing there", brandsView(rec, { own }).rows.find((r) => r.name === "Kovo").took.length === 0);
 }
 
 console.log("\nwhich sources name which brands (0.60.0)");
 {
   const m = sourceBrandMatrix(current, { own });
-  check("columns are the brands in the order the answer named them", m.brands.map((b) => b.name).join() === "Zento,Kovo,Lumi,Arvo", m.brands.map((b) => b.name).join());
+  check("columns are the brands in the order the answer mentioned them", m.brands.map((b) => b.name).join() === "Zento,Kovo,Lumi,Arvo", m.brands.map((b) => b.name).join());
   check("your brand is marked", m.brands[0].isYou && !m.brands[1].isYou);
   const row = (d) => m.rows.find((r) => r.domain === d);
-  check("a cited page naming two brands fills both", row("smartprix.com").cells.slice(0, 3).join() === "cited,,cited", row("smartprix.com").cells.join());
+  check("a cited page mentioning two brands fills both", row("smartprix.com").cells.slice(0, 3).join() === "cited,,cited", row("smartprix.com").cells.join());
   check("a page only read is 'read', not 'cited'", row("gadgets360.com").cells[2] === "read", row("gadgets360.com").cells.join());
-  check("a site naming none of them is left out", !row("amazon.in") && !row("91mobiles.com"), m.rows.map((r) => r.domain).join());
+  check("a site mentioning none of them is left out", !row("amazon.in") && !row("91mobiles.com"), m.rows.map((r) => r.domain).join());
   check("sites with the most cited cells come first", m.rows[0].domain === "smartprix.com" || m.rows[0].domain === "reddit.com", m.rows.map((r) => r.domain).join());
   check("nothing to show: null", sourceBrandMatrix({ ...current, sources: [] }) === null);
 }
 
-console.log("\nproduct cards: stores in order, the brand's own store, pages naming each (0.60.0)");
+console.log("\nproduct cards: stores in order, the brand's own store, pages mentioning each (0.60.0)");
 {
   const rec = {
     ...current,
@@ -300,13 +300,13 @@ console.log("\nproduct cards: stores in order, the brand's own store, pages nami
   };
   const v = productsView(rec, { own });
   const [zp, ka, lo] = v.rows;
-  check("each card's brand, from the brands the answer named", zp.brand === "Zento" && ka.brand === "Kovo" && lo.brand === "Lumi", v.rows.map((r) => r.brand).join());
+  check("each card's brand, from the brands the answer mentioned", zp.brand === "Zento" && ka.brand === "Kovo" && lo.brand === "Lumi", v.rows.map((r) => r.brand).join());
   check("stores in the order the card lists them", zp.stores.map((s) => s.name).join() === "Amazon,zento.in" && zp.otherStores, JSON.stringify(zp.stores));
   check("the brand's own store is marked", zp.stores[1].own && !zp.stores[0].own && ka.stores[1].own, JSON.stringify([zp.stores, ka.stores]));
   check("your brand's card is marked", zp.isYou && !ka.isYou);
-  check("cited pages naming the model, not just the brand", ka.pages.join() === "kovo.com,reddit.com" || ka.pages.join() === "kovo.com", JSON.stringify(v.rows.map((r) => r.pages)));
+  check("cited pages mentioning the model, not just the brand", ka.pages.join() === "kovo.com,reddit.com" || ka.pages.join() === "kovo.com", JSON.stringify(v.rows.map((r) => r.pages)));
   check("a page only read doesn't count", !ka.pages.includes("91mobiles.com"), ka.pages.join());
-  check("Lumi One is named by a cited page", lo.pages.join() === "smartprix.com", lo.pages.join());
+  check("Lumi One is mentioned by a cited page", lo.pages.join() === "smartprix.com", lo.pages.join());
   check("where the cards send buyers first", v.firstStores.map((s) => `${s.name} ${s.n}`).join() === "Amazon 2,Flipkart 1", JSON.stringify(v.firstStores));
   check("store links and cards with a page are counted", v.storeLinks === 5 && v.withPages === 3, `${v.storeLinks} links, ${v.withPages} with a page`);
   check("a two-letter brand only matches a whole word", productsView({ ...rec, products: [{ name: "LG Tone", merchant: "Algo Store · LG Shop" }] }, {}).rows[0].stores.map((s) => s.own).join() === "false,true");
@@ -337,7 +337,7 @@ console.log("\na tracked name the answer writes is listed, as the campaign board
   check("in the answer's order", names.indexOf("Shiprocket") < names.indexOf("Delhivery") && names.indexOf("Delhivery") < names.indexOf("XpressBees"), names.join(", "));
   check("a tracked competitor the answer names too", names.includes("Blue Dart"), names.join(", "));
   check("but not one it doesn't name", !names.includes("DTDC"), names.join(", "));
-  check("and the your-brand tile counts it", /Named 2nd/.test(JSON.stringify(yourBrandView(rec, own, { knownBrands: [] }))));
+  check("and the your-brand tile counts it", /Mentioned 2nd/.test(JSON.stringify(yourBrandView(rec, own, { knownBrands: [] }))));
 }
 
 console.log(failures ? `\n${failures} FAILED\n` : "\nALL PASSED\n");

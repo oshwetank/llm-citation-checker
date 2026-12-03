@@ -10,8 +10,12 @@
  * worker has none. Measured on live payloads (live-harness audit/aimode,
  * 24 Nov 2026); the tests use synthetic payloads of the same shape.
  */
-const ENT = { "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">", "&amp;": "&", "&nbsp;": " " };
-export const decodeEntities = (s) => String(s || "").replace(/&(?:quot|#39|lt|gt|amp|nbsp);/g, (m) => ENT[m]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)));
+// Named entities Google writes (1.0.8: "YouTube&middot;Create a Pro Website" reached an answer).
+const ENT = { "&quot;": '"', "&#39;": "'", "&apos;": "'", "&lt;": "<", "&gt;": ">", "&amp;": "&", "&nbsp;": " ",
+  "&middot;": "·", "&bull;": "•", "&ndash;": "–", "&mdash;": "—", "&hellip;": "…",
+  "&lsquo;": "‘", "&rsquo;": "’", "&ldquo;": "“", "&rdquo;": "”", "&trade;": "™",
+  "&reg;": "®", "&copy;": "©", "&rarr;": "→", "&times;": "×" };
+export const decodeEntities = (s) => String(s || "").replace(/&(?:quot|#39|apos|lt|gt|amp|nbsp|middot|bull|ndash|mdash|hellip|lsquo|rsquo|ldquo|rdquo|trade|reg|copy|rarr|times);/g, (m) => ENT[m]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)));
 // Google's own hosts are never a source.
 const GOOGLE = /^https?:\/\/([^/]*\.)?(google\.[a-z.]+|gstatic\.com|googleusercontent\.com|googleapis\.com|youtube-nocookie\.com)(\/|$)/i;
 export const isExternal = (u) => typeof u === "string" && /^https?:\/\//.test(u) && !GOOGLE.test(u);
@@ -21,11 +25,9 @@ const clean = (u) => String(u).replace(/#:~:text=.*$/, "");
 export function islands(html) {
   const out = [];
   let errors = 0;
-  // AI Mode: TAG|ids|ids|[json]. The AI Overview on a results page (1.0.9)
-  // has one field more: TAG|||ids|[json].
-  for (const m of String(html || "").matchAll(/<!--([A-Za-z0-9]{5,8})((?:\|[^|<>[]*){2,3})\|(\[[\s\S]*?\])-->/g)) {
-    if (m[3] === "[]") continue;
-    try { out.push({ tag: m[1], json: JSON.parse(decodeEntities(m[3])) }); } catch (_) { errors++; }
+  for (const m of String(html || "").matchAll(/<!--([A-Za-z0-9]{5,8})\|([^|]*)\|([^|]*)\|(\[[\s\S]*?\])-->/g)) {
+    if (m[4] === "[]") continue;
+    try { out.push({ tag: m[1], json: JSON.parse(decodeEntities(m[4])) }); } catch (_) { errors++; }
   }
   return { islands: out, errors };
 }
@@ -43,11 +45,6 @@ export function readIslands(list) {
     // An inline citation pill: ["<uuid>", [title, snippet, favicon, …, url]]
     if (typeof a[0] === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(a[0]) && Array.isArray(a[1]) && typeof a[1][0] === "string") {
       const url = a[1].find((x) => isExternal(x) && !/favicon/i.test(x));
-      if (url) pills.add(clean(url));
-    }
-    // The results page's pill is flat (1.0.9): ["<uuid>", null, null, 0, favicon, site, n, url, …]
-    if (typeof a[0] === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(a[0]) && a[1] == null && a.length >= 8) {
-      const url = a.find((x) => isExternal(x) && !/favicon/i.test(x));
       if (url) pills.add(clean(url));
     }
     // A product card: [1, null, [title, shoppingImage, price, null, rating], …]
@@ -115,6 +112,23 @@ export function stripHidden(html) {
   return out;
 }
 
+/**
+ * Tables as markdown tables (| a | b | with a --- row under the header), the
+ * shape the brand reader knows. Before (live, 28 Nov 2026) the cells ran
+ * together ("Best ForKey AdvantageStarting Price"), so a table of five CRMs
+ * gave no names at all.
+ */
+export function tablesToMarkdown(html) {
+  return String(html || "").replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (whole, body) => {
+    const rows = [...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((r) =>
+      [...r[1].matchAll(/<t([hd])\b[^>]*>([\s\S]*?)<\/t\1>/gi)].map((c) => c[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")));
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    if (width < 2 || rows.length < 2) return whole;
+    const line = (cells) => `| ${Array.from({ length: width }, (_, i) => cells[i] || "").join(" | ")} |`;
+    return `\n${line(rows[0])}\n|${" --- |".repeat(width)}\n${rows.slice(1).map(line).join("\n")}\n\n`;
+  });
+}
+
 /** The answer as light markdown, and the refine questions. */
 export function answerOf(html, prompt = "") {
   // Blocks the page hides (a product card's details inside its link, in the
@@ -125,7 +139,16 @@ export function answerOf(html, prompt = "") {
   h = h.replace(/<h3[^>]*data-ignore-copy[^>]*>[\s\S]*?<\/h3>/g, "\n\u0001\n");
   const fb = h.search(/<[^>]+data-snt[^>]*>/);
   if (fb > 0) h = h.slice(0, fb);
-  h = h.replace(/<strong[^>]*>([^<]{1,80})<\/strong>/g, "**$1**").replace(/<b>([^<]{1,80})<\/b>/g, "**$1**");
+  // A name Google links to its own site (<a href="https://nimbuspost.com/">
+  // NimbusPost</a>, in prose, lists and tables) is a name: bold, so the
+  // brand reader sees it. Live test of 28 Nov 2026: Shiprocket, NimbusPost,
+  // HubSpot, Pipedrive were all linked and all missed. Google's own links
+  // and empty source chips are left alone.
+  h = h.replace(/<a\b[^>]*\bhref="(https?:\/\/[^"]+)"[^>]*>((?:<span[^>]*>)*)([^<]{2,60})((?:<\/span>)*)<\/a>/g,
+    (m, href, pre, name, post) => (/^https?:\/\/(?:[\w-]+\.)*(?:google\.[a-z.]+|gstatic\.com|googleusercontent\.com)\//i.test(href) || !/\p{L}/u.test(name) ? m : `${pre}**${name.trim()}**${post}`));
+  // Bold around a name already bolded is not bolded twice ("****X****").
+  h = h.replace(/<strong[^>]*>(?!\*\*)([^<]{1,80})<\/strong>/g, "**$1**").replace(/<b>(?!\*\*)([^<]{1,80})<\/b>/g, "**$1**");
+  h = tablesToMarkdown(h);
   h = h.replace(/(<a[^>]*data-pid="[^"]*"[^>]*>\s*<span[^>]*>)([^<]{2,80})/g, "$1**$2**");
   // The newer card link holds the name itself.
   h = h.replace(/(<a[^>]*data-pid="[^"]*"[^>]*>)\s*([^<*\s][^<*]{1,79}?)\s*(?=<)/g, "$1**$2**");
@@ -141,6 +164,10 @@ export function answerOf(html, prompt = "") {
   const cut = text.search(/AI can make mistakes, so double-check responses/);
   if (cut > 0) text = text.slice(0, cut);
   text = text.replace(/\u0001/g, "").trim();
+  // Google's "Quick results from the web" box above some answers (1.0.8,
+  // "asics login"): site · address, page title, snippet, for each result.
+  // Search results, not the answer: "Sign In" and "Login" became brands.
+  text = text.replace(/^Quick results from the web:?[ \t]*\n(?:[^\n]*·[ \t]*https?:\/\/[^\n]*\n(?:(?![^\n]*·[ \t]*https?:\/\/)[^\n]*\n){0,2})+/m, "").trim();
   if (prompt && text.startsWith(prompt)) text = text.slice(prompt.length).trim();
   return { text, refine };
 }
@@ -171,9 +198,18 @@ export function tidy(text, products = []) {
   t = lines.join("\n");
   t = t.replace(/\n(?=[ \t]*[a-z.,;:)!?])/g, " ").replace(/:\*\*\n/g, ":** ").replace(/[ \t]+/g, " ").replace(/ ([.,;:!?])/g, "$1");
   // Citation chips' labels ("RunRepeat +3") on their own line: links, not text.
-  t = t.replace(/(^|\n)[\s ]*[\p{L}\d][\p{L}\d .&'’ -]{1,40}?[\s ]*\+\d+[\s ]*(?=\n|$)/gu, "$1");
+  // With the site in front too: "YouTube·Create a Pro Website +3" (1.0.8).
+  t = t.replace(/(^|\n)[\s ]*[\p{L}\d][\p{L}\d .&'’ ·:|-]{1,80}?[\s ]*\+\d+[\s ]*(?=\n|$)/gu, "$1");
   // A bold name the markup put on its own line, mid-sentence.
   t = t.replace(/([\p{Ll},])[ \t]*\n[ \t]*(\*\*[^*\n]{1,80}\*\*[ \t]+\p{Ll})/gu, "$1 $2");
+  // A bullet's lead-in label ends in a full stop in AI Mode ("- **Durability
+  // & Finish.** Explore Depots…"): written with a colon, as the other
+  // engines write it, it reads as a label and not as a name (28 Nov 2026:
+  // "Waterproofing & Crack Protection" and "Tier-2 & Tier-3" were brands).
+  t = t.replace(/^((?:[-*•]|\d+[.)])?[ \t]*)\*\*([^*\n]{2,60}?)\.\*\*/gm, "$1**$2:**");
+  // Two bold runs that touch ("**a shipping aggregator like ****Shiprocket**")
+  // are two: kept apart so the name is its own bold.
+  t = t.replace(/\*\*\*\*/g, "** **");
   // "… prices. later." (a toast's tail joined on): gone.
   t = t.replace(/\s+later\.\s*$/, "");
   return t.trim();
