@@ -76,7 +76,7 @@ check("the lede names the engines and the prompts", R.lede === "How ChatGPT, Gem
   check("finding 1: a tie with Kovo is called a tie, not a lead", f[0] === "Zento was mentioned in 67% of run 2 answers, up 33 points from run 1, level with Kovo.", f[0]);
   check("finding 2: Kovo came first or alone in 3 answers (2 ahead + 1 alone)", f[1] === "Kovo is the closest rival (67% visibility). It came before Zento, or was mentioned without it, in 3 of 6 answers.", f[1]);
   check("finding 3: strongest and weakest engine", f[2] === "Strongest engine for Zento: Perplexity (100%). Weakest: Gemini (50%).", f[2]);
-  check("finding 4: own site cited, and rtings.com cites only Kovo", f[3] === "zento.in was cited in 17% of answers. 1 independent site cited rivals but never Zento.", f[3]);
+  check("finding 4: own site cited, and rtings.com cites only Kovo", f[3] === "zento.in was cited in 17% of answers. 1 independent domain cited rivals but never Zento.", f[3]);
   check("finding 5: card share and its own store", f[4] === "Zento holds 50% of product cards; its own store is listed on 1 of its 2 cards.", f[4]);
 }
 {

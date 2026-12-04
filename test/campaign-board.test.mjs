@@ -83,7 +83,7 @@ const b = campaignBoard(r2, { profile, brands, viewAs: "Zento", prompts, runs, r
   check("cardIsBrand needs the brand as a whole word", cardIsBrand({ name: "Zento Pulse" }, "Zento") && !cardIsBrand({ name: "Zentopia X" }, "Zento"));
 }
 
-console.log("\nBy kind of answer, and products");
+console.log("\nBy type of answer, and products");
 {
   const k = Object.fromEntries(b.byKind.map((x) => [x.id, x]));
   check("shopping answers counted", k.shopping.answers === 2 && k.all.answers === 6, `${k.shopping.answers}/${k.all.answers}`);
@@ -112,7 +112,7 @@ console.log("\nWhat they're recommended for, sites, searches");
   const z = b.recommend.find((r) => r.name === "Zento");
   check("what the engines recommend Zento for", z && z.aspects.some((a) => a.label === "Long commutes"), JSON.stringify(b.recommend));
   const kinds = Object.fromEntries(b.siteKinds.rows.map((r) => [r.label, r]));
-  check("kinds of sites cited", kinds["Your site"].n === 1 && kinds["Rival brand sites"].n === 1 && b.siteKinds.total === 7, JSON.stringify(b.siteKinds));
+  check("types of domains cited", kinds["Your site"].n === 1 && kinds["Rival brand sites"].n === 1 && b.siteKinds.total === 7, JSON.stringify(b.siteKinds));
   check("sites that cite rivals but never mention Zento", b.gapSites.map((g) => g.site).join() === "rtings.com" && b.gapSites[0].rivals.join() === "Kovo", JSON.stringify(b.gapSites));
   check("a site whose page mentions Zento is not a gap", !b.gapSites.some((g) => g.site === "smartprix.com"));
   check("searches the engines ran", b.searches.total === 3 && Math.round(b.searches.year) === 67 && Math.round(b.searches.reddit) === 33, JSON.stringify(b.searches));

@@ -170,8 +170,11 @@ if (answerMd) {
 console.log("\nperplexity-export: other platforms are unaffected");
 
 {
-  const gem = buildExportModel(baseRecord({ captureId: "exp-3", platform: "gemini" }));
-  check("Gemini still renders without inline citations", gem.hasInlineCitations === false);
+  const gem = buildExportModel(baseRecord({ captureId: "exp-3", platform: "gemini", answerText: "Plain answer with no markers." }));
+  // 1.0.9: Gemini, AI Mode and AI Overviews carry [[cite:URL]] markers too; a record without any shows none.
+  check("Gemini with no markers renders without inline citations", gem.hasInlineCitations === false);
+  const gem2 = buildExportModel(baseRecord({ captureId: "exp-3b", platform: "aio", answerText: "A claim.[[cite:https://example.com/a]]" }));
+  check("AI Overviews renders its markers as numbered footnotes", gem2.hasInlineCitations === true && /<sup class="fn"/.test(gem2.bodyHtml), gem2.bodyHtml);
   check("Gemini still gets its answer body", gem.bodyHtml.length > 0);
 
   // The shared placeholder fix must not have broken ChatGPT's own path.

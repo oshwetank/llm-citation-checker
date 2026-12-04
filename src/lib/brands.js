@@ -316,7 +316,10 @@ function parseTableCells(text) {
               const isRank = /^[\u{1F947}\u{1F948}\u{1F949}\d#\s.-]+$/u.test(cells[0]);
               target = isRank && cells[1] ? cells[1] : cells[0];
             }
-            if (target) out.push({ text: target, headed: true });
+            // "Heavier build; can squeak" in a column no header calls names is a
+            // remark (3 Dec 2026): a capital, then a word in lower case.
+            const named = nameColIdx !== -1 && headerNamesColumn(headerCells[nameColIdx]);
+            if (target && (named || !/^[*_\s]*\p{Lu}\p{Ll}+\s+(?!(?:or|and|by|of|for|de)\b)\p{Ll}{2,}/u.test(target))) out.push({ text: target, headed: true });
             j++;
           }
           if (skipTable) while (j < lines.length && lines[j].trim() && lines[j].includes("|")) j++;
@@ -831,7 +834,7 @@ const ATTRIB_POSSESSIVE_RE = /^['’]s\s+(review|report|test|testing|analysis|ro
 // quoted after the verb is the source too.
 // 1.0.8: "Named the top overall pick by RunRepeat", "Featured by Run Weekly",
 // "Highlighted by both RunRepeat and Run Weekly" (AI Overviews, 28 Nov 2026).
-const ATTRIB_BEFORE_RE = /\b(?:according to|per|via|source:?|(?:rated|reviewed|tested|ranked|scored|named|featured|noted|highlighted|recommended|picked|chosen|listed|praised|cited|mentioned|endorsed)(?:\s+[\w-]+){0,4}\s+by(?:\s+both)?)\s+(?:(?:The\s+)?\p{Lu}[\p{L}’'.]*(?:\s+\p{Lu}[\p{L}’'.]*){0,3}\s+(?:and|&)\s+)?$/iu;
+const ATTRIB_BEFORE_RE = /\b(?:according to|per|via|source:?|(?:rated|reviewed|tested|ranked|scored|named|featured|noted|highlighted|recommended|picked|chosen|listed|praised|cited|mentioned|endorsed)(?:\s+[\w-]+){0,4}\s+by(?:\s+both)?)\s+(?:(?:The\s+)?\p{Lu}[\p{L}’'.]*(?:\s+\p{Lu}[\p{L}’'.]*){0,3}\s+(?:and|&)\s+)?(?:\*\*)?$/iu;
 
 // True when EVERY occurrence of this name reads as an attribution.
 function alwaysAttributed(text, hits) {
@@ -931,6 +934,10 @@ export function vendorFromProductName(title) {
   // name joined by "&" or "and" is one name (1.0.0).
   if (all.length >= 3 && /^(&|and)$/i.test(all[1]) && /^[A-Z]/.test(all[2]) && /^[A-Z]/.test(all[0])) {
     return [all[0], "&", all[2]].join(" ").replace(/[^\w&.'’\s-]/g, "");
+  }
+  // "La Roche-Posay", "The Derma Co": an article alone is not the maker (3 Dec 2026).
+  if (/^(?:La|Le|The)$/.test(all[0] || "") && /^[A-Z]/.test(all[1] || "")) {
+    return all.slice(0, /^(?:Co|Company)$/.test(all[2] || "") ? 3 : 2).join(" ").replace(/[^A-Za-z0-9&. -]/g, "");
   }
   const first = all[0] || "";
   // Apostrophes stay (1.0.0): "Mo's" read as "Mos" and "McVitie's" as
@@ -2948,6 +2955,7 @@ export function detectBrands(answerText, plainText, ctx = {}) {
     key: String(t.name || "").trim().toLowerCase(),
     host: hostOf(t.url),
   }));
+  settleNames(results, text, tracked);
   results.forEach((r) => {
     const t = tracked.find((x) => x.key && x.key === r.brand.toLowerCase());
     r.relation = t ? t.relation : null;
@@ -2973,6 +2981,74 @@ export function detectBrands(answerText, plainText, ctx = {}) {
   results.filter((r) => !r.category || r.category === "cited_domain").forEach((r) => pushE(r.brand, "Brand"));
 
   return { brands: results, entities };
+}
+
+/*
+ * Last pass (1.1.0, live audit of 3 Dec 2026).
+ */
+// Where an answer stops answering and asks back ("If you share your area…").
+const ASKS_BACK_RE = /^[^\n]{0,40}\b(?:to help (?:me )?narrow|if you(?: can)? (?:share|tell me)|would you like|let me know|could you share)\b/im;
+const NOT_ACRONYM_TAIL_RE = /^(?:global|ventures|international|india|group|services|university|college|institute|clinic|hospital|centre|center)$/i;
+const CLINIC_RE = /(?<![\p{L}\p{N}])(?:Dr\.?[ \t]+)?(?:\p{Lu}[\p{L}’']*[ \t]+){1,4}(?:Dental[ \t]+)?(?:Clinic|Hospital)(?![\p{L}\p{N}])/gu;
+function settleNames(results, text, tracked) {
+  const keep = new Set(tracked.map((t) => t.key));
+  const flat = text.replace(/\*\*/g, "");
+  // Named only in what the answer asks back ("…in Whitefield or Jayanagar?").
+  const ask = text.search(ASKS_BACK_RE);
+  if (ask > text.length / 2) {
+    const before = text.slice(0, ask).toLowerCase(), after = text.slice(ask).toLowerCase();
+    for (let i = results.length - 1; i >= 0; i--) {
+      const r = results[i];
+      const low = r.brand.toLowerCase();
+      if (!keep.has(low) && !before.includes(low) && after.includes(low)) results.splice(i, 1);
+    }
+  }
+  // "**Evening & Night:**" written only as the label that opens its lines.
+  for (let i = results.length - 1; i >= 0; i--) {
+    const r = results[i];
+    if (!/\s&\s/.test(r.brand) || keep.has(r.brand.toLowerCase())) continue;
+    // "Marks & Spencer:" is a name: only a pair of ordinary words is a label.
+    const ordinary = (w) => LABEL_WORDS.has(w.toLowerCase()) || new RegExp("(?<![\\p{L}])" + escapeRegExp(w.toLowerCase()) + "(?![\\p{L}])", "u").test(flat);
+    if (!r.brand.split(/\s+&\s+/).some((part) => part.split(/\s+/).some(ordinary))) continue;
+    const name = escapeRegExp(r.brand);
+    const all = [...flat.matchAll(new RegExp(name, "g"))].length;
+    const labels = [...flat.matchAll(new RegExp("^[ \\t]*(?:[-*•]|\\d+[.)])[ \\t]*" + name + "[^\\n:]{0,30}:", "gm"))].length;
+    if (all && all === labels) results.splice(i, 1);
+  }
+  // "HDFC Regalia Gold", "ICICI Sapphiro": the maker's letters, then a product.
+  for (let i = results.length - 1; i >= 0; i--) {
+    const r = results[i];
+    const m = r.brand.match(/^(\p{Lu}{3,6})((?:\s+\p{Lu}\p{Ll}+)+)$/u);
+    if (!m || keep.has(r.brand.toLowerCase())) continue;
+    if (![...flat.matchAll(new RegExp("(?<![A-Za-z])" + m[1] + "[ ]([A-Za-z]+)", "g"))].some((x) => /^bank$/i.test(x[1]))) continue;
+    const words = m[2].trim().split(/\s+/);
+    if (words.some((w) => TRADE_TAIL_RE.test(w) || NOT_ACRONYM_TAIL_RE.test(w))) continue;
+    const full = { name: r.brand, count: r.count };
+    const maker = results.find((o) => o !== r && o.brand === m[1]);
+    if (maker) {
+      maker.names = [...(maker.names || []), full];
+      maker.count += r.count;
+      maker.firstIndex = Math.min(maker.firstIndex, r.firstIndex);
+      results.splice(i, 1);
+    } else {
+      r.brand = m[1];
+      r.names = [full, ...(r.names || []).filter((n) => n.name !== full.name)];
+    }
+  }
+  // A clinic or hospital written in plain words.
+  for (const m of flat.matchAll(CLINIC_RE)) {
+    const name = m[0].replace(/\s+/g, " ").trim();
+    const first = name.replace(/^Dr\.?\s+/, "").split(" ")[0];
+    // "The Clinic", "Best Dental Clinic": the first word is an ordinary one.
+    if (!/^Dr.?[ 	]/.test(name) && name.split(" ").length < 3) continue;
+    if (/ (?:Every|Your|Each) /.test(name)) continue;
+    if (/^(?:Indian|One|Modern|Furniture|IVF|New|Super|Speciality|Specialty|The|A|An|This|Each|Your|Our|Best|Top|Dental|Local|Private|Government|Multi)$/.test(first)) continue;
+    if (new RegExp("(?<![\\p{L}])" + escapeRegExp(first.toLowerCase()) + "(?![\\p{L}])", "u").test(flat)) continue;
+    const low = name.toLowerCase();
+    if (results.some((r) => low.includes(r.brand.toLowerCase()) || r.brand.toLowerCase().includes(low))) continue;
+    const at = text.indexOf(name) >= 0 ? text.indexOf(name) : m.index;
+    results.push({ brand: name, count: flat.split(name).length - 1, firstIndex: at, category: null, description: null, passages: [flat.slice(Math.max(0, m.index - 110), m.index + 110).replace(/\s+/g, " ").trim()], relation: null });
+  }
 }
 
 /*
@@ -3022,6 +3098,7 @@ const LABEL_WORDS = new Set(("location origins origin population history climate
   "why how what when where who which most many some type types note notes important caution warning alternative alternatives other others more less " +
   "speed coverage network delivery shipping tracking integrations integration setup ease adoption scale growth security privacy " +
   "mechanical chemical natural household commercial manual professional general basic advanced quick simple " +
+  "frequency duration timing method storage cleaning " +
   "protection flexibility efficiency reliability inverter copper compressor plant whey isolate concentrate " +
   // Trades and surfaces (1.0.8 audit: "Wall Painting", "Local Contractor", "Interior").
   "painting paint paints contractor contractors wall walls home homes local brand brands interior exterior waterproofing wallpaper renovation " +

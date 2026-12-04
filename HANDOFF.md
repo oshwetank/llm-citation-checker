@@ -1,18 +1,148 @@
 # CitoSkeleton handoff
 
-Read this before changing anything. It is the working context from the sessions that built v0.38 to v0.45, written so another developer or model can take over without the chat history. For what each change does and why, see PR #26's description and the commit messages. Those are detailed and accurate.
+**Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Last updated 29 November 2026, at v1.0.8 (see "Release 1.0.8" below; the version notes under "Where things stand" stop at 0.84.0).
+Current version: 1.1.4
 
-## Where things stand
+Last updated: 4 December 2026
 
-- **Product.** CitoSkeleton is a Chrome MV3 extension for GEO (generative engine optimisation) practitioners. It reads the traffic that ChatGPT, Gemini, Perplexity and Grok send to the browser, keeps it raw, and derives each answer's fan-out queries, fetched and cited sources, products, places and brand mentions.
-  - **Campaigns** (the "Loader") send a list of prompts to several engines in background tabs and compute visibility metrics across them.
-  - See `README.md` for the user-facing description and `ARCHITECTURE.md` / `RESEARCH.md` for the original design.
-- **Branch.** The UI line is `claude/blank-screen-prompts-issue-qnma6w` (**PR #26** → `master`, open). From 0.58.0 the work continues on `claude/nifty-ptolemy-s0otca` (**PR #27**, based on that branch): it took 0.58.0 in with a merge whose tree is 0.58.0's, so its old v0.36 commits carry no files. Check both PRs' CI before building on them; if #26 has been merged, base on `master`.
-- **Version.** 0.84.0: models as switches in Ask, and capture that survives an engine changing its format (see "Switches and sturdier capture (0.84.0)" below). 0.83.0: Laya labels the answers instead of the AI model writing JSON, the last release of the owner's 27 Oct list (see "Laya, for the labels (0.83.0)" below). 0.82.0: share a campaign with someone who can run it themselves, as a `.cito` file or a code, plus accounts by emailed code and the server for them (see "Sharing campaigns and accounts (0.82.0)" below); accounts stay off until the owner sets up Supabase and Vercel; 0.83.0 (Laya) follows. 0.81.0: the welcome guide as a page of its own and the email sign-up (see "Welcome guide and email (0.81.0)" below). 0.80.0: campaigns that make sense — engines run separately in one view, Run vs run, the run queue, continue a stopped run, a calmer header, the share icon, signed-out cards, the guide once (see "Campaigns that make sense (0.80.0)" below); 0.81.0 (first-run guide and email), 0.82.0 (profiles and sharing, Vercel + Supabase) and 0.83.0 (Laya) follow. 0.79.0: ChatGPT recorded the moment its answer ends, ChatGPT next to Gemini, honest run times (see "ChatGPT fast and reliable (0.79.0)" below); 0.80.0 (Laya for the labels) follows. 0.78.1: fixes from the owner's Sunban Windows campaign diagnostics: ChatGPT's message-limit card, signed-out prompts, Retry missing, reasons by engine (see "Sunban Windows fixes (0.78.1)" below). 0.78.0: UI polish (see "Smoother, tighter, clearer (0.78.0)" below); the 0.74–0.78 plan is complete. 0.77.0: campaigns without the friction (see "Campaigns without the friction (0.77.0)" below). 0.76.0: Continue in… — the data, a question and a request handed to ChatGPT, Claude, Gemini, Perplexity or Grok in one click (see "Continue in… (0.76.0)" below); 0.77.0 (campaign editing) and 0.78.0 (UI polish) follow. 0.75.0: Ask trained on the tool’s data (see "Ask, trained (0.75.0)" below). 0.74.0: a faster, lighter built-in AI (see "Fast AI engine (0.74.0)" below); 0.75.0 (trained on the tool’s data), 0.76.0 (hand-off to any AI), 0.77.0 (campaign editing) and 0.78.0 (UI polish) follow, per the plan. 0.73.1: capture first — the owner reported that nothing asked by hand on ChatGPT was captured (see "Capture first (0.73.1)" below). 0.73.0: Ask, the assistant over your own data (see "Ask (0.73.0)" below); the five-release plan from 18 Oct is complete, and the 0.61.0 list is what is left. 0.72.0: any browser and screen (see "Browsers and screens (0.72.0)" below); 0.73.0 (Ask) follows. 0.71.0: the interface in six languages and right to left (see "Interface languages (0.71.0)" below); 0.72.0 (Firefox, Safari, screens) and 0.73.0 (Ask) follow. 0.70.0: the built-in AI model, open source and on the user's computer (see "Built-in AI (0.70.0)" below); 0.71.0 (interface languages), 0.72.0 (Firefox, Safari, screens) and 0.73.0 (Ask) follow. 0.69.0: for any brand, anywhere — prices in any currency, intent topics, international site lists, a Public & reference site group, and the fixes from the owner's 22:12 uploads (see "Any brand, any market (0.69.0)" below); 0.70.0 (the built-in AI model), 0.71.0 (the interface in other languages), 0.72.0 (Firefox, Safari, screens) and 0.73.0 (Ask) follow. 0.68.1: the Dashboard's filters as labelled rows (`.db-fgrid`: a label column, then Look in · Engines · When · Show; the custom dates sit in When; the duplicate caption inside the card is gone; scope chips are tinted, not solid). 0.68.0: Dashboard campaign prompts grouped (or left out), and Side by side rebuilt as tabs (see "Dashboard grouping and Side by side (0.68.0)" below); the 0.61.0 list follows. 0.67.0: the campaign page as tabs, prompts that open Analyze and come back to the same place, engine/brand/tag filters, and several brands in Compare (see "Campaign page as tabs (0.67.0)" below); 0.68.0 (campaign prompts grouped on the Dashboard, a fuller Side by side) follows. 0.66.0: Gemini read from its WebChannel again, Pause capture, signed-out and private-window answers, and the Resume Now fix (see "Gemini, pause, signed out (0.66.0)" below); 0.67.0 (the campaign page as tabs, prompts that open Analyze and come back to the same place, several rivals and engines and tags at once) and 0.68.0 (campaign prompts grouped on the Dashboard, a fuller Side by side) follow. 0.65.0: Display settings, the release planned as 0.63.0 (numbered after 0.64.0, which shipped first; see "Display settings (0.65.0)" below); 0.61.0 follows. 0.64.0: the campaign board rebuilt from the canvas the owner approved (see "Campaign board (0.64.0)" below); 0.63.0 (Display settings) and 0.61.0 follow. 0.62.2: campaign fixes from the owner's Motorola run (see "Campaign fixes (0.62.2)" below); the campaign board redesign follows as a canvas, then 0.64.0. 0.62.1: the owner's review of 0.62.0 (see "The owner's review of 0.62.0 (0.62.1)" below). 0.62.0: deeper data — the cited pages read locally, what ChatGPT loads after the answer (a card's stores), and a network recorder for every engine (see "Deeper data (0.62.0)" below); 0.63.0 (Display settings) follows, then 0.61.0. 0.60.2: the owner's review of 0.60.1, fixes only (see "The owner's review of 0.60.1 (0.60.2)" below); 0.62.0 (cited pages read locally, interactions after the answer, a network recorder) and 0.63.0 (Display settings) follow, then 0.61.0. 0.60.1: ChatGPT's generative-UI (card) answers read properly, the Expert-only raw payload breakdown under the prompt, and the scroll shake fixed (see "ChatGPT card answers and the raw breakdown (0.60.1)" below). 0.60.0: Analyze, full tab and popup, rebuilt to the second canvas, with ChatGPT ads given their own place (see "Analyze to the canvas (0.60.0)" below). 0.59.0: the Studio and Classic themes and no advice anywhere (see "Themes, and no advice (0.59.0)" below); 0.60.0 and 0.61.0 rebuild Analyze, then the Dashboard, Campaigns and About, to the second design canvas. 0.58.0: Analyze (full tab and popup) gets "Sites it used" — every domain, cited first, each opening to every page read there — the at-a-glance card stops truncating, "What backs each brand" moves to the very bottom, and product/image cards show the real pictures (with a fallback to the original image an images.openai.com thumbnail encodes, `src/lib/image-url.js`); also the `sanitizeText` cite-marker fix. 0.57.0: fixes from one real "budget hotels" question asked on ChatGPT, Gemini and Grok (see "Answers: copies, cards, ads and links (0.57.0)" below). 0.56.0: the remaining canvas items (Analyze's top-bar search and pager, Mentions on the competitor page, Light/Dark in Settings) and an end-to-end check of the campaign runner from the new header, with two fixes it found (see 7). 0.55.0: Campaigns, the competitor page, setup's "What this campaign should measure" and the one-row top bar rebuilt to the canvas (see 7 under "UI redesign, release by release"). 0.54.0: full-tab Analyze rebuilt to match the canvas board section by section (reported: "the new layout has not completily and properly been implemented at all"); the next releases do the same for Campaigns and the popup header (see "UI redesign, release by release", 7). 0.53.0: the designed PDF reports, for a campaign's run and for one answer (see below). It is release 6b, the last of the owner's canvas redesign; 0.52.0 was release 6a (the export dialog with a real .xlsx workbook and CSV tables), 0.51.0 release 5 (About as five pages), 0.50.0 release 4 (a campaign's results as one board, and a page for each competitor against you), 0.49.0 release 3 (the Dashboard as a searchable history of prompts, and a campaign's results moved to Campaigns), 0.48.0 release 2 (the full tab's new Analyze, with engine tabs and an engine comparison) and 0.47.0 release 1 (the bundled IBM Plex typeface, the popup's new Analyze screen, Compare out of the top menu); the rest is planned release by release (see "UI redesign, release by release"). 0.46.0 redesigned the campaign setup screen. 0.45.1 was never released; 0.45.2 was another model's commit (`c866508`) whose Grok change is undone in 0.45.3 — see open problem 1.
-- **Tests.** 124 unit and 81 browser test files (1.0.8).
-- **Last real run: v0.45.4 (Gemini + Grok only), 10/20.** Gemini 10/10; Grok 0/10, fixed in 0.45.5, not yet run (0.46.0 carries the same fix). The last real run was on v0.43.0 (see the run history).
+## How to update this file
+
+For every change, in the same commit:
+
+1. **Add an entry at the top of "Change log"**, in the format there. Say what changed, why, the evidence, what was tested and what was *not*.
+2. **Correct "Current state"** if the version, branch, pull request, test result or an open problem changed. It describes now, so edit it; don't append to it.
+3. **Correct "Where things are"** if a file or a responsibility moved.
+4. **Open problems:** add what you found and did not fix. Remove what you fixed, and say so in the change log.
+5. **Owner decisions:** add a line when the owner decides something, with the date.
+6. Change `Current version` and `Last updated` above. The version must equal `manifest.json`.
+
+Rules for what you write:
+
+- **Only what you checked.** "Tests pass" needs the number and which ones. Write "not run" when not run. If an earlier entry is wrong, correct it and say so.
+- **Never a client's data.** No client, competitor or campaign names from real runs, no prompts or answers, no account names or emails, no keys. This repository was public until 4 December 2026; it is private now. Write as if it were public.
+- **Never delete history.** Old sections below stay. Mark them out of date instead.
+- Plain words, short lines, newest first.
+
+Before committing:
+
+```bash
+node scripts/check-handoff.mjs --staged
+git config core.hooksPath .githooks    # once per clone: runs the check before every commit
+```
+
+## Current state
+
+| | |
+|---|---|
+| Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
+| Version | 1.1.4. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed (see the change log); behaviour is the same |
+| Branch | `feat/brand-product-segments`, PR #42 to `master`. Contains 1.0.9 to 1.1.4 with `master`'s 1.0.10 merged in |
+| PR #42 | Open, one commit on top of `master` (squashed on 4 Dec 2026). Do not merge without the owner's yes. Read its checks before relying on it |
+| Unit tests | 140 files without a browser passed on 1.1.4 (4 Dec 2026). 141 pass with `handoff-check` added |
+| Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
+| Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there). Both pass in CI |
+| Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it, and never put it in a zip |
+
+## Start here
+
+1. Read "Current state", "Rules that are in force", "Open problems" and the latest change-log entries.
+2. `git status`, `git fetch`, `git log HEAD..origin/master`. **Always compare with `master` before building**: 1.1.3 was built without 1.0.10 because nobody looked (4 Dec 2026).
+3. Find the code in "Where things are". Read the tests for it before editing.
+4. Make the change with a test that fails on the old code.
+5. Run the tests, update this file, commit.
+6. A zip for the owner: new version number in the four places (rule 4), `node scripts/build-store.mjs`, with `cloudConfig.js` as it is in `HEAD`. Tell them to press reload ↻ at `chrome://extensions`.
+
+## Where things are
+
+| Area | Files |
+|---|---|
+| Network capture in the page | `src/content-main.js` |
+| Campaign turns in the tab, relays, AI Overview box, own Google searches (`watchOwnSearch`) | `src/content-iso.js` |
+| Storage, campaign runs, message handlers | `src/background.js`, `src/lib/db.js` (IndexedDB `lcfc`, version 8) |
+| One engine's raw data to a record | `src/adapters/*.js`, `src/schema.js` |
+| Google's formats | `src/lib/aiModeStream.js`, `aioStream.js`; Gemini: `geminiChannel.js` |
+| Is this name a brand? | `src/lib/brandVerdict.js` (`sortNames`, `withTracked`), `nameUse.js` (a brand that is also a word), `commonWords.js`, `brands.js` |
+| Brand and Product segments | `src/lib/productMentions.js` |
+| Branded or informational prompt | `src/lib/promptType.js` |
+| Campaign numbers | `src/lib/geo.js`, `campaignDash.js`, `campaignBoard.js` |
+| Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css` |
+| Analyze, Dashboard, setup, dialogs | `ui/panel.js`, `ui/panel.css`, `src/lib/analyzeView.js` |
+| Layout and type scale for every screen size | `ui/layout.css`, loaded last. Its tile grids come from `scripts/gen-tile-css.mjs`: change both together |
+| Tooltips and definitions | `ui/tooltip.js`, `tooltip.css`, `defs.js` |
+| Sharing a campaign (`.cito`) | `src/lib/campaignBundle.js` |
+| Exports | `src/lib/campaignXlsx.js`, `campaignReport.js`, `ui/report.*` |
+| Accounts server (Vercel, Supabase) | `server/` |
+| Store package | `scripts/build-store.mjs` |
+
+More detail: "Architecture in one screen" below.
+
+## Change log
+
+Newest first. Format:
+
+```
+### YYYY-MM-DD · version or "no version" · who or what made it
+- What changed, and why (evidence)
+- Files
+- Tested: exactly what ran, with numbers. Not tested: …
+- Left open: …
+```
+
+### 2026-12-04 · no version · agent session
+- This file rewritten at the top. `AGENTS.md`, pointers for each tool, `scripts/check-handoff.mjs`, a pre-commit hook and a CI job make updating it part of every change. Asked by the owner.
+- Real brand names from a client run had been committed in test examples and comments (8 files), against rule 1. Replaced with made-up names; the branch was squashed into one commit and force-pushed, and the repository made private, as the owner asked.
+- Files: `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.github/copilot-instructions.md`, `.githooks/pre-commit`, `scripts/check-handoff.mjs`, `test/handoff-check.test.mjs`, `tests.yml`, and the 8 files.
+- Tested: 141 non-browser files pass, including the new `handoff-check`; the hook refuses a commit without this file and accepts one with it. Browser tests not run for this change.
+- CI's browser job stopped at its 45-minute limit on the branch before the squash (run 47190025506) with no test failing and `upgrade-capture` and `onboarding-ui` not reached. The limit is 75 minutes now.
+- Left open: copies GitHub may keep of the replaced commits.
+
+### 2026-12-04 · 1.1.4 · agent session
+- `master` (1.0.10) merged in. Both sides built AI Overviews from the owner's own searches. 1.1's watcher is kept, because it also records "no overview". 1.0.10's `/goto` sources, flat pills, merged duplicate cards and removed Dashboard strip are kept.
+- `full-audit` and `prompt-submit` updated: a prompt opens Analyze, and a turn waits about 64 s for the composer.
+- Tested: 140 non-browser files; `aio-own-search-ui`, `full-audit`, `prompt-submit`. 199 real overviews read the same as on 1.1.3 (2,056 sources, 84 products, same text).
+
+### 2026-12-03 · 1.1.3 · agent session
+- The report and export pages rewrote "site" to "domain" in any text, so a captured answer could be altered and a PDF page could outgrow A4. Only exact labels change now, before pages are measured (`defs.js`, `report.js`).
+- Tested: 139 non-browser files; `pdf-report-ui` 8 of 8 runs.
+
+### 2026-12-03 · 1.1.2 · agent session
+- Layout and type pass: campaign bar, dialogs, tooltips (they waited 2.5 s and died when the dashboard redrew), dark theme, narrow screens.
+- A shared campaign lost its website on import: addresses without `https://` were blanked (`campaignBundle.js`, `import-website.test`).
+- An engine tab said "0 brands" over an answer naming the brand (`get-record` now uses `withTracked`).
+- Tested: 139 non-browser files; layout script on 360 screen checks, 720 px to 3840 px. Not tested: browser zoom.
+
+### 2026-12-03 · 1.0.9 to 1.1.1 · agent session
+- AI Overviews on ordinary searches and campaigns, shown or not shown. Brand and Product segments. Sentence citations for AI Mode, AI Overviews and Gemini.
+- ChatGPT and Gemini campaign failures on slow PCs: longer waits, retyping into a page that wasn't ready, session-setup uploads ignored.
+- 98 AI Mode "answers" were Google's limit notice; no longer stored as answers.
+- Clickable prompts, address popup, prompts and fan-outs, place kept until the tab closes.
+
+## Owner decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-03 | Show a mockup and get approval before a UI change. Bug fixes and changes asked for exactly are fine without |
+| 2026-12-03 | AI Overviews are recorded on ordinary searches and campaigns, with "not shown" recorded too |
+| 2026-12-03 | "Kind" is "Type" and "Site" is "Domain" on screen. "Your site" stays |
+| 2026-12-03 | A clicked prompt opens Analyze; coming back finds the exact view until the tab is closed |
+| 2026-12-03 | A brand that is also an ordinary word (or a nutrient) counts only when used as a name |
+| 2026-12-03 | Stronger models plan and audit; cheaper models write code |
+| 2026-12-04 | This file is updated on every change, by any agent or tool |
+| 2026-12-04 | The repository is private |
+
+## Open problems
+
+1. **Client names in old commits.** The branch was squashed and force-pushed, and the repository made private (4 Dec 2026). GitHub can still keep the replaced commits reachable by their hash, for people with access, and in PR #42's history. Before making the repository public again, ask GitHub Support to remove them. The 1.1.4 zip the owner has contains the names in code comments: don't publish it; build the next version.
+2. **18 small prompts use Chrome's own box** (17 `confirm()`, 1 `prompt()` in `ui/panel.js`, `aiSettings.js`, `modelSwitches.js`). Deleting a campaign already uses `confirmDialog()`.
+3. **Campaign setup at 1024 px** clips tag pills. Long subreddit names break mid-word. Zoom 80 to 200% not tested.
+4. **One-word brands in table labels** (a brand that is also a word) can be missed, and some single-answer names are not brands.
+5. **Gemini:** about 4% of first sends do nothing; the retry handles them.
+6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
+7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
+8. Engines' hourly limits and "quick check" pages: never bypassed.
+
+Older problems and their evidence: "Open problems, in priority order" below, written at 0.45. Check whether each still applies.
 
 ## How the owner works
 
@@ -30,6 +160,53 @@ Last updated 29 November 2026, at v1.0.8 (see "Release 1.0.8" below; the version
 - **Explain things in plain language.** The owner is a GEO/SEO practitioner, not a developer. Lead with what changed for them, keep jargon out, and be honest about what is and isn't fixed.
 - **Research outward, not just inward.** The owner has asked more than once that fixes be grounded in how the engines and Chrome actually behave: public write-ups, open-source clients of each engine's endpoints, Chrome documentation. Don't rely on guessing from our own code alone.
 
+## Rules that are in force
+
+1. **Never commit the owner's real data.** That covers prompts, answers, Perplexity thread titles, brand or campaign names from their runs, and their diagnostics zips. Tests use synthetic payloads in the documented shape, or the fixtures already in `test/fixtures/`.
+2. **Every fix gets a test that fails on the old code and passes on the new.** Run it against the old code to prove it. Each test file prints `ALL PASSED` and exits non-zero on failure.
+3. **Wire every new test file into `.github/workflows/tests.yml`**, in the unit or the browser job. The `every test file is wired into CI` job fails otherwise.
+4. **Bump the version in four places together:**
+   - `manifest.json` `version`
+   - `src/lib/build.js` `BUILD` (`build-id.test.mjs` enforces that these two match)
+   - the header's `version-badge` span in `ui/panel.html` (About's badges are drawn from `BUILD` since 0.51.0)
+   - line 13 of `README.md`
+
+   Add a README bullet for each user-visible fix.
+
+   **Every zip the owner receives gets a new version (asked 17 Nov 2026).** 1.0.0 went to the owner several times while its capture was being fixed; from now on each round of fixes is the next patch version: 1.0.1, then 1.0.2, and so on. Never send changed code under a version the owner already has.
+5. **Run the full suite before every push, from fresh browser profiles.** Delete `/tmp/citoskeleton-*` first: a reused profile runs a stale service worker and gives false results. Push only when everything passes.
+6. **Don't `pkill -f` with a pattern that matches your own shell command.** Doing so killed the suite runner twice.
+7. **Match the code's style.** Comments explain *why*, with the evidence: which run, which export, which source. The existing ones are long on purpose, and new code should read like its neighbours.
+8. **Commits and PR text:** describe the change and the evidence. Don't put AI model names or identifiers in commits, PRs or code.
+9. **A browser test that launches on a fixed profile folder must empty that folder first.** Put `rmSync(PROFILE_BASE, { recursive: true, force: true })` right before `launchPersistentContext(PROFILE_BASE, …)`, with a comment saying why. Remove only the test's own folder, never a glob over `/tmp`. A test that launches on a fresh `${PROFILE_BASE}-${Date.now()}` folder each time doesn't need this. Rule 5 covers a full run, but a test re-run on its own skips that step. In that case a fixed folder keeps the previous run's IndexedDB, and the test reads it back as if it were new data. On 10 Nov 2026 `analyze-feedback` passed once and then failed on every later run on the same machine, master included: the old captures were merged into the answer, so `raw-capture.txt` held 4 copies instead of 2. CI never sees this because each runner starts clean. `campaign-share-ui` (in its `open()` helper) and `analyze-feedback` show the pattern.
+
+## Running the tests
+
+```bash
+rm -rf /tmp/citoskeleton-*                     # fresh profiles
+for t in test/*.test.mjs; do node "$t" || echo "FAILED: $t"; done
+```
+
+- **Unit tests** are plain Node 22.
+- **Browser tests** launch Playwright's Chromium with the unpacked extension (`--load-extension`, `--headless=new`, persistent context). They look for `playwright` in `node_modules` or at `/opt/node22/lib/node_modules/playwright`. CI installs it with `npm install --no-save playwright` and runs `npx playwright install chromium`.
+- **Runtime.** The full browser job takes 42 to 46 minutes in CI (Dec 2026).
+
+---
+
+# History and detail
+
+Written as each release was made. Kept as it was; check it against the code.
+
+## Where things stood at 1.0.8 (out of date)
+
+- **Product.** CitoSkeleton is a Chrome MV3 extension for GEO (generative engine optimisation) practitioners. It reads the traffic that ChatGPT, Gemini, Perplexity and Grok send to the browser, keeps it raw, and derives each answer's fan-out queries, fetched and cited sources, products, places and brand mentions.
+  - **Campaigns** (the "Loader") send a list of prompts to several engines in background tabs and compute visibility metrics across them.
+  - See `README.md` for the user-facing description and `ARCHITECTURE.md` / `RESEARCH.md` for the original design.
+- **Branch.** The UI line is `claude/blank-screen-prompts-issue-qnma6w` (**PR #26** → `master`, open). From 0.58.0 the work continues on `claude/nifty-ptolemy-s0otca` (**PR #27**, based on that branch): it took 0.58.0 in with a merge whose tree is 0.58.0's, so its old v0.36 commits carry no files. Check both PRs' CI before building on them; if #26 has been merged, base on `master`.
+- **Version.** 0.84.0: models as switches in Ask, and capture that survives an engine changing its format (see "Switches and sturdier capture (0.84.0)" below). 0.83.0: Laya labels the answers instead of the AI model writing JSON, the last release of the owner's 27 Oct list (see "Laya, for the labels (0.83.0)" below). 0.82.0: share a campaign with someone who can run it themselves, as a `.cito` file or a code, plus accounts by emailed code and the server for them (see "Sharing campaigns and accounts (0.82.0)" below); accounts stay off until the owner sets up Supabase and Vercel; 0.83.0 (Laya) follows. 0.81.0: the welcome guide as a page of its own and the email sign-up (see "Welcome guide and email (0.81.0)" below). 0.80.0: campaigns that make sense — engines run separately in one view, Run vs run, the run queue, continue a stopped run, a calmer header, the share icon, signed-out cards, the guide once (see "Campaigns that make sense (0.80.0)" below); 0.81.0 (first-run guide and email), 0.82.0 (profiles and sharing, Vercel + Supabase) and 0.83.0 (Laya) follow. 0.79.0: ChatGPT recorded the moment its answer ends, ChatGPT next to Gemini, honest run times (see "ChatGPT fast and reliable (0.79.0)" below); 0.80.0 (Laya for the labels) follows. 0.78.1: fixes from the owner's Sunban Windows campaign diagnostics: ChatGPT's message-limit card, signed-out prompts, Retry missing, reasons by engine (see "Sunban Windows fixes (0.78.1)" below). 0.78.0: UI polish (see "Smoother, tighter, clearer (0.78.0)" below); the 0.74–0.78 plan is complete. 0.77.0: campaigns without the friction (see "Campaigns without the friction (0.77.0)" below). 0.76.0: Continue in… — the data, a question and a request handed to ChatGPT, Claude, Gemini, Perplexity or Grok in one click (see "Continue in… (0.76.0)" below); 0.77.0 (campaign editing) and 0.78.0 (UI polish) follow. 0.75.0: Ask trained on the tool’s data (see "Ask, trained (0.75.0)" below). 0.74.0: a faster, lighter built-in AI (see "Fast AI engine (0.74.0)" below); 0.75.0 (trained on the tool’s data), 0.76.0 (hand-off to any AI), 0.77.0 (campaign editing) and 0.78.0 (UI polish) follow, per the plan. 0.73.1: capture first — the owner reported that nothing asked by hand on ChatGPT was captured (see "Capture first (0.73.1)" below). 0.73.0: Ask, the assistant over your own data (see "Ask (0.73.0)" below); the five-release plan from 18 Oct is complete, and the 0.61.0 list is what is left. 0.72.0: any browser and screen (see "Browsers and screens (0.72.0)" below); 0.73.0 (Ask) follows. 0.71.0: the interface in six languages and right to left (see "Interface languages (0.71.0)" below); 0.72.0 (Firefox, Safari, screens) and 0.73.0 (Ask) follow. 0.70.0: the built-in AI model, open source and on the user's computer (see "Built-in AI (0.70.0)" below); 0.71.0 (interface languages), 0.72.0 (Firefox, Safari, screens) and 0.73.0 (Ask) follow. 0.69.0: for any brand, anywhere — prices in any currency, intent topics, international site lists, a Public & reference site group, and the fixes from the owner's 22:12 uploads (see "Any brand, any market (0.69.0)" below); 0.70.0 (the built-in AI model), 0.71.0 (the interface in other languages), 0.72.0 (Firefox, Safari, screens) and 0.73.0 (Ask) follow. 0.68.1: the Dashboard's filters as labelled rows (`.db-fgrid`: a label column, then Look in · Engines · When · Show; the custom dates sit in When; the duplicate caption inside the card is gone; scope chips are tinted, not solid). 0.68.0: Dashboard campaign prompts grouped (or left out), and Side by side rebuilt as tabs (see "Dashboard grouping and Side by side (0.68.0)" below); the 0.61.0 list follows. 0.67.0: the campaign page as tabs, prompts that open Analyze and come back to the same place, engine/brand/tag filters, and several brands in Compare (see "Campaign page as tabs (0.67.0)" below); 0.68.0 (campaign prompts grouped on the Dashboard, a fuller Side by side) follows. 0.66.0: Gemini read from its WebChannel again, Pause capture, signed-out and private-window answers, and the Resume Now fix (see "Gemini, pause, signed out (0.66.0)" below); 0.67.0 (the campaign page as tabs, prompts that open Analyze and come back to the same place, several rivals and engines and tags at once) and 0.68.0 (campaign prompts grouped on the Dashboard, a fuller Side by side) follow. 0.65.0: Display settings, the release planned as 0.63.0 (numbered after 0.64.0, which shipped first; see "Display settings (0.65.0)" below); 0.61.0 follows. 0.64.0: the campaign board rebuilt from the canvas the owner approved (see "Campaign board (0.64.0)" below); 0.63.0 (Display settings) and 0.61.0 follow. 0.62.2: campaign fixes from the owner's Motorola run (see "Campaign fixes (0.62.2)" below); the campaign board redesign follows as a canvas, then 0.64.0. 0.62.1: the owner's review of 0.62.0 (see "The owner's review of 0.62.0 (0.62.1)" below). 0.62.0: deeper data — the cited pages read locally, what ChatGPT loads after the answer (a card's stores), and a network recorder for every engine (see "Deeper data (0.62.0)" below); 0.63.0 (Display settings) follows, then 0.61.0. 0.60.2: the owner's review of 0.60.1, fixes only (see "The owner's review of 0.60.1 (0.60.2)" below); 0.62.0 (cited pages read locally, interactions after the answer, a network recorder) and 0.63.0 (Display settings) follow, then 0.61.0. 0.60.1: ChatGPT's generative-UI (card) answers read properly, the Expert-only raw payload breakdown under the prompt, and the scroll shake fixed (see "ChatGPT card answers and the raw breakdown (0.60.1)" below). 0.60.0: Analyze, full tab and popup, rebuilt to the second canvas, with ChatGPT ads given their own place (see "Analyze to the canvas (0.60.0)" below). 0.59.0: the Studio and Classic themes and no advice anywhere (see "Themes, and no advice (0.59.0)" below); 0.60.0 and 0.61.0 rebuild Analyze, then the Dashboard, Campaigns and About, to the second design canvas. 0.58.0: Analyze (full tab and popup) gets "Sites it used" — every domain, cited first, each opening to every page read there — the at-a-glance card stops truncating, "What backs each brand" moves to the very bottom, and product/image cards show the real pictures (with a fallback to the original image an images.openai.com thumbnail encodes, `src/lib/image-url.js`); also the `sanitizeText` cite-marker fix. 0.57.0: fixes from one real "budget hotels" question asked on ChatGPT, Gemini and Grok (see "Answers: copies, cards, ads and links (0.57.0)" below). 0.56.0: the remaining canvas items (Analyze's top-bar search and pager, Mentions on the competitor page, Light/Dark in Settings) and an end-to-end check of the campaign runner from the new header, with two fixes it found (see 7). 0.55.0: Campaigns, the competitor page, setup's "What this campaign should measure" and the one-row top bar rebuilt to the canvas (see 7 under "UI redesign, release by release"). 0.54.0: full-tab Analyze rebuilt to match the canvas board section by section (reported: "the new layout has not completily and properly been implemented at all"); the next releases do the same for Campaigns and the popup header (see "UI redesign, release by release", 7). 0.53.0: the designed PDF reports, for a campaign's run and for one answer (see below). It is release 6b, the last of the owner's canvas redesign; 0.52.0 was release 6a (the export dialog with a real .xlsx workbook and CSV tables), 0.51.0 release 5 (About as five pages), 0.50.0 release 4 (a campaign's results as one board, and a page for each competitor against you), 0.49.0 release 3 (the Dashboard as a searchable history of prompts, and a campaign's results moved to Campaigns), 0.48.0 release 2 (the full tab's new Analyze, with engine tabs and an engine comparison) and 0.47.0 release 1 (the bundled IBM Plex typeface, the popup's new Analyze screen, Compare out of the top menu); the rest is planned release by release (see "UI redesign, release by release"). 0.46.0 redesigned the campaign setup screen. 0.45.1 was never released; 0.45.2 was another model's commit (`c866508`) whose Grok change is undone in 0.45.3 — see open problem 1.
+- **Tests.** 124 unit and 81 browser test files (1.0.8).
+- **Last real run: v0.45.4 (Gemini + Grok only), 10/20.** Gemini 10/10; Grok 0/10, fixed in 0.45.5, not yet run (0.46.0 carries the same fix). The last real run was on v0.43.0 (see the run history).
+
 ## Release 1.0.0 (November 2026)
 
 The store's version was 0.36. 1.0.0 is the first release since; the store pack is in `store/`: `LISTING.md` (description, a reason for every permission, the data-use answers), `PRIVACY.md` (to host and link), `MANUAL-TESTS.md` (what only a person with real accounts and machines can check), and `screenshots/`.
@@ -37,6 +214,10 @@ The store's version was 0.36. 1.0.0 is the first release since; the store pack i
 - **No new site access on update.** `google.com` was dropped (the Gemini sign-in check reads cookies by gemini.google.com's address, `src/lib/auth-check.js`); `security-hardening.test` fails if a host beyond 0.36's is added, because a new one switches the extension off for every existing user until they approve it.
 - **The update test now tests the update.** `test/upgrade-capture.test.mjs` used to load the new build over the old one in the same profile, and Chrome kept running the old service-worker script: every check after the "update" tested the old background. The profile's stored worker scripts are now dropped between the runs (as a store update does) and the test checks that `build-info` answers with this build. CI runs it from v0.80.0 and from v0.36.0 (`--from 4d5a046`).
 - **Help for a first-time user** (`src/lib/onboarding.js`, tested by `getting-started.test` and `onboarding-ui.test`): Get started on the Dashboard (five steps, ticked by what was done; `cito-gs-*` in localStorage), "Based on N answers…" and **What to do next** on a campaign's overview, example prompts in setup (**Fill in examples**), `ui/help.html` (linked from Get started and About), and the welcome guide's **What's changed** step for an update from before 0.80 (`citoUpdatedFrom`, recorded on update by `background.js`). All of it is translated; the language picker marks the five translations beta.
+
+## Release 1.1.4: 1.0.10 and 1.1.3 together (4 Dec 2026)
+
+Both built AI Overviews from the owner's own searches. 1.1's `ownQuery()` watcher in `src/content-iso.js` is the one kept (it also records "no overview" on a search, as the owner approved); 1.0.10's `/goto` sources, flat pills, duplicate-card names and the removed Dashboard strip are kept too. 1.0.10's browser test is `test/aio-own-search-ui.test.mjs`. `watchOwnOverview()` below no longer exists.
 
 ## Release 1.0.10: AI Overviews from the owner's own searches (3 Dec 2026)
 
@@ -214,37 +395,6 @@ Every stored answer was compared three ways: with the engine's raw network captu
 - **Campaign, live (5 courier prompts × ChatGPT/Gemini/Perplexity):** Gemini now sends `?q=` itself, so every Gemini turn was asked twice (its own send plus ours typed 0.8 s later; 9 records for 5 prompts). `content-iso.js` gives Gemini the 3.2 s native-submit wait and takes its `/app/<id>` address as sent before typing. ChatGPT's `prepare … "sent"` request came from the `?q=` pre-fill while the question sat unsent; it no longer counts as sent without the page showing it, and the runner waits 8 s after it before pressing Send (3 of 5 ChatGPT turns failed, twice; 3/3 after). Second run: 5/5/5, no duplicates. Analyze now lists a tracked name (the campaign's brand and competitors, `ownBrandFor().competitors`) that the answer writes but detection missed, as the board counts it (`analyze-view.test`).
 - **Shown now (asked for after the audit, 22 Nov 2026):** Perplexity's "✓ Trusted" shield on each site in "Every site it read" (`domainsView` carries `trusted`); Gemini place cards' photo, phone, address, website, Maps link, hours, description and up to three dated review quotes (`geminiChannel.channelPlaceDetails`, which reads the stream's exact protobuf strings via `protoStrings`; stored as `image`, `reviewQuotes`, …; drawn in "Places on the map"); "First words after N s" in the header chips from ChatGPT's `ttfvtMs`; ChatGPT answer cards with no price, seller or offers titled "Picks in the answer" (`atCardsArePicks`); a run's totals count what it asked (`campaign-board` passes `asked` from the shown run's `promptIds × engines` to `campaignView`, the plan "Retry missing" reads) (`gemini-places`, `campaign-view` tests). Not done, by the owner's choice: ChatGPT's source thumbnails.
 - **Known, not fixed:** "Capital One"/"Wells Fargo" stay "Capital"/"Wells" when nothing but the name itself vouches for the second word; ChatGPT "answer cards" for companies are listed under "Products"; ChatGPT source thumbnails are not stored (owner chose not to add them).
-
-## Rules that are in force
-
-1. **Never commit the owner's real data.** That covers prompts, answers, Perplexity thread titles, brand or campaign names from their runs, and their diagnostics zips. Tests use synthetic payloads in the documented shape, or the fixtures already in `test/fixtures/`.
-2. **Every fix gets a test that fails on the old code and passes on the new.** Run it against the old code to prove it. Each test file prints `ALL PASSED` and exits non-zero on failure.
-3. **Wire every new test file into `.github/workflows/tests.yml`**, in the unit or the browser job. The `every test file is wired into CI` job fails otherwise.
-4. **Bump the version in four places together:**
-   - `manifest.json` `version`
-   - `src/lib/build.js` `BUILD` (`build-id.test.mjs` enforces that these two match)
-   - the header's `version-badge` span in `ui/panel.html` (About's badges are drawn from `BUILD` since 0.51.0)
-   - line 13 of `README.md`
-
-   Add a README bullet for each user-visible fix.
-
-   **Every zip the owner receives gets a new version (asked 17 Nov 2026).** 1.0.0 went to the owner several times while its capture was being fixed; from now on each round of fixes is the next patch version: 1.0.1, then 1.0.2, and so on. Never send changed code under a version the owner already has.
-5. **Run the full suite before every push, from fresh browser profiles.** Delete `/tmp/citoskeleton-*` first: a reused profile runs a stale service worker and gives false results. Push only when everything passes.
-6. **Don't `pkill -f` with a pattern that matches your own shell command.** Doing so killed the suite runner twice.
-7. **Match the code's style.** Comments explain *why*, with the evidence: which run, which export, which source. The existing ones are long on purpose, and new code should read like its neighbours.
-8. **Commits and PR text:** describe the change and the evidence. Don't put AI model names or identifiers in commits, PRs or code.
-9. **A browser test that launches on a fixed profile folder must empty that folder first.** Put `rmSync(PROFILE_BASE, { recursive: true, force: true })` right before `launchPersistentContext(PROFILE_BASE, …)`, with a comment saying why. Remove only the test's own folder, never a glob over `/tmp`. A test that launches on a fresh `${PROFILE_BASE}-${Date.now()}` folder each time doesn't need this. Rule 5 covers a full run, but a test re-run on its own skips that step. In that case a fixed folder keeps the previous run's IndexedDB, and the test reads it back as if it were new data. On 10 Nov 2026 `analyze-feedback` passed once and then failed on every later run on the same machine, master included: the old captures were merged into the answer, so `raw-capture.txt` held 4 copies instead of 2. CI never sees this because each runner starts clean. `campaign-share-ui` (in its `open()` helper) and `analyze-feedback` show the pattern.
-
-## Running the tests
-
-```bash
-rm -rf /tmp/citoskeleton-*                     # fresh profiles
-for t in test/*.test.mjs; do node "$t" || echo "FAILED: $t"; done
-```
-
-- **Unit tests** are plain Node 22.
-- **Browser tests** launch Playwright's Chromium with the unpacked extension (`--load-extension`, `--headless=new`, persistent context). They look for `playwright` in `node_modules` or at `/opt/node22/lib/node_modules/playwright`. CI installs it with `npm install --no-save playwright` and runs `npx playwright install chromium`.
-- **Runtime.** The full browser job takes about 16 minutes in CI.
 
 ## Architecture in one screen
 

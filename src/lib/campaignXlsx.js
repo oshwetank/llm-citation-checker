@@ -20,6 +20,7 @@
  * PURE: bundle in, Workbook out (see xlsxWrite.js). The background builds it
  * — it holds the answer text positions need — and hands the panel the parts.
  */
+import { brandsOf } from "./brandVerdict.js";
 import { parsePrice, parseNumber } from "./money.js";
 import { Workbook, absRange, sheetRef, cellRef, colName } from "./xlsxWrite.js";
 import { brandPresence, normName, domainOfUrl, domainMatches } from "./geo.js";
@@ -125,7 +126,7 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
       const b = brands.find((x) => x.name === p.name) || {};
       const dom = brandDom.get(p.name);
       const pagesNaming = cited.filter((s) => wordRe(p.name).test(`${s.title || ""} ${s.snippet || ""}`)).length;
-      const hit = (rec.brandMentions || []).find((m) => normName(m.brand) === p.key);
+      const hit = brandsOf(rec).find((m) => normName(m.brand) === p.key);
       const picked = extractBrandAspects((hit && hit.passages) || []).slice(0, 3).join(", ");
       M.push([aid, run, prompt, engine, kind, p.name, brandType(b), rank.get(p.name) || null, p.mentions || 0, rank.get(p.name) === 1 ? 1 : 0, 1,
         picked, pagesNaming, dom && cited.some((s) => domainMatches(s.domain, dom)) ? 1 : 0]);
@@ -194,10 +195,10 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
 /* The raw tables' columns. The prefix names every column in the workbook
    (A_Run, M_Brand, …), so formulas read clearly and survive sorting. */
 export const RAW = [
-  { key: "A", sheet: "Answers", table: "tAnswers", what: "One row per prompt × engine × run", cols: ["Answer ID", "Run", "Run date", "Prompt ID", "Prompt", "Tags", "Kind of answer", "Engine", "Captured at", "Searched web", "Searches", "Web searches", "Shopping searches", "Image searches", "Pages read", "Pages cited", "Brands named", "You named", "Your position", "Your mentions", "Named first", "Cites your site", "Product cards", "Your cards", "Images", "Your images", "Words", "Answer text", "Conversation URL", "Ad shown", "Advertisers", "Primary tag", "Secondary tags"] },
-  { key: "M", sheet: "Mentions", table: "tMentions", what: "One row per tracked brand an answer named", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Kind of answer", "Brand", "Brand type", "Position", "Mentions", "Named first", "Tracked", "Picked for", "Cited pages naming it", "Its site cited"] },
-  { key: "S", sheet: "Sources data", table: "tSources", what: "One row per page an engine opened", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Domain", "URL", "Page title", "Kind of site", "Outcome", "Cited", "Names you", "Names a rival", "Brands on page", "Site of brand", "Your site", "Kind of page", "Place among citations", "Search result", "Found through", "Published"] },
-  { key: "Q", sheet: "Engine searches", table: "tSearches", what: "One row per search an engine ran", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Kind of search", "Search text", "Words", "Names a brand", "Names you", "Has a year", "Asks Reddit", "Uses site:", "site: sites", "Sites left out"] },
+  { key: "A", sheet: "Answers", table: "tAnswers", what: "One row per prompt × engine × run", cols: ["Answer ID", "Run", "Run date", "Prompt ID", "Prompt", "Tags", "Type of answer", "Engine", "Captured at", "Searched web", "Searches", "Web searches", "Shopping searches", "Image searches", "Pages read", "Pages cited", "Brands named", "You named", "Your position", "Your mentions", "Named first", "Cites your site", "Product cards", "Your cards", "Images", "Your images", "Words", "Answer text", "Conversation URL", "Ad shown", "Advertisers", "Primary tag", "Secondary tags"] },
+  { key: "M", sheet: "Mentions", table: "tMentions", what: "One row per tracked brand an answer named", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Type of answer", "Brand", "Brand type", "Position", "Mentions", "Named first", "Tracked", "Picked for", "Cited pages naming it", "Its site cited"] },
+  { key: "S", sheet: "Sources data", table: "tSources", what: "One row per page an engine opened", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Domain", "URL", "Page title", "Type of domain", "Outcome", "Cited", "Names you", "Names a rival", "Brands on page", "Site of brand", "Your site", "Type of page", "Place among citations", "Search result", "Found through", "Published"] },
+  { key: "Q", sheet: "Engine searches", table: "tSearches", what: "One row per search an engine ran", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Type of search", "Search text", "Words", "Names a brand", "Names you", "Has a year", "Asks Reddit", "Uses site:", "site: domains", "Domains left out"] },
   { key: "P", sheet: "Product cards", table: "tProducts", what: "One row per product card", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Card position", "Product", "Brand", "Yours", "Price", "Currency", "Price as shown", "Rating", "Reviews", "Image from", "Card sends buyers to", "Stores listed", "Your store listed"] },
   { key: "O", sheet: "Store offers", table: "tOffers", what: "One row per store a product card lists", cols: ["Answer ID", "Run", "Engine", "Product", "Brand", "Store rank", "Store", "Your store"] },
   { key: "I", sheet: "Images", table: "tImages", what: "One row per image in an answer", cols: ["Answer ID", "Run", "Prompt ID", "Engine", "Image position", "Image from", "Served by the engine", "Image title", "Brand shown", "Yours"] },
@@ -294,7 +295,7 @@ const DEFS = [
   ["Citations of your site", "Pages from your site the engines cited in their answers."],
   ["Source visibility", "Answers that cited your site at least once ÷ answers."],
   ["Card share", "Product cards for the brand ÷ all product cards."],
-  ["Cited rate", "Pages cited ÷ pages read, for a site or a kind of site."],
+  ["Cited rate", "Pages cited ÷ pages read, for a domain or a type of domain."],
   ["Flags", "1 = yes and 0 = no, so SUM counts and AVERAGE gives a rate."],
 ];
 
@@ -409,7 +410,7 @@ export function buildCampaignXlsx(bundle = {}) {
     thRow(s, r, 2, ["Sheet", "What it answers", "Rows"]); r++;
     const what = {
       Overview: `Where ${OWN} stands in the run and engine you pick`, Trends: "How every brand moved across runs", Brands: "Who gets named, how high, and who beats whom",
-      Prompts: `How ${OWN} does on every prompt`, "Answer types": "Shopping, informational, images, from memory, local", Sources: "Which sites and pages the engines use",
+      Prompts: `How ${OWN} does on every prompt`, "Answer types": "Shopping, informational, images, from memory, local", Sources: "Which domains and pages the engines use",
       Products: "Product cards, the stores they list, and images", Searches: "The searches the engines ran", "Run over run": `${OWN}'s position on every prompt and engine, run by run`,
       Actions: "Where to act next",
     };
@@ -524,30 +525,30 @@ export function buildCampaignXlsx(bundle = {}) {
   }
   r += Math.max(0, 15 - engines.length - 2);
 
-  // Answers by kind.
-  ov.set([r, 2], "Answers by kind", ST.section); r++;
-  thRow(ov, r, 2, ["Kind of answer", "Answers", `${OWN} named`]); r++;
+  // Answers by type.
+  ov.set([r, 2], "Answers by type", ST.section); r++;
+  thRow(ov, r, 2, ["Type of answer", "Answers", `${OWN} named`]); r++;
   const k0 = r;
   const kindRows = [];
   KINDS.forEach((k) => {
-    const a = inView("A").where("Kind of answer", { f: `$B${r}`, v: k });
+    const a = inView("A").where("Type of answer", { f: `$B${r}`, v: k });
     ov.set([r, 2], k, ST.text); put(ov, r, 3, fx(a.count()), ST.int); put(ov, r, 4, fx(ratio(a.sum("You named"), a.count())), ST.pct);
     kindRows.push({ k, n: a.count().v });
     r++;
   });
-  chart(ov, { type: "doughnut", title: "Answers by kind", from: `L${k0 - 1}`, cols: 7, rows: 13,
+  chart(ov, { type: "doughnut", title: "Answers by type", from: `L${k0 - 1}`, cols: 7, rows: 13,
     series: [{ name: "Answers", cats: absRange("Overview", 2, k0, 2, r - 1), vals: absRange("Overview", 3, k0, 3, r - 1), catCache: kindRows.map((x) => x.k), valCache: kindRows.map((x) => x.n) }],
     colors: ["2A78D6", "1BAF7A", "4A3AA7", "64748B", "EB6834"] });
   r += 6;
 
-  // The most-cited sites.
+  // The most-cited domains.
   let topSites = [], siteRows = [], t0 = 0;
   if (inc.pages) {
   const siteCount = new Map();
   F.S.forEach((row) => { if (row[9]) siteCount.set(row[4], (siteCount.get(row[4]) || 0) + 1); });
   topSites = [...siteCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([d]) => d);
-  ov.set([r, 2], "The most-cited sites", ST.section); r++;
-  thRow(ov, r, 2, ["Site", "Pages read", "Pages cited", "Cited rate", `Cited pages naming ${OWN}`, "Cites rivals, never you"]); r++;
+  ov.set([r, 2], "The most-cited domains", ST.section); r++;
+  thRow(ov, r, 2, ["Domain", "Pages read", "Pages cited", "Cited rate", `Cited pages naming ${OWN}`, "Cites rivals, never you"]); r++;
   t0 = r;
   topSites.forEach((d) => {
     const s = inView("S").where("Domain", { f: `$B${r}`, v: d });
@@ -561,7 +562,7 @@ export function buildCampaignXlsx(bundle = {}) {
   if (topSites.length) {
     ov.cond(`D${t0}:D${r - 1}`, { type: "dataBar", color: "86EFAC" });
     ov.cond(`G${t0}:G${r - 1}`, { type: "cellIs", op: "equal", formula: '"Yes"', style: BAD });
-    chart(ov, { type: "bar", title: "Citations by site", from: `L${t0 - 1}`, cols: 7, rows: Math.max(10, topSites.length + 5), reverse: true, legend: false, majorUnit: countUnit(siteRows.map((x) => x.cited)),
+    chart(ov, { type: "bar", title: "Citations by domain", from: `L${t0 - 1}`, cols: 7, rows: Math.max(10, topSites.length + 5), reverse: true, legend: false, majorUnit: countUnit(siteRows.map((x) => x.cited)),
       series: [{ name: "Pages cited", cats: absRange("Overview", 2, t0, 2, r - 1), vals: absRange("Overview", 4, t0, 4, r - 1), catCache: siteRows.map((x) => x.d), valCache: siteRows.map((x) => x.cited), color: "1BAF7A" }] });
   }
   r++;
@@ -584,9 +585,9 @@ export function buildCampaignXlsx(bundle = {}) {
     // Rival rows follow your row in the brand table.
     findings.push({ f: `"The loudest rival is "&INDEX(B${rr0}:B${bl},MATCH(MAX(E${rr0}:E${bl}),E${rr0}:E${bl},0))&", with "&TEXT(MAX(E${rr0}:E${bl}),"0%")&" of the voice."`, v: `The loudest rival is ${top.name}, with ${pctTxt(top.sov)} of the voice.` });
   }
-  if (topSites.length) findings.push({ f: `"The most-cited site is "&B${t0}&" ("&D${t0}&" pages cited)."`, v: `The most-cited site is ${topSites[0]} (${siteRows[0].cited} pages cited).` });
+  if (topSites.length) findings.push({ f: `"The most-cited domain is "&B${t0}&" ("&D${t0}&" pages cited)."`, v: `The most-cited domain is ${topSites[0]} (${siteRows[0].cited} pages cited).` });
   const gaps = siteRows.filter((x) => { const s = inView("S").where("Domain", lit(x.d)).where("Cited", lit(1)); return s.where("Names a rival", lit(1)).count().v > 0 && s.where("Names you", lit(1)).count().v === 0; }).length;
-  if (topSites.length) findings.push({ f: `COUNTIF(G${t0}:G${t0 + topSites.length - 1},"Yes")&" of the top sites cite rivals but never ${OWN.replace(/"/g, '""')}."`, v: `${gaps} of the top sites cite rivals but never ${OWN}.` });
+  if (topSites.length) findings.push({ f: `COUNTIF(G${t0}:G${t0 + topSites.length - 1},"Yes")&" of the top domains cite rivals but never ${OWN.replace(/"/g, '""')}."`, v: `${gaps} of the top domains cite rivals but never ${OWN}.` });
   findings.forEach((fv) => { put(ov, r, 2, fv, { align: { wrap: false } }); r++; });
   ov.freeze("A8");
 
@@ -821,12 +822,12 @@ export function buildCampaignXlsx(bundle = {}) {
     const s = sh["Answer types"];
     header(s, "Answer types", "Shopping, informational, image-led, from memory and local answers each have their own way in.");
     let r = 6;
-    thRow(s, r, 2, ["Kind of answer", "Answers", "Share of answers", `${OWN} named`, "Visibility", "Average position", "Cites your site", "Product cards", "Your cards", "Images", "Your images", "The lever that matters"]); r++;
+    thRow(s, r, 2, ["Type of answer", "Answers", "Share of answers", `${OWN} named`, "Visibility", "Average position", "Cites your site", "Product cards", "Your cards", "Images", "Your images", "The lever that matters"]); r++;
     const k0 = r;
     const cache = [];
     KINDS.forEach((k) => {
-      const a = inView("A").where("Kind of answer", { f: `$B${r}`, v: k });
-      const m = inView("M").where("Kind of answer", { f: `$B${r}`, v: k }).where("Brand", lit(OWN));
+      const a = inView("A").where("Type of answer", { f: `$B${r}`, v: k });
+      const m = inView("M").where("Type of answer", { f: `$B${r}`, v: k }).where("Brand", lit(OWN));
       s.set([r, 2], k, ST.text);
       put(s, r, 3, fx(a.count()), ST.int); put(s, r, 4, fx(ratio(a.count(), inView("A").count())), ST.pct);
       put(s, r, 5, fx(a.sum("You named")), ST.int); const vis = ratio(a.sum("You named"), a.count()); put(s, r, 6, fx(vis), ST.pct);
@@ -845,7 +846,7 @@ export function buildCampaignXlsx(bundle = {}) {
     [9, 10, 11, 12].forEach((c) => put(s, r, c, { f: `SUM(${colName(c)}${k0}:${colName(c)}${r - 1})`, v: inView("A").sum(["Product cards", "Your cards", "Images", "Your images"][c - 9]).v }, ST.totalInt));
     s.width("M", 52);
     for (let j = 3; j <= 12; j++) s.width(j, 12);
-    chart(s, { type: "col", title: `${OWN} named, and your site cited, by kind of answer`, from: `B${r + 3}`, cols: 9, rows: 15, valFmt: "0%", min: 0, max: 1,
+    chart(s, { type: "col", title: `${OWN} named, and your site cited, by type of answer`, from: `B${r + 3}`, cols: 9, rows: 15, valFmt: "0%", min: 0, max: 1,
       series: [
         { name: `${OWN} named`, cats: absRange("Answer types", 2, k0, 2, k0 + KINDS.length - 1), vals: absRange("Answer types", 6, k0, 6, k0 + KINDS.length - 1), catCache: KINDS, valCache: cache.map((x) => x.vis), color: OWN_COLOR },
         { name: "Your site cited", cats: absRange("Answer types", 2, k0, 2, k0 + KINDS.length - 1), vals: absRange("Answer types", 8, k0, 8, k0 + KINDS.length - 1), catCache: KINDS, valCache: cache.map((x) => x.cites), color: "1BAF7A" }] });
@@ -855,26 +856,26 @@ export function buildCampaignXlsx(bundle = {}) {
   /* ----- Sources ----- */
   function buildSources() {
     const s = sh.Sources;
-    header(s, "Sources", "Which sites and pages the engines read and cite.");
+    header(s, "Sources", "Which domains and pages the engines read and cite.");
     let r = 6;
-    s.set([r, 2], "Kinds of site", ST.section); r++;
-    thRow(s, r, 2, ["Kind of site", "Pages read", "Pages cited", "Cited rate", `Cited pages naming ${OWN}`]); r++;
+    s.set([r, 2], "Types of domain", ST.section); r++;
+    thRow(s, r, 2, ["Type of domain", "Pages read", "Pages cited", "Cited rate", `Cited pages naming ${OWN}`]); r++;
     const k0 = r;
     const cache = [];
     SITE_KINDS.forEach((k) => {
-      const q = inView("S").where("Kind of site", { f: `$B${r}`, v: k });
+      const q = inView("S").where("Type of domain", { f: `$B${r}`, v: k });
       const cited = q.where("Cited", lit(1)).count();
       s.set([r, 2], k, ST.text); put(s, r, 3, fx(q.count()), ST.int); put(s, r, 4, fx(cited), ST.int); put(s, r, 5, fx(ratio(cited, q.count())), ST.pct);
       put(s, r, 6, fx(q.where("Cited", lit(1)).where("Names you", lit(1)).count()), ST.int);
       cache.push(cited.v);
       r++;
     });
-    chart(s, { type: "pie", title: "Citations by kind of site", from: `I${k0 - 2}`, cols: 7, rows: 14,
+    chart(s, { type: "pie", title: "Citations by type of domain", from: `I${k0 - 2}`, cols: 7, rows: 14,
       series: [{ name: "Pages cited", cats: absRange("Sources", 2, k0, 2, r - 1), vals: absRange("Sources", 4, k0, 4, r - 1), catCache: SITE_KINDS, valCache: cache }],
       colors: ["2A78D6", "EB6834", "1BAF7A", "EDA100", "4A3AA7", "94A3B8"] });
     r = Math.max(r + 1, k0 + 14);
-    s.set([r, 2], "Every site", ST.section); r++;
-    thRow(s, r, 2, ["Site", "Kind of site", "Pages read", "Pages cited", "Cited rate", `Cited pages naming ${OWN}`, "Cited pages naming a rival", "Cites rivals, never you"]); r++;
+    s.set([r, 2], "Every domain", ST.section); r++;
+    thRow(s, r, 2, ["Domain", "Type of domain", "Pages read", "Pages cited", "Cited rate", `Cited pages naming ${OWN}`, "Cited pages naming a rival", "Cites rivals, never you"]); r++;
     const counts = new Map();
     F.S.forEach((row) => counts.set(row[4], (counts.get(row[4]) || 0) + 1 + row[9] * 1000));
     const sites = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 150).map(([d]) => d);
@@ -896,7 +897,7 @@ export function buildCampaignXlsx(bundle = {}) {
     }
     r++;
     s.set([r, 2], "The most-cited pages", ST.section); r++;
-    thRow(s, r, 2, ["Page", "Site", "Times cited"]); r++;
+    thRow(s, r, 2, ["Page", "Domain", "Times cited"]); r++;
     const pageCount = new Map();
     F.S.forEach((row) => { if (row[9] && row[5]) pageCount.set(row[5], { n: ((pageCount.get(row[5]) || {}).n || 0) + 1, title: row[6], d: row[4] }); });
     [...pageCount.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 25).forEach(([url, x]) => {
@@ -978,7 +979,7 @@ export function buildCampaignXlsx(bundle = {}) {
   /* ----- Searches ----- */
   function buildSearches() {
     const s = sh.Searches;
-    header(s, "Searches", "The searches the engines ran behind the answers: how many, of what kind, in what words.");
+    header(s, "Searches", "The searches the engines ran behind the answers: how many, of what type, in what words.");
     let r = 6;
     s.set([r, 2], "Searches by engine", ST.section); r++;
     thRow(s, r, 2, ["Engine", "Answers", "Searches", "Web", "Shopping", "Image", "Per answer"]); r++;
@@ -994,7 +995,7 @@ export function buildCampaignXlsx(bundle = {}) {
       cache.push([w.v, sp.v, im.v]);
       r++;
     });
-    if (engines.length) chart(s, { type: "col", stacked: "stacked", title: "Searches by engine and kind", from: `J${e0 - 2}`, cols: 7, rows: 13, majorUnit: countUnit(cache.map((x) => x[0] + x[1] + x[2])),
+    if (engines.length) chart(s, { type: "col", stacked: "stacked", title: "Searches by engine and type", from: `J${e0 - 2}`, cols: 7, rows: 13, majorUnit: countUnit(cache.map((x) => x[0] + x[1] + x[2])),
       series: ["Web", "Shopping", "Image"].map((k, j) => ({ name: k, nameRef: absRange("Searches", 5 + j, e0 - 1), cats: absRange("Searches", 2, e0, 2, r - 1), vals: absRange("Searches", 5 + j, e0, 5 + j, r - 1), catCache: engines, valCache: cache.map((x) => x[j]), color: ["2A78D6", "EB6834", "4A3AA7"][j] })) });
     r = Math.max(r + 1, e0 + 12);
     s.set([r, 2], "How the searches are worded", ST.section); r++;
@@ -1007,7 +1008,7 @@ export function buildCampaignXlsx(bundle = {}) {
     });
     r++;
     s.set([r, 2], "Every distinct search", ST.section); r++;
-    thRow(s, r, 2, ["Search text", "Kind", "Times run", "Engines", "Prompts"]); r++;
+    thRow(s, r, 2, ["Search text", "Type", "Times run", "Engines", "Prompts"]); r++;
     const seen = new Map();
     F.Q.forEach((q) => {
       const k = q[5].toLowerCase();
@@ -1102,7 +1103,7 @@ export function buildCampaignXlsx(bundle = {}) {
     r++;
     if (inc.pages) {
     s.set([r, 2], `Sites that cite rivals but never ${OWN}`, ST.section); r++;
-    thRow(s, r, 2, ["Site", "Kind of site", "Cited pages naming a rival", `Cited pages naming ${OWN}`]); r++;
+    thRow(s, r, 2, ["Domain", "Type of domain", "Cited pages naming a rival", `Cited pages naming ${OWN}`]); r++;
     const gapSites = [...new Set(F.S.filter((x) => x[9] && x[11] && x[7] !== "Your site").map((x) => x[4]))]
       .filter((d) => !F.S.some((x) => x[4] === d && x[9] && x[10])).slice(0, 40);
     gapSites.forEach((d) => {

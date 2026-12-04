@@ -289,6 +289,87 @@ function readSources(resp) {
   return { sources: out, searchLabels: [...new Set(groups.map((g) => str(g, "2") || str(g, "6")).filter(Boolean))] };
 }
 
+/**
+ * Which sentence each page was cited for (1.0.9): .5.3.2 holds one group per
+ * (sentence, page); a sentence with several pages has several groups.
+ */
+function readCites(resp) {
+  const out = [];
+  for (const g of protoAt(resp, "5.3.2")) {
+    const sentence = str(g, "1.1");
+    const page = protoAt(g, "3")[0];
+    const url = page ? str(page, "1") : null;
+    if (!sentence || !url || !/^https?:\/\//.test(url)) continue;
+    const start = protoAt(g, "1.4.1.1")[0], end = protoAt(g, "1.4.1.2")[0];
+    out.push({
+      sentence,
+      start: typeof start === "number" ? start : null,
+      end: typeof end === "number" ? end : null,
+      url: url.replace(/#:~:text=[\s\S]*$/, ""),
+      title: str(page, "2"),
+      passage: str(page, "4"),
+      site: str(page, "7"),
+    });
+  }
+  return out;
+}
+
+const escRe = (c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A cited page's address as the [[cite:…]] marker spells it. */
+const markUrl = (u) => String(u).replace(/\s/g, "%20").replace(/\]/g, "%5D");
+
+/**
+ * [[cite:URL]] right after each sentence a page was cited for. The sentence
+ * is found by its text (the markdown may differ by asterisks and spacing),
+ * the occurrence nearest its stated start; failing that by its offsets, kept
+ * only when the text there ends the way the sentence does. Several pages for
+ * one sentence give one marker each, once. Returns { text, placed, missed }.
+ */
+export function placeCites(answer, cites) {
+  const src = String(answer || "");
+  const at = new Map(); // end index -> urls
+  let placed = 0, missed = 0;
+  for (const c of cites || []) {
+    const sent = String(c.sentence || "").trim();
+    if (!sent || !c.url) { missed++; continue; }
+    const want = c.start == null ? 0 : c.start;
+    const nearest = (xs, key) => xs.slice().sort((a, b) => Math.abs(key(a) - want) - Math.abs(key(b) - want))[0];
+    let to = -1;
+    const exact = [];
+    for (let k = src.indexOf(sent); k >= 0; k = src.indexOf(sent, k + 1)) exact.push(k);
+    if (exact.length) to = nearest(exact, (k) => k) + sent.length;
+    else {
+      // Asterisks and spacing apart.
+      const body = [...sent.replace(/\*/g, "")].map((ch) => (/\s/.test(ch) ? "\\s+" : escRe(ch))).join("\\**");
+      try {
+        const re = new RegExp(`\\**${body}\\**`, "g");
+        const hits = [];
+        for (let m = re.exec(src); m; m = re.exec(src)) { hits.push(m); if (!m[0].length) re.lastIndex++; }
+        if (hits.length) { const m = nearest(hits, (h) => h.index); to = m.index + m[0].length; }
+      } catch (_) { /* a pattern too odd to build */ }
+    }
+    if (to < 0 && typeof c.end === "number" && c.end > 0) {
+      // Offsets: the end drifts a few characters; take the nearest place the sentence's last words end.
+      const tail = sent.replace(/[\s*_]+$/, "").replace(/\*/g, "").slice(-12);
+      for (let d = 0; d <= 12 && to < 0; d++) {
+        for (const e of d ? [c.end - d, c.end + d] : [c.end]) {
+          if (e > 0 && e <= src.length && src.slice(Math.max(0, e - tail.length - 6), e).replace(/\*/g, "").endsWith(tail)) { to = e; break; }
+        }
+      }
+    }
+    if (to < 0) { missed++; continue; }
+    const list = at.get(to) || [];
+    if (!list.includes(c.url)) list.push(c.url);
+    at.set(to, list);
+    placed++;
+  }
+  let out = src;
+  for (const e of [...at.keys()].sort((a, b) => b - a)) {
+    out = out.slice(0, e) + at.get(e).map((u) => `[[cite:${markUrl(u)}]]`).join("") + out.slice(e);
+  }
+  return { text: out, placed, missed };
+}
+
 /** One response read from a payload, or null when it carries no answer. */
 export function readResponse(payload) {
   const resp = protoAt(payload, RESP)[0];
@@ -296,7 +377,11 @@ export function readResponse(payload) {
   const answer = str(resp, "5.2.1");
   if (!answer) return null;
   const { sources, searchLabels } = readSources(resp);
+  const cites = readCites(resp);
+  // A page the sentences cite that "Searched the web" doesn't list still counts.
+  for (const c of cites) if (!sources.some((x) => x.url.replace(/#:~:text=[\s\S]*$/, "") === c.url)) sources.push({ url: c.url, title: c.title, favicon: null, via: null });
   return {
+    cites,
     conversationId: str(resp, "2.1"),
     responseId: str(resp, "2.2") || str(payload, "2.7.1.2.1"),
     candidateId: str(resp, "5.1"),

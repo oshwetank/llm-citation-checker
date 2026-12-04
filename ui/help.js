@@ -2,6 +2,8 @@
  * for people coming from 0.36 where each thing went. The text lives in
  * src/lib/onboarding.js (HELP, WHATS_CHANGED, CHECKLIST_STEPS) and is
  * translated like the rest of the interface. */
+import { initTooltips } from "./tooltip.js";
+initTooltips();
 import { loadLang, chosenLang, tr, translatePage } from "./i18n.js";
 import { HELP, WHATS_CHANGED, CHECKLIST_STEPS } from "../src/lib/onboarding.js";
 

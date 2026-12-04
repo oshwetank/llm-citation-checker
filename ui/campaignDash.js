@@ -24,12 +24,29 @@ let searching = null;  // the query being searched
 let keysOn = false;
 let inflight = null;   // { id, at, p }: the campaign-dash request in flight
 const FOCUSABLE = "button, input, [tabindex]";
+let pendingY = 0;      // a scroll position to put back once the page is drawn (a reload, or the page being rebuilt)
+let lastY = 0;         // where the page was last seen scrolled to, while the Campaigns tab was showing
+let popWas = false;    // the cited-page popup was on screen at the last draw
+
+/* The place kept until the tab is closed (1.0.9): the page, switch, filters, open rows, popup, pager and scroll
+   position, per campaign. Going to Analyze and coming back (Back, the browser's back, or the Campaigns tab)
+   finds the dashboard as it was left, even when the page was rebuilt or reloaded meanwhile. */
+const KEY = (id) => "cito.dash." + id;
+function loadSaved(id) { try { const j = JSON.parse(sessionStorage.getItem(KEY(id)) || "null"); return j && typeof j === "object" && j.S && typeof j.S === "object" ? j : null; } catch (_) { return null; } }
+const onCampaigns = () => { const p = document.querySelector(".panel.active"); return !p || p.id === "loader"; };
+function scroller() { return document.body.classList.contains("popup") ? document.querySelector(".app-content") : (document.scrollingElement || document.documentElement); }
+/** Write the place down. Called after every change, and by panel.js just before Analyze opens. */
+export function rememberDash() {
+  if (!profileId) return;
+  if (onCampaigns()) { const sc = scroller(); if (sc && sc.scrollTop > 0) lastY = sc.scrollTop; }
+  try { const { toast, ...keep } = S; sessionStorage.setItem(KEY(profileId), JSON.stringify({ S: keep, y: lastY })); } catch (_) { /* private window: the in-memory copy still holds */ }
+}
 
 /** Open one of the dashboard's pages (1.0.8: the campaign bar's "24 of 25 captured" opens Runs). */
-export function openDashPage(page) { if (data) set({ page, drawer: null, open: null }); else S = Object.assign({}, S, { page }); }
+export function openDashPage(page) { if (data) set({ page, drawer: null, open: null, urlPop: null }); else S = Object.assign({}, S, { page }); }
 
 /** Forget the page state (another campaign was opened). */
-export function resetCampaignDash() { S = DASH_DEFAULTS(); data = null; profileId = null; searching = null; inflight = null; }
+export function resetCampaignDash() { S = DASH_DEFAULTS(); data = null; profileId = null; searching = null; inflight = null; pendingY = 0; lastY = 0; popWas = false; }
 
 /** Never reuse the request in flight: a run just ended, so its rows are out of date (ISM-03). */
 export function forgetCampaignDashRequest() { inflight = null; }
@@ -43,7 +60,11 @@ export function forgetCampaignDashRequest() { inflight = null; }
  */
 export async function renderCampaignDash(box, profile, deps) {
   D = deps;
-  if (profileId !== profile.id) { resetCampaignDash(); profileId = profile.id; }
+  if (profileId !== profile.id) {
+    resetCampaignDash(); profileId = profile.id;
+    const saved = loadSaved(profile.id);
+    if (saved) { S = Object.assign(DASH_DEFAULTS(), saved.S); pendingY = +saved.y || 0; lastY = pendingY; }
+  }
   host = box;
   host.classList.add("cdash-host");
   host.textContent = "";
@@ -66,16 +87,19 @@ export async function renderCampaignDash(box, profile, deps) {
     // each redraw replaces the button that had focus, so the host may not.
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || !host || !host.isConnected) return;
-      if (S.open) set({ open: null }); else if (S.drawer != null) set({ drawer: null });
+      if (S.urlPop) set({ urlPop: null }); else if (S.open) set({ open: null }); else if (S.drawer != null) set({ drawer: null });
     });
+    window.addEventListener("pagehide", rememberDash);
   }
   draw();
+  if (pendingY && onCampaigns()) { const sc = scroller(), y = pendingY; pendingY = 0; if (sc) { sc.scrollTop = y; requestAnimationFrame(() => { if (sc.scrollTop !== y && onCampaigns()) sc.scrollTop = y; }); } }
   return { ok: true, runs: data.runs, engines: data.engines, answers: data.recs.length };
 }
 
 function set(patch) {
   S = Object.assign({}, S, patch);
   draw();
+  rememberDash();
 }
 
 function draw() {
@@ -102,6 +126,10 @@ function draw() {
   const frag = renderTemplate(DASH_TEMPLATE, vals);
   host.replaceChildren(frag);
   if (focusAt >= 0) { const el = host.querySelectorAll(FOCUSABLE)[focusAt]; if (el) el.focus({ preventScroll: true }); }
+  // The cited-page popup takes the keyboard when it opens (Esc or Close leaves it).
+  const pop = host.querySelector(".cd-urlpop");
+  if (pop && !popWas) { const b = pop.querySelector("button"); if (b) b.focus({ preventScroll: true }); }
+  popWas = !!pop;
   // Answer search reads the answer text, which only the background has.
   const q = String(S.q || "").trim();
   if (S.page === "search" && q && (!data.search || data.search.q !== q) && searching !== q) {

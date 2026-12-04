@@ -15,7 +15,7 @@
 import { probeIsRead } from "./lib/geminiChannel.js";
 import { createAiService } from "./aiService.js";
 import { db } from "./lib/db.js";
-import { toLight } from "./lib/recordLight.js";
+import { toLight, trackedByProfile } from "./lib/recordLight.js";
 import { runPhase, canRun } from "./lib/runPhase.js";
 import {
   turnBudgetMs, legEta, runTookMs, INTER_PROMPT_MIN_MS, INTER_PROMPT_MAX_MS, nextGapMs,
@@ -34,6 +34,7 @@ import { findPrevious } from "./lib/analyzeView.js";
 import { summarizeRunDiagnostics } from "./lib/diagnosticsSummary.js";
 import { gzipString, gunzipToString } from "./lib/gzip.js";
 import { campaignParts, makeBundle, encodeBundle, decodeBundle, readBundle, bundleFileName, bufToB64, b64ToBuf } from "./lib/campaignBundle.js";
+import { sortNames, withTracked } from "./lib/brandVerdict.js";
 import { makeCloud, cloudReady, CLOUD_SESSION_KEY } from "./lib/cloud.js";
 import { CLOUD } from "./lib/cloudConfig.js";
 import { checkEmail } from "./lib/emailCheck.js";
@@ -64,7 +65,7 @@ import {
   needsUnlock, profileChanges, addCompetitor, autoCompetitorsFrom, missingTurns,
   selectTracked, latestAnswers, computeMetrics, computeSeries, brandPresence, normName,
   effectiveTrackedBrands, headToHead, brandSourceDomains, availableEngines,
-  hasSignal, turnAnswered, usageLimitOf, countCompletedForRun, countCompletedForLeg, isPrunableCapture, retentionVictims,
+  hasSignal, turnAnswered, usageLimitOf, countCompletedForRun, countCompletedForLeg, isPrunableCapture, isOwnSearch, OWN_SEARCH_MAX, retentionVictims,
 } from "./lib/geo.js";
 export { hasSignal };
 
@@ -833,6 +834,13 @@ async function deriveAndStore(rawRow, rawText, settings, { settle = true } = {})
   record.runId = rawRow.runId || null;
   record.geo = rawRow.geo || null;
   if (rawRow.session) record.session = rawRow.session;
+  // Brands only (1.1.0): shops, sources and ordinary words are kept apart, with why.
+  {
+    const named = trackedFrom(cfg).map((t) => t.name);
+    const prof = record.geo && record.geo.profileId ? await db.get("profiles", record.geo.profileId).catch(() => null) : null;
+    if (prof) named.push(prof.brand && prof.brand.name, ...(prof.competitors || []).map((c) => c.name));
+    sortNames(record, [...new Set(named.filter(Boolean))]);
+  }
 
   // Don't store 0-signal captures (empty autocomplete, failed navigation, etc.)
   if (!record.userPrompt && !record.answerChars && (!record.sources || !record.sources.length)) {
@@ -1262,6 +1270,10 @@ async function enforceRetention(settings, keepId) {
   const cfg = settings || (await getSettings());
   const limit = Math.max(50, cfg.retentionMax || DEFAULT_SETTINGS.retentionMax);
   const count = await db.count("derived");
+  if (count > OWN_SEARCH_MAX) {
+    const own = await db.getOldestPrunableKeys("derived", Number.MAX_SAFE_INTEGER, isOwnSearch);
+    for (const id of retentionVictims(own, OWN_SEARCH_MAX, keepId)) await dropCapture(id);
+  }
   if (count <= limit) return;
   // The cap counts manual captures only (retentionVictims, 0.73.1).
   const prunable = await db.getOldestPrunableKeys("derived", Number.MAX_SAFE_INTEGER, isPrunableCapture);
@@ -4035,7 +4047,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               // answer, and a page re-sending an answer already stored was
               // announced again too. Those refresh the panel silently.
               chrome.runtime.sendMessage(
-                res.record && res.isNew
+                res.record && res.isNew && !isOwnSearch(res.record)
                   ? { type: "new-capture", captureId: res.captureId, duringRun: !!loader.running }
                   : { type: "capture-updated", captureId: res.captureId },
                 () => void chrome.runtime.lastError);
@@ -4081,6 +4093,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (ok && found.leg.sentToken !== msg.token) {
             found.leg.sentToken = msg.token;
             found.leg.sentAt = Date.now();
+            // Sent late (a slow page): the answer still gets its full time (3 Dec 2026).
+            if (found.leg.watchdog && found.leg.startedAt && Date.now() - found.leg.startedAt > 15000) {
+              clearTimeout(found.leg.watchdog);
+              armWatchdog(found.plat, found.leg, turnBudgetMs(found.leg));
+            }
             noteTabEvent(found.leg, "sent");
             persistLoaderState();
           }
@@ -5269,19 +5286,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "get-records": {
           const records = await db.getAll("derived");
           records.sort((a, b) => b.capturedAt - a.capturedAt);
-          sendResponse({ ok: true, records: records.map(toLight) });
+          const lightNames = trackedByProfile(await db.getAll("profiles").catch(() => []));
+          sendResponse({ ok: true, records: records.map((r) => toLight(r, lightNames)) });
           break;
         }
         // 0.74.0: one record as the list holds it, so the panel can patch the
         // record a broadcast names instead of refetching every capture.
         case "get-record-light": {
           const rec = await db.get("derived", msg.captureId);
-          sendResponse({ ok: true, record: rec ? toLight(rec) : null });
+          sendResponse({ ok: true, record: rec ? toLight(rec, trackedByProfile(await db.getAll("profiles").catch(() => []))) : null });
           break;
         }
         case "get-record": {
           const rec = await db.get("derived", msg.captureId);
-          sendResponse({ ok: true, record: rec || null });
+          const full = rec ? withTracked(rec, (rec.geo && trackedByProfile(await db.getAll("profiles").catch(() => [])).get(rec.geo.profileId)) || []) : null;
+          sendResponse({ ok: true, record: full });
           break;
         }
 

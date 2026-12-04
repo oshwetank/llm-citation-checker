@@ -11,7 +11,8 @@
 import { makeRecord, makeSource } from "../schema.js";
 import { detectBrands, vendorFromProductName } from "../lib/brands.js";
 import { readAiMode } from "../lib/aiModeStream.js";
-import { cardTrailersOff } from "./aio.js";
+import { cardTrailersOff, withoutShops } from "./aio.js";
+import { stripCiteMarkers } from "../lib/deep.js";
 
 export const ADAPTER_VERSION = "aimode@0.1.0";
 export const AIMODE_FANOUT_NOTE = "fanout: AI Mode doesn't show the searches it runs.";
@@ -44,17 +45,27 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
   const answer = String(r.answerText || "").split("\n")
     .filter((line) => !(/^ /.test(line) && line.trim().split(/\s+/).length <= 6 && siteKeys.has(squeeze(line))))
     .join("\n");
-  const text = answer.length < 20 && r.sources.length ? "" : answer;
+  // Google's own limit, in the answer's place (3 Dec 2026): "Unlock more AI Mode
+  // access. Your usage limit resets at 6:20 pm IST…". 98 of 199 turns of a
+  // campaign were stored as answers; it is a limit, and the run waits it out.
+  const plainAnswer = stripCiteMarkers(answer);
+  const limit = !r.sources.length && answer.length < 400 && /unlock more AI Mode access|usage limit resets/i.test(answer)
+    ? `usage_limit_reached: ${((answer.match(/usage limit resets.{0,60}/i) || [])[0] || "AI Mode").slice(0, 80)}` : "";
+  const marked = limit || (plainAnswer.length < 20 && r.sources.length) ? "" : answer;
+  // Stored with [[cite:URL]] after each cited sentence; read without them.
+  const text = stripCiteMarkers(marked);
   // Card names feed brand detection too: "Hoka Clifton 9" names Hoka even
   // when the text only says "this cushioned trainer".
   const cardText = products.map((p) => p.name).join("\n");
   const forBrands = cardTrailersOff(text);
   const brandRes = detectBrands(forBrands, `${forBrands}\n${cardText}`, { sources, tracked: options.tracked, prompt: r.prompt });
-  const brandMentions = (brandRes && brandRes.brands) || [];
+  const brandMentions = withoutShops((brandRes && brandRes.brands) || [], text, products, options.tracked);
   // A product card's maker is named in the answer even when no sentence
   // says it in bold ("Hoka Arahi 8" on a card): counted where it appears.
   const low = text.toLowerCase();
-  for (const b of [...new Set(products.map((p) => p.brand).filter(Boolean))]) {
+  // "Gel-Kayano 33" beside the card "ASICS Gel-Kayano 33": a model, not a maker.
+  const model = (b) => products.some((p) => p.brand !== b && String(p.name).toLowerCase().includes(` ${b.toLowerCase()} `.trimEnd()));
+  for (const b of [...new Set(products.map((p) => p.brand).filter((b) => b && !model(b)))]) {
     if (brandMentions.some((m) => m.brand && m.brand.toLowerCase() === b.toLowerCase())) continue;
     const re = new RegExp(`\\b${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
     const count = (text.match(re) || []).length;
@@ -68,7 +79,7 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
     capturedAt: capturedAt || Date.now(),
     pageUrl: pageUrl || "https://www.google.com/search?udm=50",
     userPrompt: r.prompt,
-    answerText: text,
+    answerText: marked,
     answerChars: text.length,
     searched: sources.length > 0,
     sources,
@@ -83,10 +94,12 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
       turn: r.followUp ? "followup" : "first",
       islands: r.islandCount,
       islandErrors: r.islandErrors,
+      citeMarks: (marked.match(/\[\[cite:/g) || []).length || undefined,
       islandTags: r.islandTags,
       refine: r.refine.length ? r.refine : undefined,
       merchants: r.merchants.length ? r.merchants : undefined,
       noAiAnswer: noAiAnswer || undefined,
+      ...(limit ? { gatewayError: limit } : {}),
       fanoutNote: AIMODE_FANOUT_NOTE,
     },
   });

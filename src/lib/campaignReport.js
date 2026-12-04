@@ -25,8 +25,8 @@ export const REPORT_PAGES = [
   ["summary", "Summary", "Headline numbers, visibility by run, findings"],
   ["brands", "Brands", "Scorecard, visibility per engine, head to head, backing"],
   ["prompts", "Prompts", "Position on every prompt and engine; where you are missing"],
-  ["sources", "Sources", "Kinds of site, most-cited sites and pages, gaps"],
-  ["products", "Kinds of answer and products", "Card share, where cards send buyers, images"],
+  ["sources", "Sources", "Types of domain, most-cited domains and pages, gaps"],
+  ["products", "Types of answer and products", "Card share, where cards send buyers, images"],
   ["searches", "Engine searches", "Searches per engine and the most repeated ones"],
   ["method", "Method", "Definitions, runs and the full prompt list"],
 ];
@@ -187,7 +187,7 @@ export function campaignReport(bundle = {}) {
     const gaps = board.gapSites.length;
     const sv = round(board.asSource.sourceVisibility);
     const site = !ownDom ? `${OWN} has no website on this campaign, so its own pages can't be counted.` : sv ? `${ownDom} was cited in ${sv}% of answers.` : `No answer cited ${ownDom}.`;
-    findings.push(`${site}${gaps ? ` ${plural(gaps, "independent site")} cited rivals but never ${OWN}.` : ""}`);
+    findings.push(`${site}${gaps ? ` ${plural(gaps, "independent domain")} cited rivals but never ${OWN}.` : ""}`);
   }
   if (board.products.total) {
     const share = tile(fp, "Card share");
@@ -247,7 +247,7 @@ export function campaignReport(bundle = {}) {
       const id = pidOf.get(r.id) || `P${String(r.n).padStart(2, "0")}`;
       const mine = A.filter((a) => a["Prompt ID"] === id);
       const kinds = new Map();
-      mine.forEach((a) => kinds.set(a["Kind of answer"], (kinds.get(a["Kind of answer"]) || 0) + 1));
+      mine.forEach((a) => kinds.set(a["Type of answer"], (kinds.get(a["Type of answer"]) || 0) + 1));
       const naming = (cells) => cells.filter((c) => c && (c.pos === "shown" || c.pos > 0)).length;
       const before = prevLabel ? r.history.find((h) => h.label.toLowerCase() === prevLabel) : null;
       const rivalPct = rivals.map((b) => ({ name: b.name, v: pct(new Set(M.filter((m) => m.Brand === b.name && m["Prompt ID"] === id).map((m) => m["Answer ID"])).size, mine.length) }))
@@ -279,13 +279,13 @@ export function campaignReport(bundle = {}) {
   if (want.has("sources")) {
     const cited = S.filter((s) => s.Cited === 1);
     const kinds = KIND_GROUPS.map((label) => {
-      const all = S.filter((s) => s["Kind of site"] === label);
+      const all = S.filter((s) => s["Type of domain"] === label);
       const c = all.filter((s) => s.Cited === 1).length;
       return { label, read: all.length, cited: c, citedRate: pct(c, all.length), share: pct(c, cited.length) };
     }).filter((k) => k.read);
     const bySite = new Map();
     for (const s of S) {
-      if (!bySite.has(s.Domain)) bySite.set(s.Domain, { site: s.Domain, kind: s["Kind of site"], cited: 0, read: 0, namingYou: 0 });
+      if (!bySite.has(s.Domain)) bySite.set(s.Domain, { site: s.Domain, kind: s["Type of domain"], cited: 0, read: 0, namingYou: 0 });
       const x = bySite.get(s.Domain);
       x.read++;
       if (s.Cited === 1) { x.cited++; if (s["Names you"]) x.namingYou++; }
@@ -300,7 +300,7 @@ export function campaignReport(bundle = {}) {
       // A text fragment (#:~:text=…) points into the same page; count it once.
       const url = String(s.URL || "").replace(/#.*$/, "");
       const key = url || `${s.Domain}|${s["Page title"]}`;
-      if (!byPage.has(key)) byPage.set(key, { title: s["Page title"] || s.Domain, url, site: s.Domain, kind: s["Kind of site"], cited: 0, namesYou: false });
+      if (!byPage.has(key)) byPage.set(key, { title: s["Page title"] || s.Domain, url, site: s.Domain, kind: s["Type of domain"], cited: 0, namesYou: false });
       const x = byPage.get(key);
       x.cited++;
       if (s["Names you"]) x.namesYou = true;
@@ -315,7 +315,7 @@ export function campaignReport(bundle = {}) {
   /* ---------- page 5: kinds of answer and products ---------- */
   if (want.has("products")) {
     const kindRows = ["Shopping", "Informational", "Images", "From memory", "Local"].map((label) => {
-      const list = A.filter((a) => a["Kind of answer"] === label);
+      const list = A.filter((a) => a["Type of answer"] === label);
       if (!list.length) return null;
       const sum = (col) => list.reduce((s, a) => s + (Number(a[col]) || 0), 0);
       return {
@@ -350,7 +350,7 @@ export function campaignReport(bundle = {}) {
       if (im["Brand shown"]) x.shows.add(im["Brand shown"]);
     }
     pages.push({
-      key: "products", title: "Kinds of answer and products", kinds: kindRows,
+      key: "products", title: "Types of answer and products", kinds: kindRows,
       cardsTotal: P.length, cardShare,
       destinations: [...dest.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, c]) => ({ name, pct: pct(c, mine.length), own: isBrandStore(name, OWN, ownDom) })),
       products: [...byProduct.values()].sort((a, b) => b.cards - a.cards || avg(a.pos) - avg(b.pos)).slice(0, 6).map((x) => ({
@@ -372,7 +372,7 @@ export function campaignReport(bundle = {}) {
       const share = (col) => pct(qs.filter((q) => q[col] === 1).length, qs.length);
       return {
         engine: e.label, answers: ans.length, searches: qs.length, perAnswer: ans.length ? qs.length / ans.length : 0,
-        web: qs.filter((q) => q["Kind of search"] === "Web").length, shopping: qs.filter((q) => q["Kind of search"] === "Shopping").length, image: qs.filter((q) => q["Kind of search"] === "Image").length,
+        web: qs.filter((q) => q["Type of search"] === "Web").length, shopping: qs.filter((q) => q["Type of search"] === "Shopping").length, image: qs.filter((q) => q["Type of search"] === "Image").length,
         avgWords: avg(qs.map((q) => q.Words)), nameBrand: share("Names a brand"), year: share("Has a year"), reddit: share("Asks Reddit"),
         // Gemini doesn't publish its searches; say so rather than print zeros.
         hidden: !qs.length && ans.some((a) => a["Searched web"] === 1),
@@ -406,7 +406,7 @@ export function campaignReport(bundle = {}) {
       return { label: `Run ${i + 1}`, date: dayLabel(r.startedAt || 0), answers: list.length, searched: pct(list.filter((x) => x.searched || (x.sources || []).length).length, list.length), ...brandNumbers(list, profile, brands, OWN), current: r.id === run.id };
     });
     const kindOf = new Map();
-    A.forEach((a) => { const m = kindOf.get(a["Prompt ID"]) || new Map(); m.set(a["Kind of answer"], (m.get(a["Kind of answer"]) || 0) + 1); kindOf.set(a["Prompt ID"], m); });
+    A.forEach((a) => { const m = kindOf.get(a["Prompt ID"]) || new Map(); m.set(a["Type of answer"], (m.get(a["Type of answer"]) || 0) + 1); kindOf.set(a["Prompt ID"], m); });
     pages.push({
       key: "method", title: "Method", definitions: REPORT_DEFINITIONS, runs: runRows,
       prompts: F.prompts.map((p) => ({ id: p.id, text: p.text, tags: p.tags, kind: kindOf.has(p.id) ? [...kindOf.get(p.id).entries()].sort((a, b) => b[1] - a[1])[0][0] : "" })),

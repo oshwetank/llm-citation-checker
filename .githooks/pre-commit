@@ -1,0 +1,4 @@
+#!/bin/sh
+# HANDOFF.md is updated with every commit. Merge commits are checked in CI.
+[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
+exec node scripts/check-handoff.mjs --staged

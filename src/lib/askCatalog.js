@@ -10,6 +10,7 @@
  * normalised, then fuzzy), so the scope Ask uses is always made of things
  * that exist, never a name a model made up.
  */
+import { brandsOf } from "./brandVerdict.js";
 import { normName, trackedBrandsOf } from "./geo.js";
 import { normDomain } from "./siteKind.js";
 
@@ -31,7 +32,7 @@ export const ENGINE_ALIASES = {
 const answered = (r) => String(r.answerText || "").trim().length > 0;
 const runOf = (r) => (r.geo && r.geo.runId) || r.runId || null;
 export const collectionOf = (r) => (r.geo && r.geo.profileId) || HISTORY_ID;
-const named = (r) => (r.brandMentions || []).filter((m) => m && m.brand && (m.count || 0) > 0);
+const named = (r) => brandsOf(r).filter((m) => m && m.brand && (m.count || 0) > 0);
 
 /** Lower-case, accents off, punctuation to spaces, single spaces. */
 export function fold(s) {

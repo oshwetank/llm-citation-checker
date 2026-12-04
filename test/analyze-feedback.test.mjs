@@ -123,7 +123,7 @@ try {
         // against its right edge. Since 0.48.0 the full tab's bar has rows
         // (actions, prompt, chips, engine tabs); the 💬 ends the first.
         isLastChild: (btn.parentElement === bar ? bar : btn.parentElement).lastElementChild === btn
-          && (btn.parentElement === bar || btn.parentElement === bar.firstElementChild),
+          && (btn.parentElement === bar || btn.parentElement === bar.firstElementChild || (btn.parentElement.classList.contains("at-hero-acts") && btn.parentElement.parentElement === bar.firstElementChild && btn.parentElement === bar.firstElementChild.lastElementChild)),
         gapToRightEdge: Math.round(r.right - b.right),
         width: Math.round(b.width), height: Math.round(b.height),
         title: btn.getAttribute("title") || "",

@@ -16,7 +16,7 @@ let stepListener = null; // the one live "ask-step" listener (renderAsk replaces
 const MAX = 40;
 const SUGGEST = [
   "How visible is my brand in my latest campaign?",
-  "Which sites are cited most?",
+  "Which domains are cited most?",
   "Compare my brand with its closest rival",
   "Which answers named a rival first this week?",
 ];
@@ -137,7 +137,7 @@ export async function renderAsk(root, hooks = {}) {
     h("span", { className: "ask-dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), h("span", { className: "ask-typing-t" }, tr("Thinking…")));
   const sug = h("div", { className: "ask-suggest" });
   SUGGEST.forEach((q) => { const b = h("button", { type: "button", className: "db-chip ask-chip" }, q); b.onclick = () => { input.value = tr(q); go(); }; sug.append(b); });
-  const empty = h("div", { className: "ask-empty-chat" }, h("p", { className: "ask-hint" }, "Ask about your campaigns, brands, sites or answers. Try one of these:"), sug);
+  const empty = h("div", { className: "ask-empty-chat" }, h("p", { className: "ask-hint" }, "Ask about your campaigns, brands, domains or answers. Try one of these:"), sug);
   const redraw = () => {
     // Suggestions only on an empty chat.
     log.replaceChildren(...(msgs.length ? msgs.map(drawMsg) : [empty]), typing);
@@ -149,7 +149,7 @@ export async function renderAsk(root, hooks = {}) {
   let pinned = true;
   log.addEventListener("scroll", () => { pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 24; });
   try { new ResizeObserver(() => { if (pinned) log.scrollTop = log.scrollHeight; }).observe(log); } catch (_) { /* old browser */ }
-  const input = h("textarea", { id: "askInput", className: "ask-input", rows: 1, placeholder: tr("Ask about your campaigns, brands, sites or answers…"), dir: "auto", "aria-label": tr("Your question") });
+  const input = h("textarea", { id: "askInput", className: "ask-input", rows: 1, placeholder: tr("Ask about your campaigns, brands, domains or answers…"), dir: "auto", "aria-label": tr("Your question") });
   // The box grows with what's typed, up to a few lines.
   const grow = () => { input.style.height = "auto"; input.style.height = `${Math.min(160, input.scrollHeight)}px`; };
   input.oninput = grow;
@@ -248,13 +248,13 @@ export async function renderAsk(root, hooks = {}) {
 const STEP_WORDS = {
   campaign_overview: "Looking up the campaign's numbers…", campaign_metrics: "Looking up the campaign's numbers…",
   prompts_where_absent: "Finding the prompts you're missing from…", prompts_behind: "Finding where a rival comes first…",
-  rival_wins: "Looking at where each rival wins…", source_gaps: "Comparing the sites cited for you and your rivals…",
+  rival_wins: "Looking at where each rival wins…", source_gaps: "Comparing the domains cited for you and your rivals…",
   own_site_share: "Counting your own site's citations…", topic_breakdown: "Looking at topics…",
   engine_compare: "Comparing the engines…", engine_disagreement: "Finding where the engines disagree…",
   products_named: "Looking at the products named…", fanout_searches: "Reading the engines' own searches…",
   ads_seen: "Looking at the ads shown…", data_quality: "Checking for gaps in the data…", glossary: "Looking up a definition…",
   query_answers: "Searching your answers…", get_answer: "Reading an answer…", compare_brands: "Comparing brands…",
-  top_sources: "Counting the sites cited…", brand_trend: "Looking at the trend across runs…", list_campaigns: "Listing your campaigns…",
+  top_sources: "Counting the domains cited…", brand_trend: "Looking at the trend across runs…", list_campaigns: "Listing your campaigns…",
 };
 export function stepText(tool) {
   if (/^plan:/.test(String(tool || ""))) return tr("Working out the numbers from your data…");

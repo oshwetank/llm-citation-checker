@@ -349,7 +349,7 @@ try {
     check("the sources it cited are listed under the answer", r.fnList > 0, r.fnList);
     check("no raw citation markers leak into the text", !r.rawMarkers);
     check("a link back to the conversation", /Open on chatgpt\.com/.test(r.open), r.open);
-    check("the line ChatGPT shows above its answer", r.step === "Searched 12 sites", r.step);
+    check("the line ChatGPT shows above its answer", r.step === "Searched 12 domains", r.step);
     check("product cards with a picture tile, three to a row", r.thumbs === 5 && r.perRow === 3, `${r.thumbs} tiles, ${r.perRow} a row`);
   }
 
@@ -540,7 +540,7 @@ try {
       kindCol: !!document.querySelector("#at-cmp-sites .cv-pill"),
     }));
     c.sites = src.sites;
-    check("sources: kinds of site per engine, every cited page in order, and the site grid with each site's kind", src.kinds === 2 && src.cites > 0 && src.kindCol, JSON.stringify(src));
+    check("sources: types of domain per engine, every cited page in order, and the site grid with each site's kind", src.kinds === 2 && src.cites > 0 && src.kindCol, JSON.stringify(src));
     await pane("products");
     check("product cards are lined up across engines", await page.evaluate(() => !!document.getElementById("at-cmp-products")));
     await pane("sum");
@@ -575,7 +575,7 @@ try {
       return { items: items.map((b) => b.dataset.target), labels: items.map((b) => b.querySelector(".t").textContent), secs, on: items.filter((b) => b.classList.contains("on")).map((b) => b.dataset.target) };
     });
     check("one rail row per section, in the page's order", r.items.length > 5 && r.items.join() === r.secs.join(), `${r.items.join()} vs ${r.secs.join()}`);
-    check("named as on the canvas", r.labels.includes("At a glance") && r.labels.includes("Where it came from") && r.labels.includes("Every site it read") && r.labels.includes("Details"), r.labels.join(" | "));
+    check("named as on the canvas", r.labels.includes("At a glance") && r.labels.includes("Where it came from") && r.labels.includes("Every domain it read") && r.labels.includes("Details"), r.labels.join(" | "));
     check("the section in view is lit", r.on.join() === "at-glance", r.on.join());
     await page.evaluate(() => document.querySelector('#at-rail [data-target="at-sites"]').click());
     await page.waitForTimeout(1200);

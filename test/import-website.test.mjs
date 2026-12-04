@@ -1,0 +1,10 @@
+import { makeBundle, readBundle } from "../src/lib/campaignBundle.js";
+let bad = 0;
+const check = (n, ok, got) => { console.log(`  ${ok ? "✓" : "✗"} ${n}${ok ? "" : ` (got ${JSON.stringify(got)})`}`); if (!ok) bad++; };
+const go = (brandUrl, rivalUrl) => readBundle(makeBundle({ profile: { id: "p", name: "n", brand: { name: "A", url: brandUrl }, competitors: [{ name: "B", url: rivalUrl }] } })).profile;
+let p = go("pedanova.com", "www.harlowix.co.in/in");
+check("a website typed without https survives an import", p.brand.url === "pedanova.com", p.brand.url);
+check("and a competitor's", p.competitors[0].url === "www.harlowix.co.in/in", p.competitors[0].url);
+check("an https one too", go("https://a.com", "").brand.url === "https://a.com");
+for (const u of ["javascript:alert(1)", "data:text/html,x", "javascript:a.com", " javascript:alert(document.domain)"]) check(`${u.trim().slice(0, 20)} is still blanked`, !go(u, u).brand.url && !go(u, u).competitors[0].url, go(u, u).brand.url);
+process.exit(bad ? 1 : 0);

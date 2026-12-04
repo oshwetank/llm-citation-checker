@@ -25,11 +25,11 @@ const clean = (u) => String(u).replace(/#:~:text=.*$/, "");
 export function islands(html) {
   const out = [];
   let errors = 0;
-  // AI Mode: TAG|ids|ids|[json]. An AI Overview on a results page (1.0.10,
-  // live 29 Nov 2026) has one field more: TAG|||ids|[json].
-  for (const m of String(html || "").matchAll(/<!--([A-Za-z0-9]{5,8})((?:\|[^|<>[]*){2,3})\|(\[[\s\S]*?\])-->/g)) {
-    if (m[3] === "[]") continue;
-    try { out.push({ tag: m[1], json: JSON.parse(decodeEntities(m[3])) }); } catch (_) { errors++; }
+  // 3 Dec 2026: two more fields before the JSON, and ids glued to the tag
+  // ("TgQPHdBwl7te_1/We76zc|||eO2Zfd|[…]"): any number of fields is read.
+  for (const m of String(html || "").matchAll(/<!--([A-Za-z0-9]{5,8})[^|<>]{0,40}(?:\|[^|<>[]*){2,8}\|(\[[\s\S]*?\])-->/g)) {
+    if (m[2] === "[]") continue;
+    try { out.push({ tag: m[1], json: JSON.parse(decodeEntities(m[2])) }); } catch (_) { errors++; }
   }
   return { islands: out, errors };
 }
@@ -37,6 +37,14 @@ export function islands(html) {
 /** Sources, inline pills and product cards from the islands. */
 export function readIslands(list) {
   const sources = new Map(), pills = new Set(), products = new Map();
+  // Chips: chip uuid -> its pages in order. An entry is ["<uuid>", card] with
+  // the card [title, snippet, favicon, siteROOT, [site], PAGE url, null, 0,
+  // "<card no>", …] (the page URL is at 5, the site root at 3), or a repeat
+  // ["<uuid>", ["<card no>"], null, 0, PAGE url, favicon, ""] of a card an
+  // earlier chip showed: the number is the card's own (markup id
+  // data-suuid="X1OVdc|<uuid>-<no>|"), unique within the answer.
+  const chipPages = new Map(), byNo = new Map(), entries = [];
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
   const walk = (a, depth = 0) => {
     if (!Array.isArray(a) || depth > 40) return;
     // A source card: [title, snippet|null, faviconUrl, siteRoot, [siteName], …url]
@@ -44,10 +52,18 @@ export function readIslands(list) {
       const url = a.slice(5).find(isExternal) || (isExternal(a[3]) ? a[3] : null);
       if (url) { const u = clean(url); if (!sources.has(u)) sources.set(u, { url: u, title: a[0], snippet: typeof a[1] === "string" ? a[1] : null, site: (a[4] && a[4][0]) || null }); }
     }
-    // An inline citation pill: ["<uuid>", [title, snippet, favicon, …, url]]
-    if (typeof a[0] === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(a[0]) && Array.isArray(a[1]) && typeof a[1][0] === "string") {
-      const url = a[1].find((x) => isExternal(x) && !/favicon/i.test(x));
-      if (url) pills.add(clean(url));
+    // An inline citation chip entry.
+    if (typeof a[0] === "string" && UUID.test(a[0]) && Array.isArray(a[1]) && typeof a[1][0] === "string") {
+      const c = a[1];
+      if (/^\d+(?:_\d+)?$/.test(c[0])) entries.push({ id: a[0], no: c[0], own: isExternal(a[4]) ? clean(a[4]) : null });
+      else if (c.length >= 6 && typeof c[2] === "string" && /favicon/i.test(c[2])) {
+        const url = c.slice(5).find(isExternal) || (isExternal(c[3]) ? c[3] : null);
+        if (url) {
+          const u = clean(url);
+          entries.push({ id: a[0], own: u });
+          if (typeof c[8] === "string" && !byNo.has(c[8])) byNo.set(c[8], u);
+        }
+      }
     }
     // The results page's pill is flat (1.0.10): ["<uuid>", null, null, 0, favicon, site, n, url, …]
     if (typeof a[0] === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(a[0]) && a[1] == null && a.length >= 8) {
@@ -61,7 +77,64 @@ export function readIslands(list) {
     for (const x of a) walk(x, depth + 1);
   };
   for (const i of list) walk(i.json);
-  return { sources: [...sources.values()], pills: [...pills], products: [...products.values()] };
+  // In the order the page lists them: a card, or a repeat of one by number.
+  for (const r of entries) {
+    const u = r.own || byNo.get(r.no);
+    if (!u) continue;
+    pills.add(u);
+    if (!chipPages.has(r.id)) chipPages.set(r.id, []);
+    if (!chipPages.get(r.id).includes(u)) chipPages.get(r.id).push(u);
+  }
+  return { sources: [...sources.values()], pills: [...pills], products: [...products.values()], chips: chipPages };
+}
+
+/**
+ * Each citation chip (<span data-suuid="nCd0md|<uuid>-|"> … its link and
+ * button … </span>) that has pages is replaced, whole, by a placeholder per
+ * page (\u0002n\u0003, n an index into `urls`): a placeholder survives the
+ * text clean-up as the marker's URL would not, and the chip's label ("Site
+ * (+2)") goes with the element. A chip with no external page is left alone.
+ */
+export function markChips(html, chips) {
+  const h = String(html || "");
+  const urls = [];
+  if (!chips || !chips.size) return { html: h, urls };
+  const open = /<span\b[^>]*\bdata-suuid="nCd0md\|([0-9a-f-]+)-\|"[^>]*>/g;
+  let out = "", i = 0, m;
+  while ((m = open.exec(h))) {
+    const pages = chips.get(m[1]);
+    if (!pages || !pages.length) continue;
+    const tag = /<(\/?)span\b[^>]*>/g;
+    tag.lastIndex = m.index + m[0].length;
+    let depth = 1, t;
+    while (depth && (t = tag.exec(h))) depth += t[1] ? -1 : 1;
+    if (depth) continue;
+    out += h.slice(i, m.index) + pages.map((u) => { let n = urls.indexOf(u); if (n < 0) n = urls.push(u) - 1; return `\u0002${n}\u0003`; }).join("");
+    i = open.lastIndex = tag.lastIndex;
+  }
+  return { html: out + h.slice(i), urls };
+}
+
+/** A page address as the [[cite:…]] marker spells it: no space, bracket or angle. */
+export const citeUrl = (u) => String(u).replace(/\s/g, "%20").replace(/\]/g, "%5D").replace(/</g, "%3C").replace(/>/g, "%3E");
+
+/**
+ * Placeholders back to [[cite:URL]], then each run of markers tidied: one
+ * per page within a run, moved to the end of the sentence when the chip sat
+ * before its full stop, and joined to the line before when the markup put it
+ * on a line of its own.
+ */
+export function restoreMarks(text, urls = []) {
+  let t = String(text || "").replace(/\u0002(\d+)\u0003/g, (m, n) => (urls[+n] ? `[[cite:${citeUrl(urls[+n])}]]` : ""));
+  if (!t.includes("[[cite:")) return t;
+  t = t.replace(/(?:\[\[cite:[^\]\s]+\]\])+/g, (run) => [...new Set(run.match(/\[\[cite:[^\]\s]+\]\]/g))].join(""));
+  // On a line of its own: after the line before.
+  t = t.replace(/[ \t]*\n[ \t]*((?:\[\[cite:[^\]\s]+\]\])+)[ \t]*(?=\n|$)/g, "$1");
+  // Before the full stop it belongs after.
+  t = t.replace(/((?:\[\[cite:[^\]\s]+\]\])+)([.!?])(?=\s|$)/g, "$2$1");
+  // A space left before it.
+  t = t.replace(/[ \t]+((?:\[\[cite:[^\]\s]+\]\])+)/g, "$1");
+  return t;
 }
 
 /**
@@ -129,8 +202,29 @@ export function tablesToMarkdown(html) {
   return String(html || "").replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (whole, body) => {
     const rows = [...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((r) =>
       [...r[1].matchAll(/<t([hd])\b[^>]*>([\s\S]*?)<\/t\1>/gi)].map((c) => c[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")));
-    const width = Math.max(0, ...rows.map((r) => r.length));
+    let width = Math.max(0, ...rows.map((r) => r.length));
     if (width < 2 || rows.length < 2) return whole;
+    // A side-by-side of products writes the row's label in every cell ("Stability
+    // Tech 4D…" | "Stability Tech GuideRails…", 3 Dec 2026): each label was a
+    // brand. Words every cell of a row opens with become the row's first cell.
+    if (rows.length >= 3) {
+      const shared = rows.slice(1).map((r) => {
+        const cells = r.map((c) => c.split(" "));
+        if (cells.length !== width) return 0;
+        let n = 0;
+        while (cells.every((c) => c.length > n + 1 && c[n] === cells[0][n])) n++;
+        return n;
+      });
+      if (shared.filter(Boolean).length * 2 >= shared.length) {
+        rows.forEach((r, i) => {
+          const n = i ? shared[i - 1] : 0;
+          const label = i ? r[0].split(" ").slice(0, n).join(" ") : "";
+          if (n) r.forEach((c, j) => { r[j] = c.split(" ").slice(n).join(" "); });
+          r.unshift(label);
+        });
+        width++;
+      }
+    }
     const line = (cells) => `| ${Array.from({ length: width }, (_, i) => cells[i] || "").join(" | ")} |`;
     return `\n${line(rows[0])}\n|${" --- |".repeat(width)}\n${rows.slice(1).map(line).join("\n")}\n\n`;
   });
@@ -160,6 +254,9 @@ export function answerOf(html, prompt = "") {
   // The newer card link holds the name itself.
   h = h.replace(/(<a[^>]*data-pid="[^"]*"[^>]*>)\s*([^<*\s][^<*]{1,79}?)\s*(?=<)/g, "$1**$2**");
   h = h.replace(/<h1[^>]*>Shared<\/h1>/, "");
+  // Google's headings are <div role="heading" aria-level="3">: read as plain lines
+  // they ran into the paragraph after them (3 Dec 2026). Level 2 is the box's label.
+  h = h.replace(/<(div|span)\b[^>]*\brole="heading"[^>]*\baria-level="[3-6]"[^>]*>/gi, "\n### <$1>");
   h = h.replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/tr)[^>]*>/gi, "\n").replace(/<li[^>]*>/gi, "\n- ").replace(/<h[1-6][^>]*>/gi, "\n### ");
   let text = decodeEntities(h.replace(/<[^>]+>/g, ""));
   text = text.replace(/Go to product viewer dialog for this item\./g, "").replace(/\[Highlight (?:start|end)\]/g, "")
@@ -219,6 +316,8 @@ export function tidy(text, products = []) {
   t = t.replace(/\*\*\*\*/g, "** **");
   // "… prices. later." (a toast's tail joined on): gone.
   t = t.replace(/\s+later\.\s*$/, "");
+  // A bullet with nothing in it, left where a card or a list's frame was.
+  t = t.replace(/^[ \t]*[-*•–][ \t]*$/gm, "").replace(/\n{3,}/g, "\n\n").replace(/\n[ \t]*\n(?=- )/g, "\n");
   return t.trim();
 }
 
@@ -238,9 +337,10 @@ export function readAiMode(raw, url = "") {
   // Cards the islands didn't give (the newer layout) come from the HTML.
   for (const p of productsFromHtml(html)) if (!isl.products.some((x) => x.name === p.name)) isl.products.push(p);
   const prompt = promptOf(url, html);
-  const { text, refine } = answerOf(html, prompt);
+  const chipped = markChips(html, isl.chips);
+  const { text, refine } = answerOf(chipped.html, prompt);
   const tags = {};
   for (const i of list) tags[i.tag] = (tags[i.tag] || 0) + 1;
   const merchants = merchantsIn(html);
-  return { prompt, answerText: tidy(text, isl.products), refine, ...isl, merchants, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
+  return { prompt, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
 }

@@ -439,12 +439,12 @@ function sourcesSec(drill) {
   const s = V.sources;
   const tiles = h("div", { className: "cv-tiles" },
     tile("Citations", String(s.total), V.citations.byEngine.map((e) => `${ENG[e.engine]} ${e.n}`).join(" · "), h("span", { className: "cv-lgroup" }, ...V.engines.map((e) => engineMark(e, "s")))),
-    tile("Sites cited", String(s.sites), s.domains.length ? `top 5 hold ${Math.round(s.domains.slice(0, 5).reduce((n, d) => n + d.citations, 0) * 100 / Math.max(1, s.total))}%` : ""),
+    tile("Domains cited", String(s.sites), s.domains.length ? `top 5 hold ${Math.round(s.domains.slice(0, 5).reduce((n, d) => n + d.citations, 0) * 100 / Math.max(1, s.total))}%` : ""),
     tile("Pages the engines read", String(s.read), "cited or not"),
     tile(ownSiteLabel(), String(V.citations.ownSite), `of ${s.total} citations`, brandMark(V.own, "s")));
   const [kb, kl] = mixBar(V.citations.kinds.map((k) => ({ label: k.label, n: k.n, c: KIND_COLOR[k.label] || "var(--kind-other)" })));
-  const dl = h("div", { className: "cv-table cv-doms", role: "table", "aria-label": "Most cited sites" });
-  dl.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["#", "Site", "Kind", "Citations", "Answers citing it", "Cited by"].map((x) => h("span", { role: "columnheader" }, x))));
+  const dl = h("div", { className: "cv-table cv-doms", role: "table", "aria-label": "Most cited domains" });
+  dl.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["#", "Domain", "Type", "Citations", "Answers citing it", "Cited by"].map((x) => h("span", { role: "columnheader" }, x))));
   const max = Math.max(1, ...s.domains.map((d) => d.citations));
   const dpg = paged("doms", s.domains, 15, () => replace("cv-sources", () => sourcesSec(SRC_DRILL)));
   dpg.rows.forEach((d, j) => {
@@ -458,8 +458,8 @@ function sourcesSec(drill) {
   });
   const pages = card("", h("h4", { className: "cv-h4" }, "Most cited pages"));
   s.pages.slice(0, 15).forEach((p) => pages.append(h("div", { className: "cv-page" }, siteMark(p.domain, "m"), h("a", { href: p.url, target: "_blank", rel: "noopener", className: "cv-ell" }, p.title || p.url), h("span", { className: "cv-badge" }, `×${p.citations}`))));
-  return section("cv-sources", "Sources", `${s.total} citations from ${s.sites} sites`, tiles, card("", h("h4", { className: "cv-h4" }, "Kinds of sites cited"), kb, kl),
-    card("", h("h4", { className: "cv-h4" }, "Most cited sites"), h("div", { className: "cv-scroll" }, dl), dpg.pager), pages, drill || "");
+  return section("cv-sources", "Sources", `${s.total} citations from ${s.sites} domains`, tiles, card("", h("h4", { className: "cv-h4" }, "Types of domains cited"), kb, kl),
+    card("", h("h4", { className: "cv-h4" }, "Most cited domains"), h("div", { className: "cv-scroll" }, dl), dpg.pager), pages, drill || "");
 }
 
 /* ---------- 5. Citations ---------- */
@@ -475,7 +475,7 @@ function citationsSec() {
   const age = (t) => { if (!t) return "—"; const d = (latest - t) / 864e5; return d < 14 ? `${Math.max(1, Math.round(d))}d` : d < 60 ? `${Math.round(d / 7)}w` : d < 730 ? `${Math.round(d / 30)}mo` : `${Math.round(d / 365)}y`; };
   const redo = () => replace("cv-citations", citationsSec);
   const mixes = h("div", { className: "cv-grid3" },
-    ...[["Kind of page", C.pageTypes.map((x, i) => ({ label: x.label, n: x.n, c: RAMP[i % RAMP.length] }))],
+    ...[["Type of page", C.pageTypes.map((x, i) => ({ label: x.label, n: x.n, c: RAMP[i % RAMP.length] }))],
       ["How recent", C.freshness.map((x, i) => ({ label: x.label, n: x.n, c: i === C.freshness.length - 1 ? "var(--cv-dim)" : RAMP[i] }))],
       ["Where the engine found it", C.lanes.map((x, i) => ({ label: x.label, n: x.n, c: RAMP[(i * 2) % RAMP.length] }))]].map(([t, parts]) => { const [b, l] = mixBar(parts); return card("", h("h4", { className: "cv-h4" }, t), b, l); }));
   const tiles = h("div", { className: "cv-tiles" }, tile("Citations", String(C.total), `${C.pages} different pages`), tile(V.engines.length > 2 ? "Cited by more than one engine" : "Cited by both engines", String(C.bothEngines), "same site, same prompt", h("span", { className: "cv-lgroup" }, ...V.engines.slice(0, 2).map((e) => engineMark(e, "s")))),
@@ -487,8 +487,8 @@ function citationsSec() {
   const both = h("button", { type: "button", className: `cv-chip${S.cboth ? " on" : ""}`, "aria-pressed": S.cboth ? "true" : "false" }, h("span", { className: "cv-lgroup" }, ...V.engines.slice(0, 2).map((e) => engineMark(e, "s"))), "Cited by both");
   both.onclick = () => { S.cboth = !S.cboth; S.cpage = 0; redo(); };
   const tools = h("div", { className: "cv-tools" }, q, seg("Engine", [["all", "All", null, rows.length], ...V.engines.filter((e) => cnt((r) => r.engine === e)).map((e) => [e, ENG[e], engineMark(e, "s"), cnt((r) => r.engine === e)])], S.ce, (id) => { S.ce = id; S.cpage = 0; redo(); }));
-  const filters = h("div", { className: "cv-tools" }, h("span", { className: "cv-muted" }, "Site"), chips("Kind of site", [["All", "All"], ...kindVals.map((k) => [k, k])], S.ck, (id) => { S.ck = id; S.cpage = 0; redo(); }),
-    h("span", { className: "cv-muted" }, "Page"), chips("Kind of page", [["All", "All"], ...typeVals.map((k) => [k, k])], S.ct, (id) => { S.ct = id; S.cpage = 0; redo(); }), both);
+  const filters = h("div", { className: "cv-tools" }, h("span", { className: "cv-muted" }, "Domain"), chips("Type of domain", [["All", "All"], ...kindVals.map((k) => [k, k])], S.ck, (id) => { S.ck = id; S.cpage = 0; redo(); }),
+    h("span", { className: "cv-muted" }, "Page"), chips("Type of page", [["All", "All"], ...typeVals.map((k) => [k, k])], S.ct, (id) => { S.ct = id; S.cpage = 0; redo(); }), both);
   const t = h("div", { className: "cv-table cv-cits", role: "table", "aria-label": "All citations" });
   t.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Page", "Prompt", "Engine", "Source no.", "Search result", "Published", "In run", fmt("{brand} there", { brand: V.own }), ""].map((x) => h("span", { role: "columnheader" }, x))));
   F.slice(S.cpage * PER, S.cpage * PER + PER).forEach((r) => {
@@ -512,8 +512,8 @@ function citationsSec() {
       const kv = (k, v) => h("span", { className: "cv-kv" }, h("span", { className: "cv-muted" }, k), h("span", {}, v));
       t.append(h("div", { className: "cv-detail", role: "row" },
         h("div", { className: "cv-stack" }, h("span", { className: "cv-muted" }, "What the engine was shown"), h("p", {}, r.snippet || "No snippet was sent."), h("a", { href: r.url, target: "_blank", rel: "noopener", className: "cv-ell cv-mono" }, r.url)),
-        h("div", { className: "cv-stack" }, kv("Pages this answer read", String(r.read)), kv("Pages it cited", String(r.of)), kv("Found through", r.lane === "news" ? "News results" : r.lane ? "Web search" : "Not sent"), kv("Kind of site", r.kind),
-          kv("Mentioned first", r.first || "no brand"), kv("Kind of answer", r.answerKind === "info" ? "Informational" : r.answerKind), kv("Prompt", promptLink(r.prompt, r.captureId)), go)));
+        h("div", { className: "cv-stack" }, kv("Pages this answer read", String(r.read)), kv("Pages it cited", String(r.of)), kv("Found through", r.lane === "news" ? "News results" : r.lane ? "Web search" : "Not sent"), kv("Type of domain", r.kind),
+          kv("Mentioned first", r.first || "no brand"), kv("Type of answer", r.answerKind === "info" ? "Informational" : r.answerKind), kv("Prompt", promptLink(r.prompt, r.captureId)), go)));
     }
   });
   const prev = h("button", { type: "button", className: "cv-pg", "aria-label": "Previous page", disabled: S.cpage === 0 }, "‹");
@@ -603,8 +603,8 @@ function searchesSec() {
     // 1.0.8 (approved mockup, item 2): the sites it searched, when the words aren't shown.
     if (!e.published) {
       eng.append(e.sites
-        ? card("cv-eng-card", h("div", { className: "cv-who" }, engineMark(e.engine, "l"), h("span", { className: "cv-stack" }, h("b", {}, e.label), h("span", { className: "cv-muted" }, `${e.sitesPer} sites · ${e.citedPer} pages cited per answer`)), h("span", { className: "cv-big" }, String(e.sites))),
-          h("span", { className: "cv-note sm" }, `Sites it searched, across the run. ${e.engine === "aimode" || e.engine === "aio" ? "Google" : e.label} doesn't show the search words.`))
+        ? card("cv-eng-card", h("div", { className: "cv-who" }, engineMark(e.engine, "l"), h("span", { className: "cv-stack" }, h("b", {}, e.label), h("span", { className: "cv-muted" }, `${e.sitesPer} domains · ${e.citedPer} pages cited per answer`)), h("span", { className: "cv-big" }, String(e.sites))),
+          h("span", { className: "cv-note sm" }, `Domains it searched, across the run. ${e.engine === "aimode" || e.engine === "aio" ? "Google" : e.label} doesn't show the search words.`))
         : card("cv-eng-card", h("div", { className: "cv-who" }, engineMark(e.engine, "l"), h("span", { className: "cv-stack" }, h("b", {}, e.label), h("span", { className: "cv-muted" }, "Doesn't publish the searches it runs"))), empty("Not published. This is not zero searches.")));
       return;
     }
@@ -626,7 +626,7 @@ function searchesSec() {
     h("div", { className: "cv-chips" }, ...r.include.map((d) => h("span", { className: "cv-pill cv-who" }, siteMark(d, "s"), d)), ...r.exclude.map((d) => h("span", { className: "cv-pill cv-who ex" }, siteMark(d, "s"), `not ${d}`)),
       r.laterCited == null ? h("span", { className: "cv-pill cv-muted" }, "no answer to check") : h("span", { className: `cv-pill ${r.laterCited.length ? "good" : ""}` }, r.laterCited.length ? `cited: ${r.laterCited.join(", ")}` : "none cited later")))));
   const siteCard = card("cv-site", h("div", { className: "cv-who" }, h("span", { className: "cv-op" }, "site:"), h("span", { className: "cv-stack" }, h("b", {}, "Searches limited to chosen sites"), h("span", { className: "cv-muted" }, "With site: in a search, the engine only looks inside the sites it names."))),
-    h("div", { className: "cv-tiles" }, tile("site: searches", String(site.count), `of ${s.total}`), tile("Sites named", String(site.domains.length), site.domains.slice(0, 3).map((d) => d.domain).join(", ")),
+    h("div", { className: "cv-tiles" }, tile("site: searches", String(site.count), `of ${s.total}`), tile("Domains named", String(site.domains.length), site.domains.slice(0, 3).map((d) => d.domain).join(", ")),
       tile("Your site named", site.ownTargeted ? "Yes" : "0", site.ownTargeted ? "" : "never targeted")),
     site.rows.length ? sr : "", spg.pager,
     h("div", { className: "cv-grid3" }, ...site.byEngine.filter((e) => !e.n).map((e) => empty((e.engine === "gemini" || e.engine === "aimode" || e.engine === "aio") && !e.of ? `${ENG[e.engine]} doesn't publish its searches.` : `${ENG[e.engine]} ran no site: searches in ${e.of}.`, engineMark(e.engine)))));
@@ -687,7 +687,7 @@ function signalsSec(runHistory) {
       h("span", { role: "cell" }, bar(x.sent ? x.answered * 100 / x.sent : 0, `var(--eng-${x.engine})`)),
       h("span", { role: "cell" }, h("span", { className: `cv-badge ${notes.length ? (x.answered ? "warn" : "bad") : "good"}` }, notes.length ? notes.join(" · ") : "All answered"))));
   });
-  return section("cv-signals", "Signals and data quality", "", h("div", { className: "cv-grid2" }, ag, h("div", { className: "cv-stack gap" }, /* search breadth: the By engine table on Overview (1.0.6) */ void br || "", card("", h("h4", { className: "cv-h4" }, "Kinds of answer"), kb, kl))), tiles, gaps,
+  return section("cv-signals", "Signals and data quality", "", h("div", { className: "cv-grid2" }, ag, h("div", { className: "cv-stack gap" }, /* search breadth: the By engine table on Overview (1.0.6) */ void br || "", card("", h("h4", { className: "cv-h4" }, "Types of answer"), kb, kl))), tiles, gaps,
     card("", h("h4", { className: "cv-h4" }, "Data quality"), h("div", { className: "cv-scroll" }, qt)), runHistory ? card("", runHistory) : "");
 }
 
@@ -760,10 +760,10 @@ function runsSec() {
       chips("Show", [["changed", "What changed"], ["all", "All"]], filt, (id) => { S.runRows = id; S.pg.runrows = 0; replace("cv-runs", runsSec); })),
       rows.length ? h("div", { className: "cv-scroll" }, pt) : empty("Nothing changed between these runs."), pg.pager));
     if (c.sites.length) {
-      const st = h("div", { className: "cv-table cv-runsites", role: "table", "aria-label": "Sites cited in each run" });
-      st.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Site", "Earlier", "Later", "Change"].map((x) => h("span", { role: "columnheader" }, x))));
+      const st = h("div", { className: "cv-table cv-runsites", role: "table", "aria-label": "Domains cited in each run" });
+      st.append(h("div", { className: "cv-tr cv-th", role: "row" }, ...["Domain", "Earlier", "Later", "Change"].map((x) => h("span", { role: "columnheader" }, x))));
       c.sites.slice(0, 12).forEach((x) => st.append(h("div", { className: "cv-tr", role: "row" }, h("span", { role: "cell" }, x.domain), h("span", { role: "cell", className: "cv-num" }, String(x.a)), h("span", { role: "cell", className: "cv-num" }, String(x.b)), h("span", { role: "cell", className: `cv-num cv-delta ${x.d > 0 ? "up" : x.d < 0 ? "down" : ""}` }, `${x.d > 0 ? "+" : ""}${x.d}`))));
-      body.append(card("", h("h4", { className: "cv-h4" }, "Sites cited", h("span", { className: "cv-sub" }, "answers citing each")), h("div", { className: "cv-scroll" }, st)));
+      body.append(card("", h("h4", { className: "cv-h4" }, "Domains cited", h("span", { className: "cv-sub" }, "answers citing each")), h("div", { className: "cv-scroll" }, st)));
     }
     if (c.onlyA || c.onlyB) body.append(h("p", { className: "cv-muted small" }, `Left out: ${c.onlyA} answer${c.onlyA === 1 ? "" : "s"} only in the earlier run, ${c.onlyB} only in the later one (another engine or prompt).`));
   }).catch(() => { body.replaceChildren(card("", empty("Couldn't compare these runs."))); });

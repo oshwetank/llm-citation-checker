@@ -17,6 +17,7 @@
  *
  * Pure: plain objects in, a string out. No ids, cookies or account data.
  */
+import { brandsOf } from "./brandVerdict.js";
 import { GLOSSARY } from "./glossary.js";
 
 export const ENGINES = {
@@ -65,8 +66,8 @@ export function campaignParts(I) {
   if (I.changes.length) parts.push({ title: "Change since the previous run (points)", text: table(["Brand", "Visibility", "Share of voice", "Avg position"], I.changes.map((c) => [c.brand, sign(c.visibility), sign(c.shareOfVoice), sign(c.avgPosition)])) });
   if (I.absent.length) parts.push({ title: `Prompts where I'm never named but 2+ competitors are (${I.absent.length} of ${I.prompts.length})`, text: I.absent.slice(0, 25).map((p) => `- "${p.prompt}" — named: ${p.rivalsNamed.join(", ")}${p.tags.length ? ` [${p.tags.join(", ")}]` : ""}`).join("\n") });
   if (I.rivalWins.length) parts.push({ title: "Where competitors win", text: table(["Competitor", "Named first", "In answers without me", "Before me"], I.rivalWins.map((r) => [r.brand, r.namedFirst, r.inAnswersWithoutYou, r.aheadOfYou])) });
-  if (I.sources.gaps.length) parts.push({ title: "Sites cited for competitors but never with me", text: table(["Site", "Kind", "Answers (competitors only)", "Engines"], I.sources.gaps.map((s) => [s.site, s.kind, s.withRivalsOnly, s.engines.map((e) => ENGINE_LABEL[e] || e).join(", ")])) });
-  parts.push({ title: "Most cited sites", text: `${table(["Site", "Kind", "Answers citing", "With me", "Competitors only"], I.sources.top.slice(0, 15).map((s) => [s.site, s.kind, s.answersCiting, s.withYou, s.withRivalsOnly]))}\nMy own site: ${I.sources.ownSiteCitations} of ${I.sources.citations} citations (${pct(I.sources.ownSiteShare)}).` });
+  if (I.sources.gaps.length) parts.push({ title: "Sites cited for competitors but never with me", text: table(["Domain", "Type", "Answers (competitors only)", "Engines"], I.sources.gaps.map((s) => [s.site, s.kind, s.withRivalsOnly, s.engines.map((e) => ENGINE_LABEL[e] || e).join(", ")])) });
+  parts.push({ title: "Most cited domains", text: `${table(["Domain", "Type", "Answers citing", "With me", "Competitors only"], I.sources.top.slice(0, 15).map((s) => [s.site, s.kind, s.answersCiting, s.withYou, s.withRivalsOnly]))}\nMy own site: ${I.sources.ownSiteCitations} of ${I.sources.citations} citations (${pct(I.sources.ownSiteShare)}).` });
   if (I.topics.length) parts.push({ title: "By topic", text: table(["Topic", "Answers", "My visibility", "Most often first"], I.topics.map((t) => [t.topic, t.answers, pct(t.yourVisibility), t.mostOftenFirst])) });
   if (I.byEngine.length > 1) parts.push({ title: "By engine", text: I.byEngine.map((e) => `**${ENGINE_LABEL[e.engine] || e.engine}** (${e.answers} answers)\n${table(["Brand", "Visibility", "Share of voice", "Avg position"], e.brands.slice(0, 8).map((b) => [b.brand, pct(b.visibility), pct(b.shareOfVoice), b.avgPosition ?? "—"]))}`).join("\n\n") });
   if (I.behind.length) parts.push({ title: "Prompts where I'm named but a competitor comes first", text: I.behind.slice(0, 20).map((p) => `- "${p.prompt}" — first: ${Object.entries(p.engines).map(([e, v]) => `${ENGINE_LABEL[e] || e}: ${v.first || "—"}${v.yours ? ` (me #${v.rank || "?"})` : ""}`).join("; ")}`).join("\n") });
@@ -85,7 +86,7 @@ export function answerParts(rec, { ownBrand = null } = {}) {
   if (!rec) return [];
   const eng = ENGINE_LABEL[rec.platform] || rec.platform;
   const parts = [{ title: "The question and engine", text: `${eng}, ${rec.capturedAt ? new Date(rec.capturedAt).toISOString().slice(0, 10) : "?"}: "${String(rec.userPrompt || "").slice(0, 1000)}"${ownBrand ? `\nMy brand: ${ownBrand}.` : ""}` }];
-  const brands = [...(rec.brandMentions || [])].filter((m) => (m.count || 0) > 0).sort((a, b) => (a.firstIndex ?? 1e15) - (b.firstIndex ?? 1e15));
+  const brands = [...brandsOf(rec)].filter((m) => (m.count || 0) > 0).sort((a, b) => (a.firstIndex ?? 1e15) - (b.firstIndex ?? 1e15));
   if (brands.length) parts.push({ title: "Brands named, in order", text: table(["#", "Brand", "Mentions"], brands.map((m, i) => [i + 1, m.brand, m.count])) });
   const cited = (rec.sources || []).filter((s) => s.outcome === "cited");
   if (cited.length) parts.push({ title: "Sites cited", text: cited.slice(0, 30).map((s) => `- ${s.title ? `${s.title} — ` : ""}${s.url || s.domain}`).join("\n") });

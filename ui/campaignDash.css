@@ -86,7 +86,7 @@
 .cdash .cd-ct{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px;margin:0}
 .cdash .cd-cb{padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .cdash .cd-cf{border-top:1px solid var(--line-soft);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--fg-muted)}
-.cdash .cd-info{width:18px;height:18px;border-radius:50%;border:1px solid var(--border);background:transparent;font-size:10.5px;font-weight:600;color:var(--fg-muted);cursor:help;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.cdash .cd-info{width:18px;height:18px;border-radius:50%;border:1px solid var(--border);background:transparent;font-size:11px;font-weight:600;color:var(--fg-muted);cursor:help;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .cdash .cd-kpi{padding:14px 16px;gap:6px}
 .cdash .cd-kl{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg-secondary);font-weight:500}
 .cdash .cd-kv{font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
@@ -106,8 +106,8 @@
 .cdash .cd-chart{position:relative;flex:999 1 420px;min-width:0;height:260px;margin:8px 8px 22px 44px}
 .cdash .cd-chart.sm{height:200px}
 .cdash .cd-gridl{position:absolute;left:0;right:0;border-top:1px dashed var(--line-soft)}
-.cdash .cd-ylab{position:absolute;left:-44px;width:38px;text-align:right;font-size:10.5px;color:var(--fg-muted);transform:translateY(-50%)}
-.cdash .cd-xlab{position:absolute;bottom:-20px;font-size:10.5px;color:var(--fg-muted);transform:translateX(-50%);white-space:nowrap}
+.cdash .cd-ylab{position:absolute;left:-44px;width:38px;text-align:right;font-size:11px;color:var(--fg-muted);transform:translateY(-50%)}
+.cdash .cd-xlab{position:absolute;bottom:-20px;font-size:11px;color:var(--fg-muted);transform:translateX(-50%);white-space:nowrap}
 .cdash .cd-band{position:absolute;top:0;bottom:0;background:var(--accent-subtle);border-radius:6px;opacity:.7}
 .cdash .cd-ser{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .cdash .cd-hov{position:absolute;top:0;bottom:0;cursor:crosshair}
@@ -146,7 +146,7 @@
 .cdash .cd-chip.cited{background:var(--green-bg);border-color:transparent;color:var(--green-fg)}
 .cdash .cd-chip.read{background:var(--amber-bg);border-color:transparent;color:var(--amber-fg)}
 .cdash .cd-chip.bad{background:var(--red-bg);border-color:transparent;color:var(--red-fg)}
-.cdash .cd-bm{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:10.5px;font-weight:700;flex:none}
+.cdash .cd-bm{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight: 600;flex:none}
 .cdash .cd-bm svg{width:64%;height:64%;fill:#fff}
 .cdash .cd-bm svg.no{display:none}
 .cdash .cd-em{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;flex:none;background:var(--surface-solid);border:1px solid var(--border);color:var(--fg-primary)}
@@ -168,7 +168,7 @@
 .cdash .cd-donut{width:190px;height:190px;border-radius:50%;position:relative;flex:none}
 .cdash .cd-donut:after{content:"";position:absolute;inset:30px;border-radius:50%;background:var(--surface-solid)}
 .cdash .cd-dlab{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1}
-.cdash .cd-bub{position:absolute;border-radius:50%;transform:translate(-50%,-50%);opacity:.85;border:2px solid var(--surface-solid);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;cursor:default}
+.cdash .cd-bub{position:absolute;border-radius:50%;transform:translate(-50%,-50%);opacity:.85;border:2px solid var(--surface-solid);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight: 600;color:#fff;cursor:default}
 .cdash .cd-axis0{position:absolute;top:0;bottom:0;width:1px;background:var(--border)}
 .cdash .cd-drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--surface-solid);border-left:1px solid var(--border);z-index:60;box-shadow:-20px 0 40px -20px rgba(0,0,0,.35);display:flex;flex-direction:column}
 .cdash .cd-dscrim{position:fixed;inset:0;background:rgba(20,20,25,.28);z-index:55;border:0;cursor:pointer}

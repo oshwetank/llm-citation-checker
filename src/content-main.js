@@ -109,8 +109,28 @@
    * the submit loop read its click as "not sent yet" and pressed Enter, then
    * clicked again: 2 or 3 conversations per question (live, 24 Nov 2026,
    * 21 of 25 questions, one tab). */
-  const geminiUpload = (url, body) => IS_GEMINI && /\/v1\/processSession\b/.test(url || "")
-    && typeof body === "string" && body.length > 600 && body.includes("req0___data__");
+  /* 3 Dec 2026: told by what it carries, not by its size. Gemini now posts a
+   * ~2.5 KB session setup (ids and a token, no question) as soon as its box is
+   * typed in, and the question itself in an upload of ~90 bytes. Reading the
+   * setup as the send left every question unsent in the box and each turn
+   * waiting 90 s for nothing. Returns the upload's text, "" when it is no send. */
+  const geminiUpload = (url, body) => {
+    if (!IS_GEMINI || !/\/v1\/processSession\b/.test(url || "") || typeof body !== "string" || !body.includes("___data__")) return "";
+    let text = "";
+    try {
+      new URLSearchParams(body).forEach((v, k) => {
+        if (!/^req\d+___data__$/.test(k)) return;
+        const bin = atob(v.replace(/-/g, "+").replace(/_/g, "/"));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        text += " " + new TextDecoder().decode(bytes);
+      });
+    } catch (_) { return ""; }
+    // The setup names its session: $C91388B2-DCB6-…
+    const setup = /\$[0-9A-F]{8}-[0-9A-F]{4}-/.test(text);
+    const words = text.replace(/[\u0000-\u001f\u007f\ufffd]+/g, " ").trim();
+    return !setup && /\p{L}{2}|\p{N}/u.test(words) ? words : "";
+  };
   const bodyString = (b) => (typeof b === "string" ? b : (typeof URLSearchParams !== "undefined" && b instanceof URLSearchParams) ? b.toString() : null);
   // NOTE: `sse` is in the /rest/ alternation deliberately. The previous
   // pattern had `\/api\/sse\/` and `\/rest\/(threads|queries|answers|
@@ -203,8 +223,8 @@
     : IS_GROK ? /\/rest\/app-chat\/conversations\/(?:new|[^/?]+\/responses)(?:\?|$)/i
     : IS_AIMODE ? AIMODE_RE
     : null;
-  const signalSubmit = (via, q) => {
-    try { window.postMessage({ __LCFC__: CHANNEL, type: "engine-submit", via, ...(q ? { q } : {}) }, location.origin); } catch (_) { /* ignore */ }
+  const signalSubmit = (via, q, text) => {
+    try { window.postMessage({ __LCFC__: CHANNEL, type: "engine-submit", via, ...(q ? { q } : {}), ...(text ? { text: text.slice(0, 20000) } : {}) }, location.origin); } catch (_) { /* ignore */ }
   };
 
   // What ChatGPT loads after an answer (0.62.0). A product card's stores are
@@ -472,7 +492,7 @@
     }
 
     if (method === "POST" && SUBMIT_RE && SUBMIT_RE.test(url || "")) signalSubmit("fetch");
-    else if (method === "POST" && geminiUpload(url, bodyString(init && init.body))) signalSubmit("fetch");
+    else if (method === "POST" && geminiUpload(url, bodyString(init && init.body))) signalSubmit("fetch", "", geminiUpload(url, bodyString(init && init.body)));
     // AI Mode asks with a GET, and its q is the question: content-iso checks it is ours.
     else if (IS_AIMODE && method === "GET" && AIMODE_RE.test(url || "")) {
       let q = "";
@@ -669,7 +689,7 @@
       }
       if (this.__lcfc_post) dbg("xhr", { url: this.__lcfc_url.slice(0, 140), matched: !!this.__lcfc_conv });
       if (this.__lcfc_post && SUBMIT_RE && SUBMIT_RE.test(this.__lcfc_url)) signalSubmit("xhr");
-      else if (this.__lcfc_post && geminiUpload(this.__lcfc_url, bodyString(body))) signalSubmit("xhr");
+      else if (this.__lcfc_post && geminiUpload(this.__lcfc_url, bodyString(body))) signalSubmit("xhr", "", geminiUpload(this.__lcfc_url, bodyString(body)));
       else if (this.__lcfc_post && preparedSend(this.__lcfc_url, body)) signalSubmit("prepare");
       if (this.__lcfc_conv) {
         this.__lcfc_body = typeof body === "string" ? body : null;

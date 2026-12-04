@@ -124,7 +124,7 @@ const inspect = (page) => page.evaluate(() => {
     eyebrows: pages.map((p) => p.querySelector(".eyebrow")?.textContent || ""),
     dupes: pages.filter((p) => { const ids = [...p.querySelectorAll(":scope > .blk")].map((b) => b.dataset.blk); return new Set(ids).size !== ids.length; }).length,
     junk: (text.match(/\b(undefined|NaN|null|\[object Object\])\b/g) || []).slice(0, 3),
-    font: document.fonts.check('600 12px "IBM Plex Sans"'),
+    font: document.fonts.check('600 12px "Geist"'),
     title: document.title, printed: window.__printed || 0,
     h1: document.querySelector("h1")?.textContent || "",
   };
@@ -208,7 +208,7 @@ try {
   let r = await inspect(rep);
   check("and opens the print dialog once it is laid out", r.printed === 1, `print called ${r.printed} times`);
   check("Save as PDF suggests the same file name", r.title === "citoskeleton-report-test-run2", r.title);
-  check("the pages left in, and not the one left out", ["Brands", "Prompts", "Sources", "Kinds of answer and products", "Method"].every((e) => r.eyebrows.some((x) => x.toLowerCase().startsWith(e.toLowerCase()))) && !r.eyebrows.some((x) => /engine searches/i.test(x)), r.eyebrows.join(" | "));
+  check("the pages left in, and not the one left out", ["Brands", "Prompts", "Sources", "Types of answer and products", "Method"].every((e) => r.eyebrows.some((x) => x.toLowerCase().startsWith(e.toLowerCase()))) && !r.eyebrows.some((x) => /engine searches/i.test(x)), r.eyebrows.join(" | "));
   check("the long prompt table carries over onto a continuation page", r.eyebrows.some((x) => /^prompts.*continued/i.test(x)), r.eyebrows.join(" | "));
   {
     // The prompt-by-prompt table is the one headed "ID".

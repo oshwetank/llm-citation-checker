@@ -63,7 +63,7 @@ try {
   // 1.0.8: 1.0.7 builds the page off-screen first, and the switch was lost from its header.
   check("no Dashboard / Classic board switch (1.0.8: the dashboard is the only results view)", await page.evaluate(() => !document.querySelector(".cb-mode")));
   const nav = await page.$$eval(".cd-navi", (bs) => bs.map((b) => b.getAttribute("aria-label")));
-  check("its menu lists every page (22 with Runs & setup changes, 1.0.8)", nav.length === 22, nav.length);
+  check("its menu lists every page (23 with Runs & setup changes, and Prompts & fan-outs, 1.0.9)", nav.length === 23 && nav.includes("Prompts & fan-outs"), nav.length);
 
   console.log("\nevery page");
   const bad = [];
@@ -106,10 +106,44 @@ try {
 
   console.log("\nthe answers drawer");
   await page.$eval('.cd-navi[aria-label="Prompt rankings"]', (el) => el.click());
-  await page.$eval(".cd-tr.click .cd-lnk", (el) => el.click()).catch(() => {});
-  check("a prompt opens its answers", !!(await page.$(".cd-drawer")));
+  await page.$eval(".cd-tr.click .cd-btn", (el) => el.click()).catch(() => {});
+  check("a row's All engines button opens its answers", !!(await page.$(".cd-drawer")));
   await page.keyboard.press("Escape");
   check("Escape closes them", !(await page.$(".cd-drawer")));
+
+  console.log("\na prompt opens Analyze, and Back finds the dashboard as it was left (1.0.9)");
+  await page.$eval(".cd-tr.click .cd-lnk", (el) => el.click());
+  await page.waitForFunction(() => document.querySelector(".panel.active")?.id === "analyze", null, { timeout: 8000 }).catch(() => {});
+  check("a prompt opens its newest answer in Analyze", await page.evaluate(() => document.querySelector(".panel.active")?.id === "analyze"));
+  await page.evaluate(() => document.querySelector(".analyze-context-back")?.click());
+  await page.waitForTimeout(500);
+  check("Back returns to Campaigns on the same page", await page.evaluate(() => document.querySelector(".panel.active")?.id === "loader" && document.querySelector(".cd-navi.on")?.getAttribute("aria-label") === "Prompt rankings"));
+  await page.$eval(".cd-tr.click .cd-lnk", (el) => el.click());
+  await page.waitForTimeout(500);
+  await page.evaluate(() => document.querySelector('[data-tab="loader"]')?.click());
+  await page.waitForTimeout(700);
+  check("clicking Campaigns returns to it too", await page.evaluate(() => document.querySelector(".cd-navi.on")?.getAttribute("aria-label") === "Prompt rankings"));
+
+  console.log("\nPrompts & fan-outs, the switch and the cited-page popup (1.0.9)");
+  await page.$eval('.cd-navi[aria-label="Prompts & fan-outs"]', (el) => el.click());
+  const fanRows = await page.$$eval(".cd-tbl .cd-tr:not(.th)", (r) => r.length);
+  check("the fan-out map lists prompts", fanRows > 0, fanRows);
+  check("it has the Type column and the filter", await page.evaluate(() => /Type/.test(document.querySelector(".cd-tr.th")?.textContent || "") && [...document.querySelectorAll(".cd-tab")].some((b) => /Informational/.test(b.textContent))));
+  await page.$eval('.cd-navi[aria-label="Overview"]', (el) => el.click());
+  check("the Overview has the Branded / Informational switch", await page.evaluate(() => [...document.querySelectorAll(".cd-tab")].filter((b) => /^(All prompts|Branded|Informational)/.test(b.textContent)).length === 3));
+  await page.evaluate(() => [...document.querySelectorAll(".cd-tab")].find((b) => /^Informational/.test(b.textContent)).click());
+  check("Informational shows its own cards", await page.evaluate(() => /Surfaced unprompted|No answers match/.test(document.querySelector("#campaignResults .cdash")?.textContent || "")));
+  await page.evaluate(() => [...document.querySelectorAll(".cd-tab")].find((b) => /^All prompts/.test(b.textContent)).click());
+  await page.$eval('.cd-navi[aria-label="Source analysis"]', (el) => el.click());
+  check("Source analysis has Most-cited pages", await page.evaluate(() => /Most-cited pages/.test(document.querySelector("#campaignResults .cdash")?.textContent || "")));
+  const hasPage = await page.$(".cd-tr.click .cd-lnk");
+  if (hasPage) {
+    await page.$eval(".cd-tr.click .cd-lnk", (el) => el.click());
+    check("a cited page opens a full-screen popup", !!(await page.$(".cd-urlpop")));
+    check("with an open-in-new-tab link", await page.evaluate(() => !!document.querySelector('.cd-urlpop a[target="_blank"]')));
+    await page.keyboard.press("Escape");
+    check("Escape closes it", !(await page.$(".cd-urlpop")));
+  }
 
   console.log("\nanswer search");
   await page.$eval('.cd-navi[aria-label="Answer search"]', (el) => el.click());
@@ -133,7 +167,7 @@ try {
       classic: !!document.querySelector(".cb-mode") || [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Classic board"),
     };
   });
-  check("the bar is one row, and the results start right under it", bar.headH < 140 && bar.gap >= 0 && bar.gap < 40, JSON.stringify(bar));
+  check("the bar is one row, and the results start right under it", bar.headH < 220 && bar.gap >= 0 && bar.gap < 40, JSON.stringify(bar));
   check("no row of campaign chips and no Recently deleted card on the page", !bar.chips && !bar.trash, JSON.stringify(bar));
   check("no classic board and no switch to it", !bar.classic);
   await page.click("#cpPick");

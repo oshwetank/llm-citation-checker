@@ -20,6 +20,7 @@
  *
  * Pure: the background calls it over full records and the panel draws it.
  */
+import { brandsOf } from "./brandVerdict.js";
 import { wordRe } from "./textMatch.js";
 import { hasPrice } from "./money.js";
 import { computeMetrics, normName, usageLimitOf } from "./geo.js";
@@ -217,7 +218,7 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
   // "ASICS Gel-Kayano 33 ×2", summed over the answers shown, three at most.
   const namesIn = (list, brand) => {
     const key = normName(brand), tally = new Map();
-    for (const r of list) for (const m of r.brandMentions || []) {
+    for (const r of list) for (const m of brandsOf(r)) {
       if (!m || !Array.isArray(m.names) || !normName(m.brand).startsWith(key)) continue;
       for (const n of m.names) if (n && n.name) tally.set(n.name, (tally.get(n.name) || 0) + (n.count || 1));
     }
@@ -382,7 +383,7 @@ export function campaignView(recs, { profile, brands, prompts = [], engineFilter
     }
     const firstCount = (n) => ok.filter((r) => firstOf(r) === n).length;
     const side = (n) => ({ ...(all[n] || {}), firsts: firstCount(n), cards: cardsBy(n), firstCards: firstCardsBy(n), inQueries: (brandInQueries.find((x) => x.name === n) || { n: 0 }).n });
-    const quotes = (n) => ok.flatMap((r) => (r.brandMentions || []).filter((m) => normName(m.brand).startsWith(normName(n)) && (m.passages || [])[0])
+    const quotes = (n) => ok.flatMap((r) => brandsOf(r).filter((m) => normName(m.brand).startsWith(normName(n)) && (m.passages || [])[0])
       .map((m) => { const s = m.passages[0].replace(/[#*|]+/g, " ").replace(/\s+/g, " ").trim(); const i = s.toLowerCase().indexOf(n.toLowerCase());
         return { engine: r.platform, prompt: promptText(r.userPrompt), text: s.slice(Math.max(0, i - 40), i + 170).trim(), captureId: r.captureId || null }; })).slice(0, 3);
     return [rv.name, {
