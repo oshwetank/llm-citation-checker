@@ -9377,12 +9377,17 @@ function renderCampaignHead(profile) {
   const notes = [];
   // The last run's date is in the title line (1.0.6: it was said three times).
   if (due && vol.submissions && !holding) notes.push(el("div", { className: "geo-due" }, "Today's run hasn't happened yet."));
-  if (vol.submissions > 60) notes.push(el("div", { className: "warn-box" }, el("span", {}, `${vol.submissions} automated submissions in one run is a lot of activity on one account. Consider splitting your prompts across campaigns or pausing some, and keep an eye on the run rather than leaving it unattended.`)));
+  // The "N automated submissions in one run is a lot" warning went in
+  // 1.1.5 (asked: it showed on every visit, even after the run, and
+  // couldn't be closed).
   head.append(missing, ...notes);
   // Answers missing from the last finished run (0.78.1): asked again on
   // their engines only, and added to that same run.
   if (!cpLive.live) send({ type: "geo-run-missing", profileId: profile.id }).then((m) => {
     if (!m || !m.ok || !m.count || cpLive.live) return;
+    // Closed with x (1.1.5): stays closed for this run until its count changes.
+    const dismissKey = `cito-missing-closed-${m.runId}`;
+    try { if (localStorage.getItem(dismissKey) === String(m.count)) return; } catch (_) { /* storage off: show it */ }
     const parts = Object.entries(m.byEngine || {}).filter(([, n]) => n).map(([e, n]) => `${n} on ${atEngineLabel(e)}`);
     // A run that was stopped is carried on from where it stopped (0.80.0,
     // asked: "if I stop a campaign run and want to restart it, I can't"):
@@ -9405,7 +9410,12 @@ function renderCampaignHead(profile) {
       };
       await attempt(false);
     });
-    missing.replaceChildren(el("span", {}, el("b", {}, stopped ? fmt("The last run was stopped with {n} answers to go", { n: m.count }, "The last run was stopped with {n} answer to go") : fmt("{n} answers are missing from the last run", { n: m.count }, "{n} answer is missing from the last run")), ` · ${parts.join(", ")}`), btn);
+    const closeBtn = el("button", { className: "cp-missing-x", type: "button", "aria-label": "Close this note" }, "×");
+    closeBtn.onclick = () => {
+      try { localStorage.setItem(dismissKey, String(m.count)); } catch (_) { /* storage off: this view only */ }
+      missing.hidden = true;
+    };
+    missing.replaceChildren(el("span", {}, el("b", {}, stopped ? fmt("The last run was stopped with {n} answers to go", { n: m.count }, "The last run was stopped with {n} answer to go") : fmt("{n} answers are missing from the last run", { n: m.count }, "{n} answer is missing from the last run")), ` · ${parts.join(", ")}`), btn, closeBtn);
     missing.hidden = false;
     head.querySelector(".geo-due")?.remove();
   });
@@ -12173,17 +12183,8 @@ function syncOverflowEdges(root = document) {
   }, { passive: false });
 }
 
-/* Text cut off with "…" shows in full on hover (1.0.4): citation and page
- * titles, product names and prompts were cut with no way to read them. Any
- * element whose text overflows and has no tooltip gets its own text as one,
- * the moment the pointer reaches it. */
-document.addEventListener("mouseover", (e) => {
-  const n = e.target;
-  if (!n || n.nodeType !== 1 || n.title || n.children.length > 3) return;
-  if (n.scrollWidth <= n.clientWidth + 1) return;
-  const text = (n.textContent || "").trim();
-  if (text && text.length > 3) n.title = text.length > 400 ? `${text.slice(0, 397)}…` : text;
-}, true);
+/* Text cut off with "…" shows in full on hover: ui/tooltip.js (1.1.5: only text
+ * that is really cut, not any box whose content overflows). */
 
 /* A model download in progress, shown in the app bar on every page
  * (0.84.0): it used to show only in Settings, so leaving the page made it

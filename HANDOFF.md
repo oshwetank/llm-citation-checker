@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.4
+Current version: 1.1.6
 
 Last updated: 4 December 2026
 
@@ -36,10 +36,10 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.4. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed (see the change log); behaviour is the same |
-| Branch | `feat/brand-product-segments`, PR #42 to `master`. Contains 1.0.9 to 1.1.4 with `master`'s 1.0.10 merged in |
-| PR #42 | Open, one commit on top of `master` (squashed on 4 Dec 2026). Do not merge without the owner's yes. Read its checks before relying on it |
-| Unit tests | 140 files without a browser passed on 1.1.4 (4 Dec 2026). 141 pass with `handoff-check` added |
+| Version | 1.1.6. The owner gets `citoskeleton-1.1.6-chrome.zip`. There is no 1.1.5 (the owner named the number) |
+| Branch | `claude/eager-davinci-v7eprz`: 1.1.6 on top of `master` (1.1.4). No pull request yet |
+| PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026); the owner reported its checks green |
+| Unit tests | 137 files in CI's unit job passed on 1.1.6 (4 Dec 2026), `handoff-check` included |
 | Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
 | Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there). Both pass in CI |
 | Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it, and never put it in a zip |
@@ -88,6 +88,17 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-04 · 1.1.6 · agent session
+- Asked by the owner, from screenshots of a real campaign:
+  - **Pop-ups everywhere.** Hovering the campaign header or the sidebar showed a wall of joined-up text. Cause: a hover handler in `ui/panel.js` gave any box whose content overflowed its whole text as a title. Removed. `ui/tooltip.js` (`tipTargetFor`) now explains only: an info mark "i" or a metric definition (0.3 s), a table column header or a button with no words on it (0.7 s), and text that is really cut off with "…", such as a long prompt or address (0.9 s, full text). Other titles stay as accessible names only.
+  - **Sidebar stayed open** after a click until you clicked elsewhere (CSS `:focus-within`). It now folds away when the pointer leaves unless "Keep open" is on (`:has(:focus-visible)`, so keyboard users still get it open). Opening it no longer pushes the page aside (`ui/campaignDash.css`).
+  - **"N automated submissions … consider splitting"** warning removed (`ui/panel.js`).
+  - **"Last run was stopped with N answers to go"** can be closed with ×. It stays closed for that run until the count changes. The owner's note was right for that browser: the missing answers were run in another browser, so this one really lacks them. Importing that browser's `.cito` adds them as a separate campaign; it does not merge.
+  - Less empty space on the campaign screen: smaller padding, gaps and title.
+- Files: `ui/tooltip.js`, `ui/panel.js`, `ui/panel.css`, `ui/campaignDash.css`, `test/tooltip-defs.test.mjs`, version in the four places.
+- Tested: 137 unit files. Browser: `tooltip-defs` (new checks: no tip on the header or a sidebar item; the sidebar folds after a click once the pointer leaves, which fails on 1.1.4 at 248 px), `campaign-dash-ui`, `retry-missing`, `campaign-run-ui`, `campaign-drilldown`. Not run: the other browser files, the owner's screen sizes, zoom.
+- Left open: closing the missing-answers note is kept per browser (`localStorage`), not with the campaign.
 
 ### 2026-12-04 · no version · agent session
 - This file rewritten at the top. `AGENTS.md`, pointers for each tool, `scripts/check-handoff.mjs`, a pre-commit hook and a CI job make updating it part of every change. Asked by the owner.

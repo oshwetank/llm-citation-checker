@@ -7720,8 +7720,7 @@ body.tab .app-content { min-height: calc(100vh - 80px); }
 .cp-pick-trash { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line-soft, #f1efe9); font-size: 13px; }
 .cp-pick-trash-name { flex: 1; display: flex; flex-direction: column; }
 .cp-name-pick { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.cp-title .cp-missing { margin: 0 0 0 auto; padding: 4px 4px 4px 12px; }
-.cp-title .cp-missing + .cp-actions { margin-inline-start: 0; }
+.cp-title .cp-missing { order: 3; flex: 1 1 100%; margin: 0; padding: 4px 4px 4px 12px; }
 .loader-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .loader-bar { flex: 1 1 200px; max-width: 360px; height: 8px; border-radius: 4px; background: var(--accent-subtle, #eceaf9); overflow: hidden; }
 .loader-bar > span { display: block; height: 100%; background: var(--accent, #4338ca); }
@@ -7752,3 +7751,7 @@ details.loader-more > summary { cursor: pointer; color: var(--fg-secondary); min
 .cito-link { font: inherit; text-align: left; border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; overflow-wrap: anywhere; }
 
 ::highlight(cito-product) { background-color: var(--accent); color: var(--accent-fg); }
+
+/* 1.1.5: the missing-answers note closes with x. */
+.cp-missing-x { border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; opacity: .7; }
+.cp-missing-x:hover { opacity: 1; background: rgba(0, 0, 0, .06); }
