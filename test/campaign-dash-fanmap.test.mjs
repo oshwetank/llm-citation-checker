@@ -67,7 +67,7 @@ console.log("Branded / Informational on the Overview");
 const all = model({ page: "overview" });
 check("the switch shows three tabs", all.seg.show && all.seg.tabs.length === 3 && all.seg.tabs[1].label === "Branded · 1" && all.seg.tabs[2].label === "Informational · 2", JSON.stringify(all.seg.tabs.map((t) => t.label)));
 const br = model({ page: "overview", seg: "b" });
-check("Branded is the same cards on branded prompts only", br.is.overview && !br.is.info && br.scopeLine === "2 answers · 1 prompts", br.scopeLine);
+check("Branded is the same cards on branded prompts only", br.is.overview && !br.is.info && br.scopeLine === "2 answers · 1 prompt", br.scopeLine);
 const inf = model({ page: "overview", seg: "i" });
 check("Informational has its own cards", inf.is.info && !inf.is.overview);
 check("its KPIs", inf.kpis.map((k) => k.label).join() === "Surfaced unprompted,Your site linked,Pages cited per answer,Informational prompts", inf.kpis.map((k) => k.label).join());

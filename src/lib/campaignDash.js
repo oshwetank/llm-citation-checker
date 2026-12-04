@@ -190,7 +190,52 @@ const NAVICON = {
   surfaces: "M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6", intent: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z", social: "M17 8h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2v4l-4-4H9a2 2 0 0 1-2-2v-1M15 4H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2v4l4-4h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z", exclusive: "M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
 };
 
-export const DASH_DEFAULTS = () => ({ page: "overview", run: "latest", cmp: "prev", engines: null, tags: [], intents: [], kinds: [], view: null, open: null, metric: "vis", gran: "run", hidden: {}, sort: {}, pg: {}, tab: {}, drawer: null, q: "", pinned: false, cols: { tag: true, intent: true, engines: true, runs: true, pos: true, cited: true, first: true }, kindOff: {}, rival: null, runA: null, runB: null, seg: "all", fseg: "all", fopen: [], urlPop: null });
+export const DASH_DEFAULTS = () => ({ page: "overview", run: "latest", cmp: "prev", engines: null, tags: [], intents: [], kinds: [], view: null, open: null, metric: "vis", gran: "run", hidden: {}, sort: {}, pg: {}, tab: {}, drawer: null, q: "", pinned: false, cols: { tag: true, intent: true, engines: true, runs: true, pos: true, cited: true, first: true }, kindOff: {}, rival: null, runA: null, runB: null, seg: "all", fseg: "all", fopen: [], urlPop: null, adv: null, advDraft: null, advMenu: null });
+
+/* ---------- Advanced filter (1.1.5) ----------
+ * Asked: the old "More filters" popup "pops out something which is not relevant"; wanted the
+ * rule builder of an enterprise SEO tool's Advanced filter: And/Or, then rows of column ·
+ * operator · value. Rules test one answer row each. A rule missing its operator or value is
+ * left out, never treated as "matches nothing". */
+export const ADV_COLS = [
+  { id: "prompt", label: "Prompt", kind: "text", ops: [["contains", "contains"], ["notcontains", "doesn’t contain"], ["starts", "starts with"], ["is", "is exactly"]] },
+  { id: "tag", label: "Tag", kind: "pick", ops: [["is", "is"], ["not", "is not"]] },
+  { id: "intent", label: "Prompt intent", kind: "pick", ops: [["is", "is"], ["not", "is not"]] },
+  { id: "ptype", label: "Prompt type", kind: "pick", ops: [["is", "is"], ["not", "is not"]] },
+  { id: "kind", label: "Type of answer", kind: "pick", ops: [["is", "is"], ["not", "is not"]] },
+  { id: "brand", label: "Brand", kind: "pick", ops: [["mentioned", "is mentioned"], ["notmentioned", "is not mentioned"], ["first", "is mentioned first"]] },
+  { id: "pos", label: "Position", kind: "num", ops: [["lte", "is at most"], ["gte", "is at least"], ["eq", "is exactly"]] },
+  { id: "domain", label: "Cited domain", kind: "text", ops: [["cited", "includes"], ["notcited", "doesn’t include"], ["seen", "cited or read includes"]] },
+];
+const ADV_COL = Object.fromEntries(ADV_COLS.map((c) => [c.id, c]));
+/** True when a rule has a column, an operator its column knows and a value. */
+export const advComplete = (u) => !!(u && ADV_COL[u.col] && ADV_COL[u.col].ops.some(([o]) => o === u.cmp) && String(u.val == null ? "" : u.val).trim() !== "" && (ADV_COL[u.col].kind !== "num" || Number.isFinite(+u.val)));
+/**
+ * Does one answer row pass one rule?
+ * @param {{col:string,cmp:string,val:string}} u
+ * @param {object} r  a dashRecords() row
+ * @param {{text:(p:number)=>string, intent:(p:number)=>string, info:(p:number)=>boolean, view:string}} cx
+ */
+export function advMatch(u, r, cx) {
+  const v = String(u.val).trim(), lv = v.toLowerCase();
+  switch (u.col) {
+    case "prompt": { const t = cx.text(r.p).toLowerCase(); return u.cmp === "contains" ? t.includes(lv) : u.cmp === "notcontains" ? !t.includes(lv) : u.cmp === "starts" ? t.startsWith(lv) : t.trim() === lv; }
+    case "tag": { const has = (r.tags || []).includes(v); return u.cmp === "not" ? !has : has; }
+    case "intent": { const is = cx.intent(r.p) === v; return u.cmp === "not" ? !is : is; }
+    case "ptype": { const is = (cx.info(r.p) ? "i" : "b") === v; return u.cmp === "not" ? !is : is; }
+    case "kind": { const is = r.kind === v; return u.cmp === "not" ? !is : is; }
+    case "brand": { const b = (r.brands || []).find((x) => x.id === v); return u.cmp === "notmentioned" ? !b : u.cmp === "first" ? !!(b && b.rank === 1) : !!b; }
+    case "pos": { const b = (r.brands || []).find((x) => x.id === cx.view); if (!b || b.rank == null) return false; const n = +v; return u.cmp === "lte" ? b.rank <= n : u.cmp === "gte" ? b.rank >= n : b.rank === n; }
+    case "domain": { const hit = (r.sources || []).some((s) => (u.cmp === "seen" || s.cited) && String(s.d || "").toLowerCase().includes(lv)); return u.cmp === "notcited" ? !hit : hit; }
+    default: return true;
+  }
+}
+/** Does a row pass a whole filter ({ join: "and"|"or", rules })? Incomplete rules are skipped; no complete rule passes everything. */
+export function advPass(f, r, cx) {
+  const list = f && Array.isArray(f.rules) ? f.rules.filter(advComplete) : [];
+  if (!list.length) return true;
+  return f.join === "or" ? list.some((u) => advMatch(u, r, cx)) : list.every((u) => advMatch(u, r, cx));
+}
 
 // A brand's tile: its Simple Icons mark on its own colour (logos.js), else a letter badge, as the extension draws them.
 function brandTile(b) {
@@ -261,7 +306,11 @@ export function dashModel(data, S0, act) {
   if (S.fseg !== "b" && S.fseg !== "i") S.fseg = "all";
   const segOn = page === "overview" && S.seg !== "all";
   const baseNoKind = (r) => engs.includes(r.e) && (!S.tags.length || r.tags.some((t) => S.tags.includes(t))) && (!S.intents.length || S.intents.includes(intentOfP(r.p))) && (!segOn || (S.seg === "i") === infoP(r.p));
-  const base = (r) => baseNoKind(r) && (!S.kinds.length || S.kinds.includes(r.kind));
+  const advCx = { text: ptext, intent: intentOfP, info: infoP, view: view.id };
+  // Answer-level tests (type of answer, the Advanced filter's rules) run after the newest answer per
+  // prompt × engine is picked (1.1.5): run before, an excluded newest answer let an older run's answer
+  // take its place, so "Brand is mentioned" counted a brand the latest answer no longer named.
+  const answerOk = (r) => (!S.kinds.length || S.kinds.includes(r.kind)) && advPass(S.adv, r, advCx);
   const pick = (list) => {
     const pair = (r) => r.p + "|" + r.e;
     if (S.run === "latest") {
@@ -278,10 +327,11 @@ export function dashModel(data, S0, act) {
     if (S.cmp === "prev" && S.run !== "all") { const k = vr.length, first = vr[0]; if (first - k >= 0) { const pr = []; for (let i = first - k; i < first; i++) pr.push(i); prev = list.filter((r) => pr.includes(r.run)); } }
     return { now, prev };
   };
-  const filtered = data.recs.filter(base);
-  const sel = pick(filtered);
-  const now = sel.now;
-  let prev = sel.prev;
+  const inScope = data.recs.filter(baseNoKind);
+  const filtered = inScope.filter(answerOk);
+  const sel = pick(inScope);
+  const now = sel.now.filter(answerOk);
+  let prev = sel.prev ? sel.prev.filter(answerOk) : sel.prev;
   const vr = new Set(now.map((r) => r.run));
   if (S.cmp !== "prev" && S.cmp !== "none") { const c = +S.cmp; prev = vr.has(c) ? null : filtered.filter((r) => r.run === c); }
   if (S.cmp === "none") prev = null;
@@ -373,7 +423,9 @@ export function dashModel(data, S0, act) {
 
   /* ---- filters ---- */
   const openKey = (k) => () => set({ open: S.open === k ? null : k });
-  R.op = { runs: openKey("runs"), cmp: LOCK.cmp.on ? () => {} : openKey("cmp"), view: openKey("view"), eng: openKey("eng"), tags: openKey("tags"), adv: openKey("adv"), cols: openKey("cols") };
+  // Opening the Advanced filter starts a draft from the rules in force; nothing changes until Apply.
+  const openAdv = () => (S.open === "adv" ? set({ open: null, advMenu: null }) : set({ open: "adv", advMenu: null, advDraft: S.adv && S.adv.rules.length ? { join: S.adv.join, rules: S.adv.rules.map((u) => ({ ...u })) } : { join: "and", rules: [{ col: "", cmp: "", val: "" }] } }));
+  R.op = { runs: openKey("runs"), cmp: LOCK.cmp.on ? () => {} : openKey("cmp"), view: openKey("view"), eng: openKey("eng"), tags: openKey("tags"), adv: openAdv, cols: openKey("cols") };
   R.openIs = {}; ["runs", "cmp", "view", "eng", "tags", "adv", "cols"].forEach((k) => { R.openIs[k] = S.open === k; });
   R.anyOpen = !!S.open; R.closeAll = () => set({ open: null });
   R.runLabel = runLabel; R.cmpLabel = cmpLabel;
@@ -389,18 +441,74 @@ export function dashModel(data, S0, act) {
   R.engAll = () => set({ engines: null });
   R.engLabel = engs.length === data.engines.length ? "All " + engs.length : engs.map((e) => engOf(e).label).join(", ");
   R.engSet = engs.length === data.engines.length ? "" : "set";
-  R.tagOpts = TAGS.map((t) => ({ label: t, sub: PROMPTS.filter((p) => p.tags.includes(t)).length + " prompts", on: S.tags.includes(t), cls: S.tags.includes(t) ? "on" : "", go: toggleIn("tags", t) }));
+  const nP = (k) => k + (k === 1 ? " prompt" : " prompts");
+  R.tagOpts = TAGS.map((t) => ({ label: t, sub: nP(PROMPTS.filter((p) => p.tags.includes(t)).length), on: S.tags.includes(t), cls: S.tags.includes(t) ? "on" : "", go: toggleIn("tags", t) }));
   R.hasTags = TAGS.length > 0;
   R.tagsClear = () => set({ tags: [] }); R.tagLabel = S.tags.length ? (S.tags.length === 1 ? S.tags[0] : S.tags.length + " tags") : "All"; R.tagSet = S.tags.length ? "set" : "";
   const intentIds = [...THEMES.map(([id, l]) => [id, l]), THEME_OTHER].filter(([id]) => PROMPTS.some((p, i) => intentOfP(i) === id));
-  R.intentOpts = intentIds.map(([id, l]) => ({ label: l, sub: PROMPTS.filter((_, i) => intentOfP(i) === id).length + " prompts", on: S.intents.includes(id), cls: S.intents.includes(id) ? "on" : "", go: toggleIn("intents", id) }));
+  R.intentOpts = intentIds.map(([id, l]) => ({ label: l, sub: nP(PROMPTS.filter((_, i) => intentOfP(i) === id).length), on: S.intents.includes(id), cls: S.intents.includes(id) ? "on" : "", go: toggleIn("intents", id) }));
   const noKind = pick(data.recs.filter(baseNoKind)).now;
-  R.kindOpts = KINDS.map(([id, l]) => ({ label: l, sub: noKind.filter((r) => r.kind === id).length + " answers in view", on: S.kinds.includes(id), cls: S.kinds.includes(id) ? "on" : "", go: toggleIn("kinds", id) }));
+  R.kindOpts = KINDS.map(([id, l]) => ({ label: l, sub: ((k) => k + (k === 1 ? " answer in view" : " answers in view"))(noKind.filter((r) => r.kind === id).length), on: S.kinds.includes(id), cls: S.kinds.includes(id) ? "on" : "", go: toggleIn("kinds", id) }));
   R.advClear = () => set({ intents: [], kinds: [] });
-  const advN = S.intents.length + S.kinds.length; R.advLabel = advN ? advN + " on" : "None"; R.advSet = advN ? "set" : "";
+  /* The Advanced filter's rows. Values that come from a list are picked from it (the template's
+     parser can't loop <option>s inside a <select>), text and numbers are typed. Typing writes
+     straight into the draft without a redraw, so a click on Apply right after typing lands. */
+  const advChoices = (col) => col === "tag" ? TAGS.map((t) => [t, t])
+    : col === "intent" ? intentIds.map(([id, l]) => [id, l])
+    : col === "ptype" ? [["b", "Branded"], ["i", "Informational"]]
+    : col === "kind" ? KINDS.map(([id, l]) => [id, l])
+    : col === "brand" ? BR.map((b) => [b.id, b.name]) : [];
+  const advCols = ADV_COLS.filter((c) => c.id !== "tag" || TAGS.length);
+  const colLabel = (c) => (c.id === "pos" ? "Position of " + view.name : c.label);
+  const D0 = S.advDraft || { join: "and", rules: [] };
+  const putDraft = (rules, more) => set(Object.assign({ advDraft: { join: D0.join, rules }, advMenu: null }, more || {}));
+  const editRule = (i, patch) => putDraft(D0.rules.map((u, j) => (j === i ? Object.assign({}, u, patch) : u)));
+  const menuKey = (i, w) => i + ":" + w;
+  const toggleMenu = (k) => (ev) => { if (ev && ev.stopPropagation) ev.stopPropagation(); set({ advMenu: S.advMenu === k ? null : k }); };
+  R.adv = {
+    joinLabel: D0.join === "or" ? "Or" : "And",
+    joinSub: D0.join === "or" ? "Show answers that match any rule" : "Show answers that match every rule",
+    joinOpen: S.advMenu === "join",
+    joinToggle: toggleMenu("join"),
+    joinOpts: [["and", "And", "Every rule must match"], ["or", "Or", "Any one rule is enough"]].map(([id, l, sub]) => ({ label: l, sub, cls: D0.join === id ? "on" : "", go: () => set({ advDraft: { join: id, rules: D0.rules }, advMenu: null }) })),
+    many: D0.rules.length > 1,
+    rules: D0.rules.map((u, i) => {
+      const c = ADV_COL[u.col] || null;
+      const choices = c && c.kind === "pick" ? advChoices(c.id) : [];
+      const valLabel = (choices.find(([id]) => id === u.val) || [])[1] || "";
+      return {
+        n: i + 1,
+        colLabel: c ? colLabel(c) : "Select column", colSet: c ? "set" : "",
+        colOpen: S.advMenu === menuKey(i, "col"), colToggle: toggleMenu(menuKey(i, "col")),
+        colOpts: advCols.map((x) => ({ label: colLabel(x), cls: u.col === x.id ? "on" : "", go: () => editRule(i, { col: x.id, cmp: x.ops[0][0], val: "" }) })),
+        noCol: !c,
+        cmpLabel: c ? (c.ops.find(([o]) => o === u.cmp) || c.ops[0])[1] : "Select operator",
+        cmpOpen: S.advMenu === menuKey(i, "cmp"), cmpToggle: c ? toggleMenu(menuKey(i, "cmp")) : () => {},
+        cmpOpts: c ? c.ops.map(([o, l]) => ({ label: l, cls: u.cmp === o ? "on" : "", go: () => editRule(i, { cmp: o }) })) : [],
+        isText: !!(c && c.kind === "text"), isNum: !!(c && c.kind === "num"), isPick: !!(c && c.kind === "pick"), isNone: !c,
+        val: u.val,
+        ph: c && c.id === "domain" ? "e.g. reddit.com" : c && c.id === "prompt" ? "Words in the prompt" : "1",
+        onVal: (ev) => { const d = S.advDraft; if (d && d.rules[i]) d.rules[i].val = ev.target.value; },
+        valLabel: valLabel || "Select value", valSet: valLabel ? "set" : "",
+        valOpen: S.advMenu === menuKey(i, "val"), valToggle: toggleMenu(menuKey(i, "val")),
+        valOpts: choices.map(([id, l]) => ({ label: l, cls: u.val === id ? "on" : "", go: () => editRule(i, { val: id }) })),
+        del: () => putDraft(D0.rules.length > 1 ? D0.rules.filter((_, j) => j !== i) : [{ col: "", cmp: "", val: "" }]),
+      };
+    }),
+    canAdd: D0.rules.length < 8,
+    add: () => putDraft(D0.rules.concat([{ col: "", cmp: "", val: "" }])),
+    clearAll: () => set({ adv: null, advDraft: { join: "and", rules: [{ col: "", cmp: "", val: "" }] }, advMenu: null, pg: {} }),
+    apply: () => { const d = S.advDraft || D0; const rules = d.rules.filter(advComplete).map((u) => ({ col: u.col, cmp: u.cmp, val: String(u.val).trim() })); set({ adv: rules.length ? { join: d.join, rules } : null, open: null, advMenu: null, pg: {} }); },
+    cancel: () => set({ open: null, advMenu: null }),
+    closeMenu: () => { if (S.advMenu) set({ advMenu: null }); },
+    hint: "Rules test each answer. A rule without a value is left out.",
+  };
+  const advN = (S.adv && S.adv.rules ? S.adv.rules.length : 0) + S.intents.length + S.kinds.length;
+  R.advLabel = advN ? advN + (advN === 1 ? " rule" : " rules") : "None"; R.advSet = advN ? "set" : "";
   R.anyFilter = !!(engs.length !== data.engines.length || S.tags.length || advN || view.id !== own.id || S.run !== "latest" || S.cmp !== "prev");
-  R.resetAll = () => set({ engines: null, tags: [], intents: [], kinds: [], view: null, run: "latest", cmp: "prev", pg: {} });
-  R.scopeLine = f0(n) + " answers · " + new Set(now.map((r) => r.p)).size + " prompts";
+  R.resetAll = () => set({ engines: null, tags: [], intents: [], kinds: [], adv: null, advDraft: null, view: null, run: "latest", cmp: "prev", pg: {} });
+  const nPv = new Set(now.map((r) => r.p)).size;
+  R.scopeLine = f0(n) + (n === 1 ? " answer · " : " answers · ") + nPv + (nPv === 1 ? " prompt" : " prompts");
   R.statusLine = NR + (NR === 1 ? " run" : " runs") + " · last " + (RUNS[NR - 1] ? dlab(RUNS[NR - 1].startedAt) : "—") + " · " + f0(data.recs.length) + " answers stored";
 
   /* ---- KPI strip ---- */
@@ -408,7 +516,7 @@ export function dashModel(data, S0, act) {
     vis: kp("Visibility", fp(me.vis), "mentioned in " + f0(nameN) + " of " + f0(n) + " answers · " + marg(nameN, n), noisy(dlt(me.vis, mp && mp.vis, "pts"), nameN, n, mp ? mp.present : null, MP ? MP.n : 0), "Share of answers that mentioned the brand at least once. ± is the 95% range for this many answers; a change smaller than the two ranges together is marked “within noise”."),
     sov: kp("Share of voice", fp(me.sov), f0(me.m) + " of " + f0(M.pool) + " tracked-brand mentions", dlt(me.sov, mp && mp.sov, "pts"), "The brand’s mentions ÷ mentions of every tracked brand in the same answers."),
     pos: kp("Avg position", f1(me.pos), "when mentioned · 1 = mentioned first", dlt(me.pos, mp && mp.pos, "pos"), "Order of first mention among tracked brands; only answers that name the brand in the text count."),
-    men: kp("Mentions", f0(me.m), f0(n - nameN) + " answers didn’t mention it", dlt(me.m, mp && MP ? mp.m * (n / Math.max(1, MP.n)) : null, "n"), "Every written mention of the brand across the answers in view. Δ is scaled to the same number of answers."),
+    men: kp("Mentions", f0(me.m), f0(n - nameN) + (n - nameN === 1 ? " answer didn’t mention it" : " answers didn’t mention it"), dlt(me.m, mp && MP ? mp.m * (n / Math.max(1, MP.n)) : null, "n"), "Every written mention of the brand across the answers in view. Δ is scaled to the same number of answers."),
     cit: kp("Citations", f0(me.cit), "answers linked " + (ownDom || "its site") + " · " + f0(n - me.cit) + " didn’t", dlt(me.cit, mp && MP ? mp.cit * (n / Math.max(1, MP.n)) : null, "n"), "Answers that linked the brand’s own website (cited, not just read). Δ is scaled to the same number of answers."),
     srcv: kp("Source visibility", fp(me.srcVis), (ownDom || "its site") + " cited or read · " + marg(Math.round(((me.srcVis || 0) * n) / 100), n), noisy(dlt(me.srcVis, mp && mp.srcVis, "pts"), Math.round(((me.srcVis || 0) * n) / 100), n, mp && MP ? Math.round(((mp.srcVis || 0) * MP.n) / 100) : null, MP ? MP.n : 0), "Share of answers where the brand’s own domain appeared as a source at all: cited or only read."),
   };

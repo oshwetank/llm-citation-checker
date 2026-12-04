@@ -39,7 +39,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Version | 1.1.4. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed (see the change log); behaviour is the same |
 | Branch | `feat/brand-product-segments`, PR #42 to `master`. Contains 1.0.9 to 1.1.4 with `master`'s 1.0.10 merged in |
 | PR #42 | Open, one commit on top of `master` (squashed on 4 Dec 2026). Do not merge without the owner's yes. Read its checks before relying on it |
-| Unit tests | 140 files without a browser passed on 1.1.4 (4 Dec 2026). 141 pass with `handoff-check` added |
+| Unit tests | 138 files in CI's unit list pass on the working tree of 4 Dec 2026, including the new `campaign-adv-filter` |
 | Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
 | Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there). Both pass in CI |
 | Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it, and never put it in a zip |
@@ -66,6 +66,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Brand and Product segments | `src/lib/productMentions.js` |
 | Branded or informational prompt | `src/lib/promptType.js` |
 | Campaign numbers | `src/lib/geo.js`, `campaignDash.js`, `campaignBoard.js` |
+| Advanced filter (And/Or rules on the dashboard) | `src/lib/campaignDash.js` (`ADV_COLS`, `advMatch`, `advPass`, `R.adv`), its markup in `ui/campaignDashTemplate.js`, styles at the end of `ui/campaignDash.css` |
 | Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css` |
 | Analyze, Dashboard, setup, dialogs | `ui/panel.js`, `ui/panel.css`, `src/lib/analyzeView.js` |
 | Layout and type scale for every screen size | `ui/layout.css`, loaded last. Its tile grids come from `scripts/gen-tile-css.mjs`: change both together |
@@ -88,6 +89,18 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-04 · no version (meant for 1.1.5) · agent session
+- **Menus drew one letter per line** (owner's screenshots): ⋯, Run's ▾ and the app bar's share menu. `ui/layout.css` sets `min-width: 0` on everything in the app bar and campaign bar; that also took the menus' own minimum width, so the absolutely placed menus shrank to one character. Popups get their width back there. Found by measuring in the panel: the ⋯ menu was 39 px wide.
+- **Run again and its arrow**: a 6 px gap, same height, chevron icon. The old rule that was meant to join them never matched (the arrow sits inside its menu wrapper).
+- **Campaign bar**: the arrow after the name is a bordered 26 px button with a chevron. The line under the name is separate items with an icon each (brand, prompts × engines, last run) and the "captured" link as a pill: green when complete, amber when not. Same translated strings as before.
+- **Advanced filter** replaces "More filters" (asked, with an enterprise SEO tool's screenshot as the model). And/Or, then rules of column · operator · value: Prompt, Tag, Prompt intent, Prompt type, Type of answer, Brand, Position of the brand in view, Cited domain. Applied with Apply; a rule without a value is left out.
+- **Bug found while testing it**: answer-level filters ran before "newest answer per prompt × engine" was picked, so excluding a newest answer brought back an older run's answer. They run after the pick now. This also affected the old "Type of answer" filter.
+- Plurals: "1 prompts", "1 answers didn't mention it", "1 answers in view".
+- Files: `ui/layout.css`, `ui/panel.css`, `ui/panel.js`, `ui/campaignDash.css`, `ui/campaignDashTemplate.js`, `src/lib/campaignDash.js`, new `test/campaign-adv-filter.test.mjs` and `test/campaign-head-ui.test.mjs` (both in `tests.yml`); `campaign-board-ui`, `campaign-run-ui` (the arrow is an icon now, so its text is empty) and `campaign-dash-fanmap` ("1 prompt") updated.
+- Tested: 138 unit files in CI's list pass. Browser: `campaign-head-ui` passes, and fails on 1.1.4 in 8 places. Also pass: `campaign-board-ui` 46, `campaign-dash-ui` 27, `campaign-view-ui` 39, `campaign-switch-ui` 6, `campaign-share-ui` 22, `campaign-run-ui` 28, `campaign-edit-ui` 19, `campaign-combined-ui` 21, `campaign-popup` 5, `app-header` 21, `screens-ui` 12, `theme-style` 22, `full-audit` 116, `i18n-ui` 15, `panel-refresh` 6. Screenshots at 1400 px and 760 px.
+- Not tested: the dark theme by eye, the popup window, zoom, the rest of the browser suite.
+- Left open: see Open problems 6 and 7.
 
 ### 2026-12-04 · no version · agent session
 - This file rewritten at the top. `AGENTS.md`, pointers for each tool, `scripts/check-handoff.mjs`, a pre-commit hook and a CI job make updating it part of every change. Asked by the owner.
@@ -138,6 +151,8 @@ Newest first. Format:
 3. **Campaign setup at 1024 px** clips tag pills. Long subreddit names break mid-word. Zoom 80 to 200% not tested.
 4. **One-word brands in table labels** (a brand that is also a word) can be missed, and some single-answer names are not brands.
 5. **Gemini:** about 4% of first sends do nothing; the retry handles them.
+6. **Advanced filter only filters answers.** The Branded / Informational counts and the pages built prompt by prompt (for example the fan-out map) don't follow its rules. Tag filters had the same limit already.
+7. **Console errors on the Campaigns tab:** about 328 "Executing inline event handler violates … Content Security Policy" errors per load. Also on `master` 1.1.4 (counted 4 Dec 2026). Cause not found.
 6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.

@@ -5694,6 +5694,9 @@ const GLYPH_PATHS = {
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5V6"/><path d="M15 2.5V6"/><path d="M9 18v3.5"/><path d="M15 18v3.5"/>',
   answer: '<path d="M4 5h16v11H8l-4 4z"/>',
   ad: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+  chevdown: '<path d="m6 9 6 6 6-6"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8"/>',
+  list: '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/>',
 };
 function glyphEl(name, size = 16) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -7031,7 +7034,8 @@ function renderCampaignPicker(profile, { compact = false } = {}) {
   const btn = el("button", { type: "button", className: "cp-pick-btn", id: "cpPick", "aria-haspopup": "menu", "aria-expanded": "false" },
     compact ? el("span", { className: "cp-pick-label" }, `Campaigns · ${GEO_PROFILES.length} of ${MAX_PROFILES}`) : el("span", { className: "cp-pick-label" }, "Campaign"),
     compact ? null : el("h1", { id: "cpName" }, (profile && profile.name) || "Campaign"),
-    el("span", { className: "cp-pick-caret", "aria-hidden": "true" }, "▾"));
+    // A real button-shaped chevron (1.1.5, asked: make the triangle after the name "more prominent").
+    el("span", { className: "cp-pick-caret", "aria-hidden": "true" }, glyphEl("chevdown", 16)));
   const menu = el("div", { className: "cp-menu cp-pick-menu", role: "menu", hidden: true });
   const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
   const fill = (showDeleted) => {
@@ -9247,14 +9251,16 @@ function renderCampaignHead(profile) {
   const due = runDue(profile);
   const fmtWhen = (t) => new Date(t).toLocaleString(dateLocale(), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const brand = profile.brand && profile.brand.name;
-  const sub = [
-    brand ? fmt("Tracking {brand}", { brand }) : "",
-    `${plural(vol.prompts, "prompt")} × ${plural(vol.engines, "engine")}`,
-    profile.lastRunAt ? fmt("last run {when}", { when: fmtWhen(profile.lastRunAt) }) : "not run yet",
-  ].filter(Boolean).join(" · ");
+  // What the campaign covers, as separate items with an icon each rather than one
+  // dotted run-on line (1.1.5, asked: "that looks a bit cluttered").
+  const metaItem = (glyph, ...kids) => el("span", { className: "cp-meta-item" }, glyphEl(glyph, 14), el("span", {}, ...kids));
+  const sub = el("span", { className: "cp-sub cp-meta" },
+    brand ? metaItem("target", fmt("Tracking {brand}", { brand })) : "",
+    metaItem("list", `${plural(vol.prompts, "prompt")} × ${plural(vol.engines, "engine")}`),
+    metaItem("clock", profile.lastRunAt ? fmt("last run {when}", { when: fmtWhen(profile.lastRunAt) }) : "not run yet"));
   // How the last run went, one click from the top: opens Runs & setup changes (1.0.8, approved mockup).
   const lastRunLink = el("button", { type: "button", className: "linkbtn cp-runs-link", id: "cpRunsLink" });
-  const lastRunBit = el("span", { hidden: true }, " · ", lastRunLink);
+  const lastRunBit = el("span", { className: "cp-meta-item cp-meta-runs", hidden: true }, lastRunLink);
   lastRunLink.onclick = () => openDashPage("runs");
   if (profile.lastRunAt && !inPopup()) send({ type: "geo-run-list", profileId: profile.id }).then((r) => {
     const last = r && r.ok ? (r.runs || [])[0] : null;
@@ -9263,6 +9269,7 @@ function renderCampaignHead(profile) {
     const ofRun = ALL_RECORDS.filter((x) => x.geo && x.geo.runId === last.id);
     const got = ofRun.length ? new Set(ofRun.filter((x) => answerKind(x).id !== "noanswer").map((x) => (x.geo.promptId || x.userPrompt) + "|" + x.platform)).size : Math.min(last.captured || 0, last.expected || 0);
     lastRunLink.textContent = fmt("{captured} of {expected} captured ›", { captured: got, expected: last.expected || 0 });
+    lastRunBit.classList.toggle("full", got >= (last.expected || 0));
     lastRunBit.hidden = false;
   });
 
@@ -9354,7 +9361,7 @@ function renderCampaignHead(profile) {
   };
   privBtn.className = "btn ghost cp-btn cp-run-private";
   privBtn.replaceChildren("Run signed out", el("span", { className: "cp-menu-sub" }, "in a private window, without your accounts"));
-  const caret = el("button", { className: "btn primary cp-btn cp-caret", type: "button", "aria-label": "More ways to run", title: "Run signed out" }, "▾");
+  const caret = el("button", { className: "btn primary cp-btn cp-caret", type: "button", "aria-label": "More ways to run", title: "Run signed out" }, glyphEl("chevdown", 14));
   const runSplit = el("span", { className: "cp-split cp-idle" }, runBtn, menuOf(caret, [privBtn], "cp-run-menu"));
   edit.classList.remove("btn", "ghost");
   exp.classList.remove("btn", "ghost");
@@ -9370,8 +9377,8 @@ function renderCampaignHead(profile) {
   const missing = el("div", { className: "cp-missing", id: "cpMissing", hidden: true });
   head.append(el("div", { className: "cp-title" },
     inPopup()
-      ? el("div", { className: "cp-name" }, el("h1", { id: "cpName" }, profile.name || "Campaign"), el("span", { className: "cp-sub" }, sub))
-      : el("div", { className: "cp-name cp-name-pick" }, renderCampaignPicker(profile), el("span", { className: "cp-sub" }, sub, lastRunBit)),
+      ? el("div", { className: "cp-name" }, el("h1", { id: "cpName" }, profile.name || "Campaign"), sub)
+      : el("div", { className: "cp-name cp-name-pick" }, renderCampaignPicker(profile), (sub.append(lastRunBit), sub)),
     actions));
 
   const notes = [];
