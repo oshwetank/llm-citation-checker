@@ -13,7 +13,12 @@
  * Whether the domain receives mail at all is asked of the server when it is
  * reachable (0.82.0); this file never touches the network.
  * Pure: unit test email-check.
+ *
+ * 1.1.6: the bundled list is the open disposable-email-domains list (CC0,
+ * about 10,000 domains, disposableDomains.js, refreshed by
+ * scripts/update-disposable.mjs) on top of the hand-picked set below.
  */
+import { DISPOSABLE_LIST } from "./disposableDomains.js";
 
 // Disposable-mail services, the ones seen most. Lower case, no "www.".
 export const DISPOSABLE_DOMAINS = new Set(`
@@ -35,7 +40,7 @@ tempmailaddress.com tempr.email tempsky.com throwam.com throwawaymail.com tmail.
 tmpmail.org trash-mail.com trashmail.com trashmail.de trashmail.io trashmail.me trashmail.net trbvm.com
 tyldd.com uroid.com wegwerfmail.de wegwerfmail.net yopmail.com yopmail.fr yopmail.net zetmail.com
 emltmp.com dropmail.pro minuteinbox.com fexpost.com fexbox.org mailbox.in.ua tempmailbox.net crazymailing.com
-`.split(/\s+/).filter(Boolean));
+`.split(/\s+/).filter(Boolean).concat(DISPOSABLE_LIST.split(" ")));
 
 // A domain that says what it is.
 const DISPOSABLE_WORDS = /(?:^|[.-])(?:temp|tmp|trash|throwaway|disposable|fake|burner|spam|junk|10min|minute|guerrilla|yopmail|mailinator|wegwerf|jetable)(?:mail|inbox|box|email)?(?:[.-]|$)|(?:temp|trash|throwaway|disposable|fake|burner)(?:mail|inbox|email)/i;
@@ -58,6 +63,19 @@ function distance(a, b) {
     d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   }
   return d[a.length][b.length];
+}
+
+/**
+ * Is this host, or a domain it sits under, on the list itself? No guessing
+ * from words: the server uses it on mail-server names, where a word like
+ * "spam" can be an anti-spam company's (1.1.6).
+ */
+export function isListedDomain(host) {
+  const d = String(host || "").toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+  if (!d) return false;
+  const parts = d.split(".");
+  for (let i = 0; i < parts.length - 1; i++) if (DISPOSABLE_DOMAINS.has(parts.slice(i).join("."))) return true;
+  return false;
 }
 
 /** Is the domain a throwaway inbox? A subdomain of one counts. */
@@ -103,6 +121,9 @@ export function checkEmail(input) {
   const labels = domain.split(".");
   if (labels.length < 2 || labels.some((l) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l))) return out(false, "shape", { domain });
   if (!/^[a-z]{2,24}$/.test(labels[labels.length - 1])) return out(false, "shape", { domain });
+  // A known slip in a big provider's name is offered as a fix first: some of
+  // those look-alike domains are on the throwaway list too (1.1.6).
+  if (TYPOS[domain]) return out(true, "typo", { domain, suggestion: TYPOS[domain], message: EMAIL_MESSAGES.typo(TYPOS[domain]) });
   if (isDisposable(domain)) return out(false, "disposable", { domain });
   const suggestion = suggestDomain(domain);
   if (suggestion) return out(true, "typo", { domain, suggestion, message: EMAIL_MESSAGES.typo(suggestion) });
