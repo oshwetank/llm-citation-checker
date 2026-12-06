@@ -48,3 +48,18 @@ alter table public.shared_campaigns enable row level security;
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('shares', 'shares', false, 26214400)
 on conflict (id) do update set public = false, file_size_limit = 26214400;
+
+-- Sending (Dec 2026). Safe to run again: every statement checks first.
+-- welcome_sent_at: the welcome mail goes out once per consent (api/subscribe.js).
+alter table public.subscribers add column if not exists welcome_sent_at timestamptz;
+
+-- What was sent, never to whom: no addresses and no bodies (api/send-update.js).
+create table if not exists public.mail_log (
+  id         bigint generated always as identity primary key,
+  template   text not null,
+  subject    text not null,
+  recipients integer not null default 0,
+  failed     integer not null default 0,
+  sent_at    timestamptz not null default now()
+);
+alter table public.mail_log enable row level security;
