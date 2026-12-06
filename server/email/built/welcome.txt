@@ -1,0 +1,22 @@
+Welcome to CitoSkeleton
+
+Thanks for asking for updates. Here is the quickest way to see what AI answer engines say about your brand, and where they got it.
+
+1. Ask an AI engine something that matters to you
+   Use ChatGPT, Gemini, Perplexity, Grok or Google's AI Mode as you normally would. CitoSkeleton records what each one sends your browser.
+
+2. Open CitoSkeleton to see what it found
+   The sources an answer cited, the searches behind it, and the brands and products it named.
+
+3. Turn it into a campaign
+   Ask many prompts on many engines, then compare brands and sources across them, run by run.
+
+Open CitoSkeleton: https://assets.example/get-started
+
+What to expect from us: a short note when something worth knowing ships. Everything CitoSkeleton captures stays in your browser.
+
+--
+You received this because you asked for CitoSkeleton update news.
+Unsubscribe: https://api.example/u?e=reader%40mail.example&t=SAMPLE_TOKEN
+Privacy: https://assets.example/privacy
+Example Company, 1 Sample Street, Sampletown 000000, Exampleland

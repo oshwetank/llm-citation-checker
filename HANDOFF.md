@@ -4,7 +4,7 @@
 
 Current version: 1.1.4
 
-Last updated: 4 December 2026
+Last updated: 6 December 2026
 
 ## How to update this file
 
@@ -89,6 +89,19 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-06 · no version · agent session
+- Asked by the owner: how much of the email setup is left, and a professional enterprise-style email format with unsubscribe, images and footer. An audit of the live Supabase project and the Vercel team (read-only) plus new email templates. No extension code changed, so no version bump.
+- **Audit, what the Supabase project (`citoskeleton`, healthy) and Vercel showed on 6 Dec 2026:**
+  - Done: the schema is applied (`subscribers`, `profiles`, `shared_campaigns`, private bucket `shares` at 25 MB). All three tables and `auth.users` are empty.
+  - **Sign-in cannot work yet.** The extension calls `/otp` with `create_user: true` (`src/lib/cloud.js`), so a first-time person is sent Supabase's **Confirm signup** email and everyone after gets **Magic link**. Both are still Supabase's defaults: a link, no `{{ .Token }}`. The extension asks for the 6-digit code. `server/README.md` only named Magic link; fixed.
+  - No custom SMTP (`smtp_host` empty): the built-in sender, with `rate_limit_email_sent` at 2 an hour. Site URL is still `http://localhost:3000`.
+  - Nothing deployed on Vercel: the team's two projects are unrelated to `server/`. `cloudConfig.js` is empty, so the extension sends nothing.
+  - Sending was never built: no welcome email, no way to send an update, and no page behind an unsubscribe link (only `POST /api/unsubscribe` with email and token).
+- **Built:** `server/email/` (`layout.js` shell, `templates.js` with `signInCode`, `welcome`, `update`, `render()`, `headers()`), `samples.js` (made-up values), `built/` (sample build), `server/public/email/logo.png` and `hero.jpg` (22 KB, generated; served by Vercel), `scripts/build-email.mjs`. Marketing mail can't be built without an https unsubscribe link and a postal address; it returns the one-click `List-Unsubscribe` headers. The sign-in code mail has no unsubscribe on purpose.
+- **Left for the next session (not built):** `GET /u` page and one-click POST for the unsubscribe link, sending `welcome` after `/api/subscribe`, an owner-only send for updates, bounce and complaint handling, the sender domain's DNS, custom SMTP, the two templates pasted into Supabase, the Vercel project and env vars. `server/README.md` "Email" says the same.
+- Files: `server/email/*`, `server/public/email/*`, `scripts/build-email.mjs`, `server/README.md`, `test/email-templates.test.mjs`, `.github/workflows/tests.yml`, `.gitignore`, `HANDOFF.md`.
+- Tested: new `email-templates` (56 checks) passes; `server-api`, `email-check`, `cloud`, `build-store`, `handoff-check` pass. Looked at the welcome, update and sign-in mails in Chromium: light and dark, 720 px and 390 px. Not tested: Outlook, Gmail, Apple Mail or any real inbox (nothing was sent), spam score, the VML button. Nothing was changed in Supabase or Vercel.
+
 ### 2026-12-04 · no version · agent session
 - This file rewritten at the top. `AGENTS.md`, pointers for each tool, `scripts/check-handoff.mjs`, a pre-commit hook and a CI job make updating it part of every change. Asked by the owner.
 - Real brand names from a client run had been committed in test examples and comments (8 files), against rule 1. Replaced with made-up names; the branch was squashed into one commit and force-pushed, and the repository made private, as the owner asked.
@@ -141,6 +154,7 @@ Newest first. Format:
 6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.
+9. **Accounts and update emails are not switched on.** Sign-in cannot work until the Confirm signup and Magic link templates carry the code, and nothing is deployed. See the 6 Dec change-log entry and `server/README.md` "Email".
 
 Older problems and their evidence: "Open problems, in priority order" below, written at 0.45. Check whether each still applies.
 

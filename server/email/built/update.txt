@@ -1,0 +1,22 @@
+Campaigns got easier to compare
+
+Version 1.2.0
+
+A short note on what changed since the last update.
+
+Compare two runs side by side
+Pick any two runs of a campaign and see which brands and sources moved.
+
+Clearer sources
+Each cited page now shows its domain first, so patterns are easier to spot.
+
+Fewer interruptions
+Confirmations use the same dialogs everywhere.
+
+See what's new: https://assets.example/get-started
+
+--
+You received this because you asked for CitoSkeleton update news.
+Unsubscribe: https://api.example/u?e=reader%40mail.example&t=SAMPLE_TOKEN
+Privacy: https://assets.example/privacy
+Example Company, 1 Sample Street, Sampletown 000000, Exampleland

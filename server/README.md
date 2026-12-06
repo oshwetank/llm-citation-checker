@@ -33,8 +33,9 @@ The limits:
 1. **Supabase.** Create a project at supabase.com.
    - In **SQL editor**, run `supabase/schema.sql`.
    - In **Authentication → Providers → Email**, keep Email on and turn on "Confirm email".
-   - In **Authentication → Email templates → Magic link**, put the code in the message: `Your CitoSkeleton code is {{ .Token }}`. The extension asks for the 6-digit code, not a link.
-   - For real volume, set up a custom SMTP sender under **Authentication → SMTP**. Supabase's built-in sender is rate-limited.
+   - In **Authentication → Email templates**, paste `email/built/sign-in-code.html` into **both** **Confirm signup** and **Magic link**, with the subject from `sign-in-code.subject.txt`. The extension asks for the 6-digit code, not a link, and calls `/otp` with `create_user: true`, so a first-time person gets *Confirm signup* and everyone after gets *Magic link*. Fill the code into only one and half your people see a link that does nothing. Build the file with your deployed address first, so its pictures load: `EMAIL_ASSET_BASE=https://<your deployment> node scripts/build-email.mjs --out <folder>`.
+   - **Authentication → URL configuration:** set **Site URL** to the deployment (it is `http://localhost:3000` until you do).
+   - **Authentication → SMTP:** set up a custom sender (see "Email" below). Supabase's built-in sender allows about 2 messages an hour, which is why sign-in fails for the third person.
 2. **Vercel.** Create a project from this repository with **Root directory** `server`. The framework preset is "Other", with no build command.
 3. **Environment variables** (Vercel → Settings → Environment Variables):
    - `SUPABASE_URL`: `https://<project>.supabase.co`
@@ -47,6 +48,26 @@ The limits:
    - `supabaseAnonKey`: Settings → API → anon public.
 
    Reload the extension.
+
+## Email
+
+All the mail is built by `email/` (no dependencies), from one shell in `email/layout.js` and the messages in `email/templates.js`:
+
+| Template | Kind | Sent by | Unsubscribe |
+|---|---|---|---|
+| `signInCode` | Transactional | Supabase Auth, pasted into the dashboard | None: a code someone just asked for isn't a mailing list |
+| `welcome` | Marketing | this server, after `/api/subscribe` | Required |
+| `update` | Marketing | this server, when the owner sends news | Required |
+
+How it's built: nested tables and inline styles with a 600 px column, a button that is a real button in Outlook (VML), a hidden preheader, light and dark colours, absolute `https` pictures with alt text and fixed sizes (`public/email/` is served by Vercel), a plain-text twin of every message, and a footer that says who sent it, why, how to stop, and the sender's postal address.
+
+`render(name, vars)` refuses to build a marketing message without an `https` unsubscribe link and a postal address. It also returns the `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers that Gmail and Yahoo require of anyone sending in volume.
+
+Look at them: `node scripts/build-email.mjs` writes `email/built/*.html`; open one in a browser. The committed build uses made-up values; `test/email-templates.test.mjs` fails if it is out of date.
+
+**Sending needs a domain you control**, with SPF, DKIM and DMARC records set at the sender (Resend, Postmark, Amazon SES or similar) and the same sender used for Supabase's SMTP. Without them most messages go to spam. Use a subdomain such as `mail.<your domain>` so it can't hurt the main domain's reputation.
+
+**Not built yet:** the `GET /u` one-click unsubscribe page and `POST` handler that the links point to, the code that sends `welcome` after a subscription, and a way for the owner to send an `update` to everyone subscribed. Until they exist, don't send marketing mail: the links would go nowhere.
 
 ## Privacy
 

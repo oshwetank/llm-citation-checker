@@ -20,3 +20,6 @@ dist/
 training/data/
 runs/
 __pycache__/
+
+# Hand-off prompts written for the owner (may name accounts); never committed
+*.local.md

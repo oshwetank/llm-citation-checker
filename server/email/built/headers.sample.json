@@ -1,0 +1,5 @@
+{
+  "List-Unsubscribe": "<https://api.example/u?e=reader%40mail.example&t=SAMPLE_TOKEN>, <mailto:unsubscribe@mail.example?subject=unsubscribe>",
+  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  "Precedence": "bulk"
+}

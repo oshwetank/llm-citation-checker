@@ -1,0 +1,9 @@
+Your CitoSkeleton sign-in code
+
+Enter this code in the CitoSkeleton extension to finish signing in:
+
+{{ .Token }}
+
+The code works once and expires in 15 minutes.
+
+Didn't ask for this? Ignore this email. Nobody can sign in without the code. Never share it.
