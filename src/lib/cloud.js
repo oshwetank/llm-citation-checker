@@ -19,6 +19,16 @@ export function cloudReady(cfg) {
   return !!(cfg && cfg.apiBase && cfg.supabaseUrl && cfg.supabaseAnonKey);
 }
 
+/**
+ * The email for updates needs only the server (1.1.5). The owner collects
+ * addresses before there are accounts: with apiBase set and the Supabase
+ * fields left empty, the address goes to /api/subscribe while sign-in and
+ * share codes stay off and say so.
+ */
+export function signupReady(cfg) {
+  return !!(cfg && /^https:\/\/\S+$/i.test(String(cfg.apiBase || "")));
+}
+
 export class CloudError extends Error {
   constructor(message, status = 0, code = "") { super(message); this.status = status; this.code = code; }
 }

@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.4
+Current version: 1.1.5
 
 Last updated: 6 December 2026
 
@@ -36,13 +36,13 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.4. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed (see the change log); behaviour is the same |
+| Version | 1.1.5 (email for updates needs only the server). No zip built for it yet. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed |
 | Branch | `feat/brand-product-segments`, PR #42 to `master`. Contains 1.0.9 to 1.1.4 with `master`'s 1.0.10 merged in |
 | PR #42 | Open, one commit on top of `master` (squashed on 4 Dec 2026). Do not merge without the owner's yes. Read its checks before relying on it |
 | Unit tests | 140 files without a browser passed on 1.1.4 (4 Dec 2026). 141 pass with `handoff-check` added |
 | Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
 | Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there). Both pass in CI |
-| Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it, and never put it in a zip |
+| Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it. The store zip never takes it from disk (1.1.5) |
 
 ## Start here
 
@@ -51,7 +51,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 3. Find the code in "Where things are". Read the tests for it before editing.
 4. Make the change with a test that fails on the old code.
 5. Run the tests, update this file, commit.
-6. A zip for the owner: new version number in the four places (rule 4), `node scripts/build-store.mjs`, with `cloudConfig.js` as it is in `HEAD`. Tell them to press reload ↻ at `chrome://extensions`.
+6. A zip for the owner: new version number in the places in rule 4, `CITO_API_BASE=<server> node scripts/build-store.mjs` (it writes its own `cloudConfig.js` with only that address; the file on disk never ships). Tell them to press reload ↻ at `chrome://extensions`.
 
 ## Where things are
 
@@ -88,6 +88,15 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-06 · 1.1.5 · agent session (email-only signup)
+- Asked by the owner: collect email addresses only, for now. No sign-in, profiles or stored campaigns until there is a paid product and somewhere to keep campaign data.
+- **Changed:** the email for updates (welcome page, About → Settings) is sent to `/api/subscribe` when `cloudConfig.apiBase` is an `https` address, even with the Supabase fields empty (`signupReady` in `src/lib/cloud.js`). Before, it needed all three, which also switched sign-in and share codes on. With only `apiBase` filled, Account and share codes keep saying "not switched on". No screen changed, so no mockup. README's network paragraph says so.
+- **Changed on the services (6 Dec, with the owner):** Vercel project for `server/` (Root Directory `server`, from `master`), production env vars set (the owner pasted the three secrets); Supabase: both sign-in templates carry the 6-digit code, Site URL is the deployment, the Dec SQL was run (`welcome_sent_at`, `mail_log`), and **"Allow new users to sign up" is off**. The Resend key was replaced by the owner and re-pasted into Supabase SMTP.
+- Files: `src/lib/cloud.js`, `src/background.js`, `test/cloud.test.mjs`, `scripts/build-store.mjs`, `test/build-store.test.mjs`, `manifest.json`, `src/lib/build.js`, `ui/panel.html`, `README.md`, `HANDOFF.md`.
+- Tested: `cloud` and `build-store` (new checks; both fail on the old code), `build-id`. Not run: browser tests (no screen changed; CI runs them), any real subscribe against the live server (needs the sending domain verified and the postal address set).
+- **Store zip (owner's yes, 6 Dec):** `scripts/build-store.mjs` no longer packs `src/lib/cloudConfig.js` from disk. It writes one with only `apiBase`, taken from `CITO_API_BASE` (https origin only), and the Supabase fields empty. Without the variable, the email for updates is off in that build. Test `build-store` reads the file back out of the zip.
+- The footer's postal address is set in Vercel (`MAIL_POSTAL_ADDRESS`), not in this repository.
 
 ### 2026-12-06 · no version · agent session (sending)
 - Asked by the owner: finish the email setup. Built the sending side the audit above listed as missing. No extension code changed, so no version bump. Branch `claude/email-sending`, on top of `claude/blissful-fermat-55pbzz`. Not committed or pushed: the owner hasn't asked.
@@ -163,6 +172,7 @@ Newest first. Format:
 | 2026-12-03 | Stronger models plan and audit; cheaper models write code |
 | 2026-12-04 | This file is updated on every change, by any agent or tool |
 | 2026-12-04 | The repository is private |
+| 2026-12-06 | Collect email addresses only for now: no sign-in, profiles or stored campaigns (Supabase sign-ups off). The update server's address may ship in the store zip |
 | 2026-12-06 | Email: send with Resend, from a `mail.` subdomain of a domain bought for the product; replies go to an inbox on the main domain. No mail to anyone but the owner's own addresses until the owner says so |
 
 ## Open problems
@@ -200,11 +210,11 @@ Older problems and their evidence: "Open problems, in priority order" below, wri
 1. **Never commit the owner's real data.** That covers prompts, answers, Perplexity thread titles, brand or campaign names from their runs, and their diagnostics zips. Tests use synthetic payloads in the documented shape, or the fixtures already in `test/fixtures/`.
 2. **Every fix gets a test that fails on the old code and passes on the new.** Run it against the old code to prove it. Each test file prints `ALL PASSED` and exits non-zero on failure.
 3. **Wire every new test file into `.github/workflows/tests.yml`**, in the unit or the browser job. The `every test file is wired into CI` job fails otherwise.
-4. **Bump the version in four places together:**
+4. **Bump the version in every place together:**
    - `manifest.json` `version`
    - `src/lib/build.js` `BUILD` (`build-id.test.mjs` enforces that these two match)
    - the header's `version-badge` span in `ui/panel.html` (About's badges are drawn from `BUILD` since 0.51.0)
-   - line 13 of `README.md`
+   - (`README.md` no longer carries a version line; found 6 Dec 2026, so three places now)
 
    Add a README bullet for each user-visible fix.
 

@@ -12,6 +12,13 @@
  * computers. This takes only what the extension loads, and refuses to build
  * when something it loads is missing or something that must never ship is
  * there. The same checks run in CI (test/build-store.test.mjs).
+ *
+ * src/lib/cloudConfig.js is never taken from disk (1.1.5): the owner fills
+ * it in locally to test, and it must never ship as it is there. The zip gets
+ * one written here, with only the update server's address, from
+ *   CITO_API_BASE=https://<server> node scripts/build-store.mjs
+ * and the Supabase fields empty, so the email for updates works and sign-in
+ * stays off. Without CITO_API_BASE the email for updates is off.
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, dirname, relative, resolve, posix } from "node:path";
@@ -113,7 +120,25 @@ export function secretsFound(files, root = ROOT) {
   return hits;
 }
 
-export async function buildStoreZip({ root = ROOT, outDir = join(ROOT, "dist") } = {}) {
+export const CLOUD_CONFIG = "src/lib/cloudConfig.js";
+
+/** The cloudConfig.js that ships: the server address only, or nothing. */
+export function storeCloudConfig(apiBase = "") {
+  const base = String(apiBase || "").trim().replace(/\/+$/, "");
+  if (base && !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)) throw new Error(`CITO_API_BASE must be an https origin like https://api.example, not ${base}`);
+  return `/*
+ * cloudConfig.js — written by scripts/build-store.mjs for the store zip.
+ * Only the update server's address ships; accounts stay off.
+ */
+export const CLOUD = {
+  apiBase: ${JSON.stringify(base)},
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+};
+`;
+}
+
+export async function buildStoreZip({ root = ROOT, outDir = join(ROOT, "dist"), apiBase = process.env.CITO_API_BASE || "" } = {}) {
   const files = packageFiles(root);
   const missing = missingReferences(files, root);
   if (missing.length) throw new Error(`The package would be missing files:\n  ${missing.join("\n  ")}`);
@@ -121,14 +146,16 @@ export async function buildStoreZip({ root = ROOT, outDir = join(ROOT, "dist") }
   if (secrets.length) throw new Error(`Refusing to package what looks like a secret:\n  ${secrets.join("\n  ")}`);
   const { makeZip } = await import("../src/lib/zipWrite.js");
   const version = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")).version;
-  const blob = await makeZip(files.map((name) => ({ name, bytes: new Uint8Array(readFileSync(join(root, name))) })), new Date());
+  const config = new TextEncoder().encode(storeCloudConfig(apiBase));
+  const blob = await makeZip(files.map((name) => ({ name, bytes: name === CLOUD_CONFIG ? config : new Uint8Array(readFileSync(join(root, name))) })), new Date());
   mkdirSync(outDir, { recursive: true });
   const out = join(outDir, `citoskeleton-${version}-chrome.zip`);
   writeFileSync(out, Buffer.from(await blob.arrayBuffer()));
-  return { out, files: files.length, bytes: statSync(out).size, version };
+  return { out, files: files.length, bytes: statSync(out).size, version, apiBase: String(apiBase || "").trim().replace(/\/+$/, "") };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const r = await buildStoreZip();
   console.log(`${r.out}\n${r.files} files, ${(r.bytes / 1048576).toFixed(1)} MB, version ${r.version}`);
+  console.log(r.apiBase ? `Email for updates goes to ${r.apiBase}; accounts off.` : "No CITO_API_BASE: the email for updates is off in this build.");
 }

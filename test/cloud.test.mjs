@@ -3,7 +3,8 @@
  * against a stand-in server: sign in with a code, the session refreshed when
  * it runs out, share a file and open it by code, errors in plain words.
  */
-import { makeCloud, cloudReady, normCode, CloudError } from "../src/lib/cloud.js";
+import { makeCloud, cloudReady, signupReady, normCode, CloudError } from "../src/lib/cloud.js";
+import { readFileSync } from "node:fs";
 
 let failures = 0;
 const check = (label, cond, detail) => {
@@ -46,6 +47,22 @@ const err = async (f) => { try { await f(); return null; } catch (e) { return e;
 console.log("\nswitched on only when configured");
 check("empty config is off", !cloudReady({ apiBase: "", supabaseUrl: "", supabaseAnonKey: "" }));
 check("full config is on", cloudReady(cfg));
+
+console.log("\nemail for updates without accounts (1.1.5)");
+const serverOnly = { apiBase: "https://api.example", supabaseUrl: "", supabaseAnonKey: "" };
+check("server address alone: updates email on", signupReady(serverOnly));
+check("…while accounts stay off", !cloudReady(serverOnly));
+check("no server, or not https: off", !signupReady({ apiBase: "" }) && !signupReady({ apiBase: "http://api.example" }) && !signupReady(null));
+{
+  const seen = [];
+  const only = makeCloud(serverOnly, { fetch: async (url, opts) => { seen.push(url); return { ok: true, status: 200, json: async () => ({ ok: true, token: "t9" }), text: async () => JSON.stringify({ ok: true, token: "t9" }) }; }, load: async () => null, save: async () => {} });
+  const r = await only.subscribe("asha@zento.example");
+  check("subscribe goes to the server with no Supabase settings", r.token === "t9" && seen.length === 1 && seen[0] === "https://api.example/api/subscribe");
+}
+const bg = readFileSync(new URL("../src/background.js", import.meta.url), "utf8");
+const syncAt = bg.indexOf("async function syncSignup");
+const sync = bg.slice(syncAt, bg.indexOf("chrome.runtime.onStartup", syncAt));
+check("the worker sends the address when only the server is set", /signupReady\(CLOUD\)/.test(sync) && !/cloudOn\(\)/.test(sync));
 
 console.log("\nsign in with an emailed code");
 check("a code is asked for, with the public key", (await cloud.requestCode("asha@zento.example")).ok && log.at(-1).path === "/auth/v1/otp" && log.at(-1).apikey === "anon");

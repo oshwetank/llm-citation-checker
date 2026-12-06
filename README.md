@@ -10,8 +10,9 @@ brand's visibility against competitors over time.
 Everything is stored **locally in your browser**. The extension makes **no network requests
 of its own**, except, if you turn on **Read the cited pages**, to the pages an answer cited;
 if you download the **built-in AI**, a one-time download of the model's files from
-Hugging Face; and, once accounts are switched on, when you sign in, share a campaign by
-code, open a code, or leave an email for updates. Nothing you capture ever leaves your
+Hugging Face; when you leave an email for updates (sent to the developer's update server
+once it is set); and, once accounts are switched on, when you sign in, share a campaign by
+code or open a code. Nothing you capture ever leaves your
 device unless you choose to share that campaign: the AI runs on your computer.
 
 > **v1.0.9** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
