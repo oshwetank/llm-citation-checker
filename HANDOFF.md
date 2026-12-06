@@ -89,6 +89,15 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-06 · no version · agent session (privacy policy)
+- Asked by the owner: draft the privacy policy change for collecting email addresses. A draft for the owner to read; not published anywhere.
+- `store/PRIVACY.md` said nothing leaves the computer and that there is no server. Since 1.1.5 an email address given for updates is sent to the server (Supabase database in Mumbai, Vercel hosting, Resend sending). The policy now says so: what is kept, why, who handles it, the unsubscribe routes, retention, rights, and that the one item sent is the address. It applies to 1.1.5, dated 6 Dec 2026.
+- `store/LISTING.md`: the description ("sends no request of its own") and the "Personally identifiable information" answer for the Web Store form had the same untrue statements; both corrected.
+- Choices written into the policy that the owner should confirm: an unsubscribed address is kept, marked, until deletion is asked for (that is what the code does, there is no delete route); no tracking pixels of our own (true of the templates; Resend's own open and click tracking for the domain was NOT checked); deletion is by asking at the contact details, and `contact@` is not named because no mailbox was confirmed.
+- Found, not fixed (see Open problems 10 and 11): the in-app wording says the address is "never passed to any other company", and `store/LISTING.md` says the extension never reads the user's own Google searches, which 1.0.10 and 1.1 contradict.
+- Files: `store/PRIVACY.md`, `store/LISTING.md`, `HANDOFF.md`.
+- Tested: not applicable (text only); `handoff-check` unit test run. Not reviewed by a lawyer.
+
 ### 2026-12-06 · 1.1.5 · agent session (email-only signup)
 - Asked by the owner: collect email addresses only, for now. No sign-in, profiles or stored campaigns until there is a paid product and somewhere to keep campaign data.
 - **Changed:** the email for updates (welcome page, About → Settings) is sent to `/api/subscribe` when `cloudConfig.apiBase` is an `https` address, even with the Supabase fields empty (`signupReady` in `src/lib/cloud.js`). Before, it needed all three, which also switched sign-in and share codes on. With only `apiBase` filled, Account and share codes keep saying "not switched on". No screen changed, so no mockup. README's network paragraph says so.
@@ -186,6 +195,9 @@ Newest first. Format:
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.
 9. **Accounts and update emails are not switched on.** Sign-in cannot work until the Confirm signup and Magic link templates carry the code, and nothing is deployed. The sending code is written (6 Dec, "sending" entry) but needs the sender domain verified in Resend, the env vars in `server/README.md`, the SQL re-run, and the footer's postal address from the owner. See `server/README.md` "Email".
+
+10. **In-app email wording is not quite true.** `ui/welcome.js`, `ui/panel.html` and `ui/panel.js` say the address is "never ... passed to any other company" and "only the developer sees it". The database, hosting and sending services handle it for us. The new policy says so. Change the wording to match (a UI text change: show the owner first), and its translations in `ui/i18n/*.json`.
+11. **Web Store text contradicts the code on Google searches.** `store/LISTING.md` (permission justification for www.google.com) says it never reads the user's own Google searches. 1.0.10 and 1.1 record AI Overviews from ordinary searches. `store/PRIVACY.md` also says it reads nothing outside the engines it lists. Reconcile both before submitting.
 
 Older problems and their evidence: "Open problems, in priority order" below, written at 0.45. Check whether each still applies.
 

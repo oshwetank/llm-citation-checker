@@ -1,23 +1,25 @@
 # CitoSkeleton privacy policy
 
-_Last updated: 12 November 2026 · applies to version 1.0.0_
+_Last updated: 6 December 2026 · applies to version 1.1.5_
 
 CitoSkeleton is a browser extension that shows how AI answer engines (ChatGPT, Gemini, Perplexity and Grok) answer questions: the searches they run, the pages they read and cite, and the brands they name. This policy says what it handles, where that goes, and what you control.
 
 ## The short version
 
-Everything CitoSkeleton captures stays in your browser, on your computer. There is no account, no tracking and no analytics. CitoSkeleton does not sell, share or send your data to anyone.
+Everything CitoSkeleton captures stays in your browser, on your computer. There is no account, no tracking and no analytics. CitoSkeleton does not sell your data.
+
+The one thing that leaves your computer is an email address, and only if you choose to give one for update news. It goes to CitoSkeleton's server, is used only to email you about CitoSkeleton, and you can stop the emails at any time. Details are in "Your email address" below.
 
 ## What CitoSkeleton handles
 
 - **Answers from AI engines.** When you use ChatGPT, Gemini, Perplexity or Grok, CitoSkeleton reads the answer your browser receives on those sites: the prompt you asked, the answer text, the sources and searches in it, and the brands named. It reads nothing on any other site.
 - **Your campaigns.** The brand, competitors, prompts and settings you enter.
 - **Whether you're signed in to an engine.** Before a campaign runs, CitoSkeleton checks that a sign-in cookie exists for each engine, so a run doesn't type prompts into a login page. It never stores or sends the cookie's value.
-- **Your email address, only if you give it** for news about updates. In version 1.0.0 it is kept on your computer; nothing is sent while accounts are switched off. You can remove it in About → Settings.
+- **Your email address, only if you give it** for news about updates and offers: in the welcome guide, or in About → Settings → Email for updates. This is the one item sent to CitoSkeleton's server; see "Your email address" below.
 
 ## Where it is kept
 
-In your browser's own storage on your computer (IndexedDB and extension storage). It is not uploaded anywhere. Uninstalling CitoSkeleton deletes all of it, and About → Data & tools lets you export or delete it at any time.
+Your captured answers and campaigns are kept in your browser's own storage on your computer (IndexedDB and extension storage). They are not uploaded anywhere. The email address is the one exception, described below. Uninstalling CitoSkeleton deletes all of it, and About → Data & tools lets you export or delete it at any time.
 
 ## When CitoSkeleton connects to the internet
 
@@ -29,13 +31,26 @@ The rest happen only when you turn them on:
 
 - **Read the cited pages** (off by default): it fetches the pages an answer cited, without your cookies, to see which brands they name. It skips addresses on your own computer or local network.
 - **On-device AI** (off until you turn it on): it downloads the model's files once from huggingface.co. The model then runs on your computer; your captures are never sent.
+- **Email for updates** (only if you give an address): the address is sent over HTTPS to CitoSkeleton's server (citoskeleton-api.vercel.app), together with a note that you agreed to be emailed and whether you gave it in the welcome guide or in Settings. If you press Remove in Settings, the extension asks the server to stop emailing you.
 - **A Google Font** (only if you pick one in Settings → Display): your browser asks fonts.googleapis.com for that font, and Google sees that request.
 - **Campaign runs:** CitoSkeleton opens the AI sites in tabs in your browser and asks your prompts there, as you would yourself.
 - **"Continue in…":** when you choose to send your data to another AI's chat, it is typed into that site's chat box, in a tab you see.
 
+## Your email address
+
+You never have to give one. If you do:
+
+- **What we keep.** The address, the fact that you agreed to be emailed, which screen you gave it on, and the dates. We also keep a random code that lets only you unsubscribe.
+- **Why.** To send you a welcome email, news of new versions and features, what you can do with CitoSkeleton, the occasional seasonal greeting, and offers about CitoSkeleton. Nothing else. We do not sell it, rent it or use it for advertising, and we do not give it to anyone to market their own products.
+- **Who handles it for us.** Only the developer can read the list of addresses. Three services handle it on our behalf, and only to run this: Supabase (the database, hosted in Mumbai, India), Vercel (hosts the server and keeps ordinary request logs) and Resend (sends the emails, so it sees your address, each message and whether it was delivered). They may handle it in other countries, including the United States.
+- **The emails.** Every marketing email has an Unsubscribe link, works with your mail app's own Unsubscribe button, and shows the sender's postal address. Our emails contain no tracking pixels of our own.
+- **Stopping.** Unsubscribe from any email, or press Remove in About → Settings → Email for updates. It takes effect straight away. A message that bounces or is reported as spam also stops further emails to that address.
+- **How long we keep it.** While you are subscribed. After you unsubscribe we keep the address, marked as unsubscribed, so that we never email you again by mistake, until you ask us to delete it. We keep a log of each send: the date, the subject and how many people it went to, never their addresses.
+- **Your rights.** You can ask for a copy of what we hold about you, ask us to correct it, ask us to delete it, and withdraw your consent at any time, as laws such as the EU's GDPR and India's Digital Personal Data Protection Act provide. Use the contact details below.
+
 ## Sharing
 
-A campaign is shared only when you choose to: it is saved as a file you send yourself. CitoSkeleton has no server receiving data in version 1.0.0.
+A campaign is shared only when you choose to: it is saved as a file you send yourself. Sign-in, accounts and uploading campaigns to a server are not part of this version. Apart from the email address above, nothing reaches CitoSkeleton's server.
 
 ## Children
 
@@ -47,4 +62,4 @@ If this policy changes, the new version will be published at the same address wi
 
 ## Contact
 
-Questions about privacy: use the contact details on the CitoSkeleton store listing, or the developer's site linked from the extension (About).
+Questions about privacy, or a request to see, correct or delete your email address: use the contact details on the CitoSkeleton store listing, or the developer's site linked from the extension (About).

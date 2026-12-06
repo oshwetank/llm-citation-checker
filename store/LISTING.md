@@ -19,7 +19,7 @@ See what ChatGPT, Gemini, Perplexity, Grok and Google AI search and cite, and wh
 
 > CitoSkeleton shows you what AI engines actually do behind an answer: the searches ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews run, the pages they read, the sources they cite, and which brands make it into the reply, and in what order.
 >
-> Everything happens in your own browser. CitoSkeleton reads the answers your browser already receives when you use these engines. It sends no request of its own, needs no account, and keeps your data on your computer.
+> Everything happens in your own browser. CitoSkeleton reads the answers your browser already receives when you use these engines. It needs no account and keeps what it captures on your computer. The only thing it sends to a server is an email address, and only if you choose to give one for update news.
 >
 > **Analyze one answer.** The answer as the engine showed it, beside the analysis: brands in the order they were named, the pages cited and the ones only read, the searches behind it, products, places and pictures. Put several engines side by side on the same prompt.
 >
@@ -68,7 +68,7 @@ Show users how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, Google AI M
 **Data usage** (what to tick):
 
 - **Website content:** Yes. The text of AI answers, the sources and searches in them, from the AI sites listed above. Stored on the user's computer only.
-- **Personally identifiable information:** Yes, only if the user chooses to give an email address for update news. With accounts off, as they are in 1.0.0, it stays on the user's computer.
+- **Personally identifiable information:** Yes, only if the user chooses to give an email address for update news. It is sent over HTTPS to the developer's server (hosted on Vercel, stored in Supabase, emails sent through Resend) and used only to email that news. The user can unsubscribe from any email or remove it in Settings. Service providers that run the email service on the developer's behalf are the only other parties that handle it.
 - **Authentication information:** No. The sign-in check looks at whether a session cookie exists; its value is never read into storage or sent. Reading a ChatGPT conversation the user just asked in uses the browser's own cookies and the page's device and account identifiers for that one request to chatgpt.com; no sign-in token is requested, read, stored or sent.
 - Everything else (health, financial, location, personal communications, web history beyond the AI sites, user activity): No.
 
