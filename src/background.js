@@ -35,7 +35,7 @@ import { summarizeRunDiagnostics } from "./lib/diagnosticsSummary.js";
 import { gzipString, gunzipToString } from "./lib/gzip.js";
 import { campaignParts, makeBundle, encodeBundle, decodeBundle, readBundle, bundleFileName, bufToB64, b64ToBuf } from "./lib/campaignBundle.js";
 import { sortNames, withTracked } from "./lib/brandVerdict.js";
-import { makeCloud, cloudReady, CLOUD_SESSION_KEY } from "./lib/cloud.js";
+import { makeCloud, cloudReady, signupReady, CLOUD_SESSION_KEY } from "./lib/cloud.js";
 import { CLOUD } from "./lib/cloudConfig.js";
 import { checkEmail } from "./lib/emailCheck.js";
 import { citedUrls, pageVerdict, pageSummary, wordCount, PAGE_TTL_MS } from "./lib/pageText.js";
@@ -372,7 +372,8 @@ const cloud = makeCloud(CLOUD, {
 // citoSignup so Remove can still unsubscribe after the address is cleared.
 const SIGNUP_SENT_KEY = "citoSignupSent";
 async function syncSignup() {
-  if (!cloudOn()) return { ok: true, sent: false, reason: "off" };
+  // Only the server is needed for this, not accounts (1.1.5).
+  if (!signupReady(CLOUD)) return { ok: true, sent: false, reason: "off" };
   const got = await chrome.storage.local.get(["citoSignup", SIGNUP_SENT_KEY]);
   const want = got.citoSignup && got.citoSignup.email && got.citoSignup.consent ? got.citoSignup.email : "";
   const sent = got[SIGNUP_SENT_KEY] || null;
