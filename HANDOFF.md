@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.5
+Current version: 1.1.6
 
 Last updated: 6 December 2026
 
@@ -36,7 +36,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.5 (email for updates needs only the server). No zip built for it yet. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed |
+| Version | 1.1.6 (bigger throwaway-mail blocklist; server: mail-server check). No zip built for 1.1.5 or 1.1.6 yet. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed |
 | Branch | `feat/brand-product-segments`, PR #42 to `master`. Contains 1.0.9 to 1.1.4 with `master`'s 1.0.10 merged in |
 | PR #42 | Open, one commit on top of `master` (squashed on 4 Dec 2026). Do not merge without the owner's yes. Read its checks before relying on it |
 | Unit tests | 140 files without a browser passed on 1.1.4 (4 Dec 2026). 141 pass with `handoff-check` added |
@@ -88,6 +88,15 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-07 · 1.1.6 · agent session (sign-up guards)
+- Asked by the owner: stop temp-mail and spam sign-ups. Of four options offered, the owner chose two. **Not chosen:** a confirm-your-email step (double opt-in), and a per-connection rate limit (built, then removed at the owner's word before commit: "remove this for now").
+- **Changed:**
+  - The throwaway-mail list is now the open disposable-email-domains list (CC0, 10,520 domains on 6 Dec 2026) plus the hand-picked set, in `src/lib/disposableDomains.js` and an identical `server/lib/disposableDomains.js` (the server deploys from `server/` alone). `node scripts/update-disposable.mjs` refreshes both; it never lets a big provider (gmail.com, outlook.com…) onto the list and refuses a list under 1,000 domains. A known slip like `gmial.com` (on the list too) still gets "did you mean gmail.com" first.
+  - Server: a domain whose MX hosts sit under a listed domain is refused (`reason: "disposable-mx"`): new throwaway domains often reuse the same mail servers. Uses `isListedDomain` (list only, no word guessing, so anti-spam companies' servers pass).
+- Checked on the services (7 Dec): the first real welcome mail reached the owner's Gmail inbox; SPF, DKIM and DMARC all PASS; logo, hero and footer address show; both List-Unsubscribe headers present. The owner unsubscribed through the email's link and Supabase recorded it. Gmail's own Unsubscribe button isn't shown yet (normal for a new sender).
+- Files: `src/lib/emailCheck.js`, `server/lib/emailCheck.js`, `src/lib/disposableDomains.js`, `server/lib/disposableDomains.js`, `scripts/update-disposable.mjs`, `server/api/subscribe.js`, `server/README.md`, `test/signup-guards.test.mjs`, `.github/workflows/tests.yml`, version files, `HANDOFF.md`.
+- Tested: new `signup-guards` (fails on the old code), `email-check`, `server-api`, `server-mail`, `cloud`, `build-store`, `build-id`. Not run: browser tests (CI runs them; the welcome-screen check of "did you mean" is among them).
 
 ### 2026-12-06 · no version · agent session (privacy policy)
 - Asked by the owner: draft the privacy policy change for collecting email addresses. A draft for the owner to read; not published anywhere.

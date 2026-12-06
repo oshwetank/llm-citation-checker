@@ -4,24 +4,34 @@
  * identical by a test), plus one only a server can make: does the domain
  * take mail at all (an MX lookup). Returns a token the extension keeps, so
  * the same person, and only they, can unsubscribe.
+ *
+ * 1.1.6: refuses a domain whose mail servers belong to a throwaway service
+ * (new throwaway domains often reuse the same servers).
  */
 import { handler, send, readJson } from "../lib/http.js";
 import { rest } from "../lib/supabase.js";
 import { deps } from "../lib/deps.js";
-import { checkEmail } from "../lib/emailCheck.js";
+import { checkEmail, isListedDomain, EMAIL_MESSAGES } from "../lib/emailCheck.js";
 import { findSubscriber } from "../lib/subscribers.js";
 import * as mailer from "../lib/mailer.js";
 import { mailConfigured, compose } from "../lib/mailer.js";
 
-export async function domainTakesMail(domain) {
+/**
+ * The domain's mail servers. status "none": it clearly takes no mail;
+ * "unknown": the lookup was slow or broken, so the address is let through
+ * rather than turn a real person away.
+ */
+export async function mailServers(domain) {
   try {
     const mx = await Promise.race([deps.resolveMx(domain), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "ETIMEOUT" })), 4000))]);
-    return Array.isArray(mx) && mx.length > 0 ? true : false;
+    return Array.isArray(mx) && mx.length > 0 ? { status: "ok", hosts: mx.map((m) => String(m.exchange || "")) } : { status: "none", hosts: [] };
   } catch (e) {
-    // Only a clear "no such domain / no mail here" refuses; a slow or broken
-    // lookup lets the address through rather than turn a real person away.
-    return e && (e.code === "ENOTFOUND" || e.code === "ENODATA") ? false : true;
+    return { status: e && (e.code === "ENOTFOUND" || e.code === "ENODATA") ? "none" : "unknown", hosts: [] };
   }
+}
+
+export async function domainTakesMail(domain) {
+  return (await mailServers(domain)).status !== "none";
 }
 
 export default handler("POST", async (req, res) => {
@@ -30,7 +40,9 @@ export default handler("POST", async (req, res) => {
   const r = checkEmail(body.email);
   if (!r.ok) return send(res, 400, { error: r.message, reason: r.reason });
   const domain = r.email.split("@")[1];
-  if (!(await domainTakesMail(domain))) return send(res, 400, { error: `${domain} doesn't receive email. Check the spelling?`, reason: "no-mx" });
+  const mail = await mailServers(domain);
+  if (mail.status === "none") return send(res, 400, { error: `${domain} doesn't receive email. Check the spelling?`, reason: "no-mx" });
+  if (mail.hosts.some(isListedDomain)) return send(res, 400, { error: EMAIL_MESSAGES.disposable, reason: "disposable-mx" });
   const existing = await findSubscriber(r.email);
   const active = !!(existing && existing.consent && !existing.unsubscribed_at);
   // A repeat subscribe keeps the token, so the unsubscribe link in the

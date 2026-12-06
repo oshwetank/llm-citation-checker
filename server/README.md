@@ -11,7 +11,7 @@ The extension works without it. Until `src/lib/cloudConfig.js` is filled in:
 
 | Endpoint | Who | What |
 |---|---|---|
-| `POST /api/subscribe` | anyone | Takes an email for update news. Checks the address shape, refuses burner inboxes, and checks the domain has an MX record. Returns an unsubscribe token. |
+| `POST /api/subscribe` | anyone | Takes an email for update news. Checks the address shape, refuses burner inboxes (about 10,000 domains, `lib/disposableDomains.js`), checks the domain has an MX record and that its mail servers don't belong to a throwaway service. Returns an unsubscribe token. |
 | `POST /api/unsubscribe` | holder of the token | Stops update news. |
 | `GET/POST /api/profile` | signed in | Reads or sets the display name shown on shared campaigns. |
 | `POST /api/share` | signed in | Starts a share and returns a 10-character code plus a one-time upload address. The extension uploads the file straight to storage, then confirms with `?done=1`. |
