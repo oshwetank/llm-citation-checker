@@ -1,0 +1,1 @@
+{{ .Token }} is your CitoSkeleton sign-in code

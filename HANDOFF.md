@@ -4,7 +4,7 @@
 
 Current version: 1.1.4
 
-Last updated: 4 December 2026
+Last updated: 6 December 2026
 
 ## How to update this file
 
@@ -89,6 +89,39 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-06 · no version · agent session (sending)
+- Asked by the owner: finish the email setup. Built the sending side the audit above listed as missing. No extension code changed, so no version bump. Branch `claude/email-sending`, on top of `claude/blissful-fermat-55pbzz`. Not committed or pushed: the owner hasn't asked.
+- **Built:**
+  - `GET/POST /u` (`api/u.js`, rewritten from `/u` in the new `server/vercel.json`). A GET shows the address and one button, and changes nothing, because mail scanners open links. A POST unsubscribes: the button gets a page; the inbox's `List-Unsubscribe=One-Click` (RFC 8058) gets a plain 200. A locked-down page (CSP `default-src 'none'`, no referrer, noindex), same shell as the emails (`email/pages.js`).
+  - Token check shared by `/u` and `POST /api/unsubscribe` (`lib/subscribers.js`): the row is read by email and the token compared in constant time, rather than filtered in the database.
+  - `lib/mailer.js`: Resend over `fetch`, behind `deps`; refuses a message without both HTML and text parts; sends the `List-Unsubscribe` headers `render()` returns.
+  - Welcome mail after `/api/subscribe`, once per consent (`welcome_sent_at`, claimed before sending so two requests can't both send; a failed send gives the claim back). A failed send never fails the subscription. **Changed:** a repeat subscribe now keeps the existing token instead of minting a new one, so the link in a welcome mail already sent keeps working; someone who unsubscribed and signs up again gets a new token and a new welcome.
+  - `POST /api/send-update`, owner only (`SEND_ADMIN_KEY`, 24+ characters, constant-time compare). Dry run unless `"dryRun": false`. `testTo` or `all`; `all` goes to `consent = true and unsubscribed_at is null` only, in batches of 50 with an idempotency key, each with the person's own link. One `mail_log` row per send: template, subject, counts. No addresses or bodies.
+  - `POST /api/mail-events`: Resend's webhook, Svix signature checked by hand with `node:crypto` (5-minute window). Hard bounce or complaint unsubscribes the address; a temporary bounce doesn't.
+  - `supabase/schema.sql`: `welcome_sent_at` and `mail_log`, both `if not exists`. **Not run on Supabase yet**: the owner sees the SQL first. Subscribing keeps working before it runs (the welcome is skipped or fails quietly).
+- Owner's choices on 6 Dec 2026 (see Owner decisions): Resend, a new domain with `mail.` subdomain for sending, a reply-to on the main domain. Not given yet: the postal address for the footer, the exact From address. DNS is still at the registrar; the owner may move it to Cloudflare later, and the records must be copied there before switching.
+- Files: `server/api/u.js`, `send-update.js`, `mail-events.js`, `subscribe.js`, `unsubscribe.js`, `server/lib/mailer.js`, `subscribers.js`, `server/email/pages.js`, `server/vercel.json`, `server/supabase/schema.sql`, `server/README.md`, `test/server-mail.test.mjs`, `.github/workflows/tests.yml`, `HANDOFF.md`.
+- Tested: new `server-mail` passes (unsubscribe page, one-click, welcome once/again after re-consent/failed send, send-update auth, dry run, batches with one failing, mail_log, webhook signature and replay); it fails on the old `subscribe.js`/`unsubscribe.js`. `server-api`, `email-templates`, `handoff-check` pass. `server/email/built` unchanged (no template changed). Not run: the browser suite (no extension change), anything on Vercel, Supabase or Resend, any real inbox. Not verified: that Vercel hands `/api/mail-events` the raw body (see `server/README.md`).
+- **Changed on the services (6 Dec, with the owner):**
+  - Resend: the `mail.` sending subdomain added (region ap-northeast-1, manual DNS, receiving off). Status **Pending** until the domain's move to Cloudflare nameservers finishes.
+  - Cloudflare DNS: Resend's DKIM TXT (`resend._domainkey.mail`) and two CNAMEs (`rsend.mail`, `send.mail`), all DNS-only. Email Routing turned on so replies to the reply-to address reach the owner: it added Cloudflare's MX, DKIM and root SPF (`include:_spf.mx.cloudflare.net ~all`); the old null MX and root `v=spf1 -all` were deleted for it. Root DMARC `p=reject` kept (sending passes through the subdomain's aligned DKIM).
+  - Supabase: custom SMTP on (Resend, port 465, sender on the `mail.` subdomain). The key was pasted by the owner, never seen here. Email rate limit now Supabase's 30/hour default for custom SMTP.
+  - Not done yet: Vercel project, sign-in templates in Supabase (need the deployment address for pictures), running the new SQL, Supabase Site URL, rate limit.
+- Left open: the rest of Phase 2 above, and Phase 4 (real-inbox checks). Open problem 9 updated.
+
+### 2026-12-06 · no version · agent session
+- Asked by the owner: how much of the email setup is left, and a professional enterprise-style email format with unsubscribe, images and footer. An audit of the live Supabase project and the Vercel team (read-only) plus new email templates. No extension code changed, so no version bump.
+- **Audit, what the Supabase project (`citoskeleton`, healthy) and Vercel showed on 6 Dec 2026:**
+  - Done: the schema is applied (`subscribers`, `profiles`, `shared_campaigns`, private bucket `shares` at 25 MB). All three tables and `auth.users` are empty.
+  - **Sign-in cannot work yet.** The extension calls `/otp` with `create_user: true` (`src/lib/cloud.js`), so a first-time person is sent Supabase's **Confirm signup** email and everyone after gets **Magic link**. Both are still Supabase's defaults: a link, no `{{ .Token }}`. The extension asks for the 6-digit code. `server/README.md` only named Magic link; fixed.
+  - No custom SMTP (`smtp_host` empty): the built-in sender, with `rate_limit_email_sent` at 2 an hour. Site URL is still `http://localhost:3000`.
+  - Nothing deployed on Vercel: the team's two projects are unrelated to `server/`. `cloudConfig.js` is empty, so the extension sends nothing.
+  - Sending was never built: no welcome email, no way to send an update, and no page behind an unsubscribe link (only `POST /api/unsubscribe` with email and token).
+- **Built:** `server/email/` (`layout.js` shell, `templates.js` with `signInCode`, `welcome`, `update`, `render()`, `headers()`), `samples.js` (made-up values), `built/` (sample build), `server/public/email/logo.png` and `hero.jpg` (22 KB, generated; served by Vercel), `scripts/build-email.mjs`. Marketing mail can't be built without an https unsubscribe link and a postal address; it returns the one-click `List-Unsubscribe` headers. The sign-in code mail has no unsubscribe on purpose.
+- **Left for the next session (not built):** `GET /u` page and one-click POST for the unsubscribe link, sending `welcome` after `/api/subscribe`, an owner-only send for updates, bounce and complaint handling, the sender domain's DNS, custom SMTP, the two templates pasted into Supabase, the Vercel project and env vars. `server/README.md` "Email" says the same.
+- Files: `server/email/*`, `server/public/email/*`, `scripts/build-email.mjs`, `server/README.md`, `test/email-templates.test.mjs`, `.github/workflows/tests.yml`, `.gitignore`, `HANDOFF.md`.
+- Tested: new `email-templates` (56 checks) passes; `server-api`, `email-check`, `cloud`, `build-store`, `handoff-check` pass. Looked at the welcome, update and sign-in mails in Chromium: light and dark, 720 px and 390 px. Not tested: Outlook, Gmail, Apple Mail or any real inbox (nothing was sent), spam score, the VML button. Nothing was changed in Supabase or Vercel.
+
 ### 2026-12-04 · no version · agent session
 - This file rewritten at the top. `AGENTS.md`, pointers for each tool, `scripts/check-handoff.mjs`, a pre-commit hook and a CI job make updating it part of every change. Asked by the owner.
 - Real brand names from a client run had been committed in test examples and comments (8 files), against rule 1. Replaced with made-up names; the branch was squashed into one commit and force-pushed, and the repository made private, as the owner asked.
@@ -130,6 +163,7 @@ Newest first. Format:
 | 2026-12-03 | Stronger models plan and audit; cheaper models write code |
 | 2026-12-04 | This file is updated on every change, by any agent or tool |
 | 2026-12-04 | The repository is private |
+| 2026-12-06 | Email: send with Resend, from a `mail.` subdomain of a domain bought for the product; replies go to an inbox on the main domain. No mail to anyone but the owner's own addresses until the owner says so |
 
 ## Open problems
 
@@ -141,6 +175,7 @@ Newest first. Format:
 6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.
+9. **Accounts and update emails are not switched on.** Sign-in cannot work until the Confirm signup and Magic link templates carry the code, and nothing is deployed. The sending code is written (6 Dec, "sending" entry) but needs the sender domain verified in Resend, the env vars in `server/README.md`, the SQL re-run, and the footer's postal address from the owner. See `server/README.md` "Email".
 
 Older problems and their evidence: "Open problems, in priority order" below, written at 0.45. Check whether each still applies.
 
