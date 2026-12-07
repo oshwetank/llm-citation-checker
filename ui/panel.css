@@ -5757,7 +5757,7 @@ mark.db-hit { padding: 0 1px; border-radius: 3px; background: var(--db-hit-bg); 
 .cp-name { display: flex; flex-direction: column; min-width: 0; }
 .cp-name h1 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; color: var(--fg-primary); text-wrap: balance; }
 .cp-sub { font-size: 12px; color: var(--fg-secondary); }
-.cp-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cp-btn { height: 33px; padding: 0 12px; font-size: 13px; }
 .cp-head:not(.live) .cp-live, .cp-head.live .cp-run, .cp-head.paused .cp-pause, .cp-head:not(.paused) .cp-resume { display: none; }
 .cp-head > .status-msg:empty { display: none; }
@@ -7426,9 +7426,11 @@ html[data-motion="on"] .ask-dots i:nth-child(3) { animation-delay: 0.3s; }
 .cp-menu > button { justify-content: flex-start; text-align: start; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; }
 .cp-menu > button:hover, .cp-menu > button:focus-visible { background: var(--tile-bg, rgba(127,127,127,.12)); }
 .cp-menu .cp-menu-sub { display: block; font-size: 11px; color: var(--fg-muted); font-weight: 400; }
-.cp-split { display: inline-flex; }
-.cp-split > .cp-run:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
-.cp-split > .cp-caret { border-start-start-radius: 0; border-end-start-radius: 0; padding-inline: 8px; border-inline-start: 1px solid rgba(255,255,255,.35); }
+/* Run and its ▾ are two buttons with a gap between them (1.1.5, asked: "there should be space between them"). */
+.cp-split { display: inline-flex; align-items: center; gap: 6px; }
+.cp-caret { inline-size: 33px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; }
+.cp-caret svg { inline-size: 14px; block-size: 14px; transition: transform .15s ease; }
+.cp-caret[aria-expanded="true"] svg { transform: rotate(180deg); }
 .cp-queued { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl, 8px); background: var(--tile-bg, rgba(127,127,127,.1)); font-size: 13px; }
 .cv-runpick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cv-delta.up { color: var(--green-fg, #15803d); }
@@ -7720,8 +7722,7 @@ body.tab .app-content { min-height: calc(100vh - 80px); }
 .cp-pick-trash { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line-soft, #f1efe9); font-size: 13px; }
 .cp-pick-trash-name { flex: 1; display: flex; flex-direction: column; }
 .cp-name-pick { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.cp-title .cp-missing { margin: 0 0 0 auto; padding: 4px 4px 4px 12px; }
-.cp-title .cp-missing + .cp-actions { margin-inline-start: 0; }
+.cp-title .cp-missing { order: 3; flex: 1 1 100%; margin: 0; padding: 4px 4px 4px 12px; }
 .loader-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .loader-bar { flex: 1 1 200px; max-width: 360px; height: 8px; border-radius: 4px; background: var(--accent-subtle, #eceaf9); overflow: hidden; }
 .loader-bar > span { display: block; height: 100%; background: var(--accent, #4338ca); }
@@ -7752,3 +7753,7 @@ details.loader-more > summary { cursor: pointer; color: var(--fg-secondary); min
 .cito-link { font: inherit; text-align: left; border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; overflow-wrap: anywhere; }
 
 ::highlight(cito-product) { background-color: var(--accent); color: var(--accent-fg); }
+
+/* 1.1.5: the missing-answers note closes with x. */
+.cp-missing-x { border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; opacity: .7; }
+.cp-missing-x:hover { opacity: 1; background: rgba(0, 0, 0, .06); }

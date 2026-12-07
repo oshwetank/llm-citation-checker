@@ -100,8 +100,34 @@ try {
   {
     const h = await head();
     check("the campaign opens on its header", !!h);
-    check("it offers Start run, and no Pause, Resume or Stop", h && h.shown.join("|") === "Start run|▾|⋯" && !h.live, h && h.shown.join("|"));
+    check("it offers Start run, and no Pause, Resume or Stop", h && h.shown.join("|") === "Start run||⋯" && !h.live, h && h.shown.join("|"));
     check("the service worker has no run going", !(await status()).running);
+  }
+
+  console.log("\nThe Run ▾ and ⋯ menus open wide enough for their items (1.1.7)");
+  {
+    // 1.1.4 to 1.1.6: layout.css gave everything under .cp-head min-width: 0
+    // and loads last, so it beat the menu's min-inline-size. The menu shrank
+    // to its one button (33 px) and "Run signed out" ran out of the box.
+    // Measured from the page, in a window as narrow as the owner's (1363).
+    await page.setViewportSize({ width: 1363, height: 700 });
+    for (const [label, trigger] of [["Run ▾", "#cpHead .cp-caret"], ["⋯", "#cpHead .cp-more"]]) {
+      await page.click(trigger);
+      await page.waitForTimeout(250);
+      const m = await page.evaluate((sel) => {
+        const menu = document.querySelector(sel).closest(".cp-menu-wrap").querySelector(".cp-menu");
+        const r = menu.getBoundingClientRect();
+        const items = [...menu.querySelectorAll("button")].map((b) => ({ over: b.scrollWidth > b.clientWidth + 1, out: b.getBoundingClientRect().right > r.right + 1 || b.getBoundingClientRect().left < r.left - 1 }));
+        return { shown: !menu.hidden, w: Math.round(r.width), left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, items };
+      }, trigger);
+      check(`${label}: the menu opens and is at least 190 px wide`, m.shown && m.w >= 190, JSON.stringify(m));
+      check(`${label}: it sits inside the window`, m.left >= 0 && m.right <= m.vw, JSON.stringify(m));
+      check(`${label}: no item's text runs out of the menu`, m.items.length > 0 && m.items.every((i) => !i.over && !i.out), JSON.stringify(m.items));
+      await page.keyboard.press("Escape");
+      await page.mouse.click(5, 5);
+      await page.waitForTimeout(150);
+    }
+    await page.setViewportSize({ width: 1400, height: 1000 });
   }
 
   console.log("\nStart run: the confirm, the sign-in check, then a real run");
@@ -185,7 +211,7 @@ try {
     const s = await waitFor(async () => { const x = await status(); return x && !x.running ? x : null; }, 8000);
     check("Stop ends the run in the service worker", !!s);
     const h = await waitFor(async () => { const x = await head(); return x && !x.live ? x : null; }, 4000);
-    check("the header offers Run again, no live controls", !!h && h.shown.join("|") === "Run again|▾|⋯", h && h.shown.join("|"));
+    check("the header offers Run again, no live controls", !!h && h.shown.join("|") === "Run again||⋯", h && h.shown.join("|"));
     const runs = await ask({ type: "geo-run-list", profileId });
     check("the run is recorded as stopped", runs && runs.ok && runs.runs.length === 1 && runs.runs[0].status === "stopped", JSON.stringify(runs && runs.runs).slice(0, 200));
     await page.waitForTimeout(1500);
@@ -237,7 +263,7 @@ try {
       const c = document.querySelector(".app-content");
       return { run: !!h?.querySelector(".cp-run"), shown: h ? [...h.querySelectorAll(".cp-actions button:not(.ho-wrap button):not(.cp-menu button)")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.textContent) : [], wide: c.scrollWidth - c.clientWidth };
     });
-    check("the header and its actions are there", r.run && r.shown.join("|") === "Run again|▾|⋯", r.shown.join("|"));
+    check("the header and its actions are there", r.run && r.shown.join("|") === "Run again||⋯", r.shown.join("|"));
     check("and fit the popup", r.wide <= 0, `${r.wide}px too wide`);
     await pop.close();
   }

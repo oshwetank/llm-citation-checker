@@ -131,6 +131,29 @@ try {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   check("keyboard focus shows it too", await page.waitForSelector(".app-tooltip.show", { timeout: 1000 }).then(() => true).catch(() => false));
+
+  // Only definitions explain themselves (1.1.6): a header or the sidebar never pops up its whole text.
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.mouse.move(700, 900);
+  await page.waitForTimeout(400);
+  for (const [label, sel] of [["the campaign header", ".cdash .cd-h1"], ["a sidebar menu item", ".cdash .cd-navi:not(.on)"]]) {
+    const el = page.locator(sel).last();
+    if (!(await el.count())) { check(`${label} is on the page`, false); continue; }
+    await el.hover();
+    await page.waitForTimeout(1500);
+    const tip = await page.evaluate(() => document.querySelector(".app-tooltip.show")?.textContent || "");
+    check(`hovering ${label} shows no tooltip`, !tip, tip.slice(0, 60));
+    await page.mouse.move(700, 900);
+    await page.waitForTimeout(300);
+  }
+  // The sidebar folds away once the pointer leaves, even after a click inside it (not pinned).
+  await page.locator(".cdash .cd-navi").nth(1).click();
+  await page.mouse.move(900, 500);
+  await page.waitForTimeout(600);
+  const sideW = await page.evaluate(() => Math.round(document.querySelector(".cdash .cd-sidein")?.getBoundingClientRect().width || 0));
+  const pinned = await page.evaluate(() => document.querySelector(".cdash")?.classList.contains("pinned"));
+  check("the unpinned sidebar folds away when the pointer leaves", pinned || sideW <= 80, `${sideW}px pinned=${pinned}`);
   check("no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
 } finally {
   await context.close();
