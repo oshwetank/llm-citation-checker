@@ -194,6 +194,7 @@ try {
         first: cards[0], cards,
         name: head?.querySelector("h1")?.textContent || "",
         sub: head?.querySelector(".cp-sub")?.textContent || "",
+        caret: head?.querySelector(".cp-caret")?.getAttribute("aria-label") || "",
         btns,
         beside: !!(name && acts) && acts.left > name.right && Math.abs(acts.top - name.top) < 30,
         filters: head ? ["#cbRun", ".cb-engs", ".brand-picker"].every((q) => head.querySelector(`#cpFilters ${q}`)) : false,
@@ -207,7 +208,7 @@ try {
     check("named, with what it covers", h.name === "Board Test" && /\d+ prompts × 2 engines/.test(h.sub) && /last run/.test(h.sub), `${h.name} — ${h.sub}`);
     // 0.80.0: one Run (signed out under its arrow), everything else under ⋯.
     // 1.0.8: tested at popup width, where they wrap under the name.
-    check("Run again, its arrow and ⋯", h.btns.join("|") === "Run again|▾|⋯", `${h.btns.join("|")} beside=${h.beside}`);
+    check("Run again, its arrow and ⋯", h.btns.join("|") === "Run again||⋯" && h.caret === "More ways to run", `${h.btns.join("|")} beside=${h.beside}`);
     const menu = await page.evaluate(() => [...document.querySelectorAll("#cpHead .cp-more-menu .cp-menu button")].map((b) => b.textContent));
     check("⋯ holds Edit setup, Export…, Share campaign… and Delete campaign", menu.join("|") === "Edit setup|Export…|Share campaign…|Delete campaign", menu.join("|"));
     check("the arrow holds Run signed out", await page.evaluate(() => /^Run signed out/.test(document.querySelector("#cpHead .cp-run-menu .cp-menu button")?.textContent || "")));

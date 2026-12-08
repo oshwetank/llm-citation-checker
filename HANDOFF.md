@@ -2,9 +2,9 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.6
+Current version: 1.1.7
 
-Last updated: 6 December 2026
+Last updated: 7 December 2026
 
 ## How to update this file
 
@@ -36,10 +36,10 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.6 (bigger throwaway-mail blocklist; server: mail-server check). No zip built for 1.1.5 or 1.1.6 yet. The owner has `citoskeleton-1.1.4-chrome.zip`, built before the test-example names were changed |
-| Branch | `feat/brand-product-segments`, PR #42 to `master`. Contains 1.0.9 to 1.1.4 with `master`'s 1.0.10 merged in |
-| PR #42 | Open, one commit on top of `master` (squashed on 4 Dec 2026). Do not merge without the owner's yes. Read its checks before relying on it |
-| Unit tests | 140 files without a browser passed on 1.1.4 (4 Dec 2026). 141 pass with `handoff-check` added |
+| Version | 1.1.7: 1.1.6's sign-up guards plus two earlier UI branches that never reached `master` (see its change-log entry). The owner's 1.1.6 had the Run ▾ menu clipped. Zip: `citoskeleton-1.1.7-chrome.zip` (built 7 Dec 2026 with `CITO_API_BASE` unset, so the email form is off in it unless the owner gives the server address). The owner has `citoskeleton-1.1.4-chrome.zip` too |
+| Branch | `claude/fervent-fermi-7hu4og`, `master` (1.1.6) with `claude/inspiring-mendel-hearxp` merged and `claude/eager-davinci-v7eprz` applied. Not committed yet: the owner hasn't asked (rule 7) |
+| PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
+| Unit tests | 145 files without a browser pass on 1.1.7 (7 Dec 2026, every `test/*.test.mjs` that doesn't launch Chromium), `handoff-check` included |
 | Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
 | Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there). Both pass in CI |
 | Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it. The store zip never takes it from disk (1.1.5) |
@@ -66,6 +66,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Brand and Product segments | `src/lib/productMentions.js` |
 | Branded or informational prompt | `src/lib/promptType.js` |
 | Campaign numbers | `src/lib/geo.js`, `campaignDash.js`, `campaignBoard.js` |
+| Advanced filter (And/Or rules on the dashboard) | `src/lib/campaignDash.js` (`ADV_COLS`, `advMatch`, `advPass`, `R.adv`), its markup in `ui/campaignDashTemplate.js`, styles at the end of `ui/campaignDash.css` |
 | Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css` |
 | Analyze, Dashboard, setup, dialogs | `ui/panel.js`, `ui/panel.css`, `src/lib/analyzeView.js` |
 | Layout and type scale for every screen size | `ui/layout.css`, loaded last. Its tile grids come from `scripts/gen-tile-css.mjs`: change both together |
@@ -88,6 +89,16 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-07 · 1.1.7 · agent session (UI fixes that had not reached master)
+- Asked by the owner, with a screenshot: 1.1.6's campaign bar had the Run ▾ menu clipped ("Run signed out" running out of a 33 px box, an empty square beside it) and "there were multiple other UI issues which were fixed" earlier. **Cause of all of it:** two branches made on 4 Dec 2026 from 1.1.4, `claude/inspiring-mendel-hearxp` and `claude/eager-davinci-v7eprz`, were never merged, and `master`'s 1.1.6 (sign-up guards) came from a different line. Nothing in `master` had their fixes. The menu fault itself: `ui/layout.css` gives everything under `.cp-head` `min-width: 0`, which also removed the menus' own minimum width (measured: 33 px for Run ▾, 39 px for ⋯).
+- **Merged `claude/inspiring-mendel-hearxp`** (git merge; conflicts only in `HANDOFF.md` and `tests.yml`): menus keep their width (`layout.css`), Run and ▾ have a gap and chevron icons, campaign name has a bordered chevron button, the line under it is items with icons and a green/amber "captured" pill, Advanced filter replaces "More filters", answer-level filters run after the newest answer per prompt × engine is picked, plurals ("1 prompt"). Its change-log entry is below (dated 4 Dec).
+- **Applied `claude/eager-davinci-v7eprz`** (its diff, `HANDOFF.md` excluded; it was called 1.1.6 on its branch): tooltips only where they explain (`ui/tooltip.js`), the campaign sidebar folds away unless pinned and no longer pushes the page, the "many automated submissions" warning is removed, the "last run stopped with N to go" note closes with ×, less empty space on the campaign screen. Its notes are in the entry below, "2026-12-04 · 1.1.6 (branch eager-davinci, not master's 1.1.6)".
+- **Added** a check to `campaign-run-ui` (the Run ▾ and ⋯ menus at 1363 px: at least 190 px wide, inside the window, no item's text out of the box). It fails on 1.1.6's CSS in 3 checks (Run ▾ 33 px wide, text running out; ⋯ 39 px wide) and passes now.
+- Version 1.1.7 in `manifest.json`, `src/lib/build.js`, `ui/panel.html`.
+- Tested: 145 non-browser files pass. Browser, fresh profiles: `campaign-run-ui` (34 checks), `campaign-head-ui` (16), `campaign-board-ui` (46), `campaign-dash-ui` (27), `campaign-view-ui` (39), `campaign-switch-ui` (6), `campaign-share-ui` (22), `retry-missing` (9), `campaign-drilldown` (90), `tooltip-defs`, `campaign-adv-filter`. Looked at the campaign bar at 1363 px in Chromium: Run ▾ menu, hover tooltip. Not run: the rest of the browser suite (CI runs it), the dark theme, the popup window, zoom, the owner's real campaigns. The Run ▾ button still shows the tooltip "Run signed out" over the menu's own item: left as the earlier branch had it.
+- **CI fix (7 Dec):** the first push put `test/campaign-adv-filter.test.mjs` after the `; do` in `tests.yml`'s unit loop, so the job tried to run it as a command ("Permission denied", exit 126) and failed before any unit test ran. Moved into the list. Found from the job log; the local run didn't use `tests.yml`.
+- Left open: other branches I did not look into (`claude/privacy-email-policy` is about the privacy text only). Branches dated before Dec 2026 were squashed into `master` by earlier releases and not checked one by one.
 
 ### 2026-12-07 · 1.1.6 · agent session (sign-up guards)
 - Asked by the owner: stop temp-mail and spam sign-ups. Of four options offered, the owner chose two. **Not chosen:** a confirm-your-email step (double opt-in), and a per-connection rate limit (built, then removed at the owner's word before commit: "remove this for now").
@@ -140,6 +151,18 @@ Newest first. Format:
 - Files: `server/email/*`, `server/public/email/*`, `scripts/build-email.mjs`, `server/README.md`, `test/email-templates.test.mjs`, `.github/workflows/tests.yml`, `.gitignore`, `HANDOFF.md`.
 - Tested: new `email-templates` (56 checks) passes; `server-api`, `email-check`, `cloud`, `build-store`, `handoff-check` pass. Looked at the welcome, update and sign-in mails in Chromium: light and dark, 720 px and 390 px. Not tested: Outlook, Gmail, Apple Mail or any real inbox (nothing was sent), spam score, the VML button. Nothing was changed in Supabase or Vercel.
 
+### 2026-12-04 · no version (meant for 1.1.5) · agent session — merged in 1.1.7
+- **Menus drew one letter per line** (owner's screenshots): ⋯, Run's ▾ and the app bar's share menu. `ui/layout.css` sets `min-width: 0` on everything in the app bar and campaign bar; that also took the menus' own minimum width, so the absolutely placed menus shrank to one character. Popups get their width back there. Found by measuring in the panel: the ⋯ menu was 39 px wide.
+- **Run again and its arrow**: a 6 px gap, same height, chevron icon. The old rule that was meant to join them never matched (the arrow sits inside its menu wrapper).
+- **Campaign bar**: the arrow after the name is a bordered 26 px button with a chevron. The line under the name is separate items with an icon each (brand, prompts × engines, last run) and the "captured" link as a pill: green when complete, amber when not. Same translated strings as before.
+- **Advanced filter** replaces "More filters" (asked, with an enterprise SEO tool's screenshot as the model). And/Or, then rules of column · operator · value: Prompt, Tag, Prompt intent, Prompt type, Type of answer, Brand, Position of the brand in view, Cited domain. Applied with Apply; a rule without a value is left out.
+- **Bug found while testing it**: answer-level filters ran before "newest answer per prompt × engine" was picked, so excluding a newest answer brought back an older run's answer. They run after the pick now. This also affected the old "Type of answer" filter.
+- Plurals: "1 prompts", "1 answers didn't mention it", "1 answers in view".
+- Files: `ui/layout.css`, `ui/panel.css`, `ui/panel.js`, `ui/campaignDash.css`, `ui/campaignDashTemplate.js`, `src/lib/campaignDash.js`, new `test/campaign-adv-filter.test.mjs` and `test/campaign-head-ui.test.mjs` (both in `tests.yml`); `campaign-board-ui`, `campaign-run-ui` (the arrow is an icon now, so its text is empty) and `campaign-dash-fanmap` ("1 prompt") updated.
+- Tested: 138 unit files in CI's list pass. Browser: `campaign-head-ui` passes, and fails on 1.1.4 in 8 places. Also pass: `campaign-board-ui` 46, `campaign-dash-ui` 27, `campaign-view-ui` 39, `campaign-switch-ui` 6, `campaign-share-ui` 22, `campaign-run-ui` 28, `campaign-edit-ui` 19, `campaign-combined-ui` 21, `campaign-popup` 5, `app-header` 21, `screens-ui` 12, `theme-style` 22, `full-audit` 116, `i18n-ui` 15, `panel-refresh` 6. Screenshots at 1400 px and 760 px.
+- Not tested: the dark theme by eye, the popup window, zoom, the rest of the browser suite.
+- Left open: see Open problems 6 and 7.
+
 ### 2026-12-04 · no version · agent session
 - This file rewritten at the top. `AGENTS.md`, pointers for each tool, `scripts/check-handoff.mjs`, a pre-commit hook and a CI job make updating it part of every change. Asked by the owner.
 - Real brand names from a client run had been committed in test examples and comments (8 files), against rule 1. Replaced with made-up names; the branch was squashed into one commit and force-pushed, and the repository made private, as the owner asked.
@@ -191,6 +214,8 @@ Newest first. Format:
 3. **Campaign setup at 1024 px** clips tag pills. Long subreddit names break mid-word. Zoom 80 to 200% not tested.
 4. **One-word brands in table labels** (a brand that is also a word) can be missed, and some single-answer names are not brands.
 5. **Gemini:** about 4% of first sends do nothing; the retry handles them.
+6. **Advanced filter only filters answers.** The Branded / Informational counts and the pages built prompt by prompt (for example the fan-out map) don't follow its rules. Tag filters had the same limit already.
+7. **Console errors on the Campaigns tab:** about 328 "Executing inline event handler violates … Content Security Policy" errors per load. Also on `master` 1.1.4 (counted 4 Dec 2026). Cause not found.
 6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.
