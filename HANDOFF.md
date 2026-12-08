@@ -2,9 +2,9 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.7
+Current version: 1.1.8
 
-Last updated: 7 December 2026
+Last updated: 8 December 2026
 
 ## How to update this file
 
@@ -36,10 +36,10 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.7: 1.1.6's sign-up guards plus two earlier UI branches that never reached `master` (see its change-log entry). The owner's 1.1.6 had the Run ▾ menu clipped. Zip: `citoskeleton-1.1.7-chrome.zip` (built 7 Dec 2026 with `CITO_API_BASE` unset, so the email form is off in it unless the owner gives the server address). The owner has `citoskeleton-1.1.4-chrome.zip` too |
-| Branch | `claude/fervent-fermi-7hu4og`, `master` (1.1.6) with `claude/inspiring-mendel-hearxp` merged and `claude/eager-davinci-v7eprz` applied. Not committed yet: the owner hasn't asked (rule 7) |
+| Version | 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
+| Branch | `claude/privacy-email-policy` (PR #47), `master` 1.1.7 merged in. Open PRs left alone: #35 (a design doc from 21 Nov, nothing built) and #29 (0.85 accounts and sharing, against the owner's no-accounts decision of 6 Dec, conflicts in 10 files); both recommended for closing, not closed |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
-| Unit tests | 145 files without a browser pass on 1.1.7 (7 Dec 2026, every `test/*.test.mjs` that doesn't launch Chromium), `handoff-check` included |
+| Unit tests | 146 files without a browser pass on 1.1.8 (8 Dec 2026, every `test/*.test.mjs` that doesn't launch Chromium), `handoff-check` and `privacy-wording` included |
 | Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
 | Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there). Both pass in CI |
 | Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it. The store zip never takes it from disk (1.1.5) |
@@ -90,6 +90,22 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-08 · 1.1.8 · agent session (true wording about email and Google searches)
+- Asked by the owner: "fix and correct everything", check the campaign bar menus and earlier UI fixes, look at the other open PRs, take it live and merge.
+- **Campaign bar menus and earlier UI fixes:** already on `master` as 1.1.7 (PR #48, squash-merged 7 Dec after CI passed). Merged `master` into this branch; no conflicts.
+- **Fixed open problem 10 (in-app email wording):** `ui/welcome.js`, `ui/panel.html` and `ui/panel.js` said the address is never "passed to any other company" and "only the developer sees it". The database, hosting and sending services handle it. New text: never sold or used for anyone else's marketing; only the developer reads it; the services that store and send our emails handle it for us. The Settings note shown once an address is saved ("You'll hear about updates…") was not translated; it now goes through `tr()`. All three in `ui/i18n/{ar,es,fr,hi,pt-BR}.json`, translated by the agent (not checked by a native speaker). A text-only change to wording the owner asked to correct, so no mockup.
+- **Fixed open problem 11 (Google searches):** `store/LISTING.md` said the extension never reads the user's own Google searches, and `store/PRIVACY.md` named only four engines and said it reads nothing on any other site. Since 1.0.10, `watchOwnSearch()` in `src/content-iso.js` records the AI Overview on the first results page of the user's own web searches (with the search words, or a note that none showed), keeps it in the browser, skips private windows and stops while capture is paused. Both texts now say so; the policy's opening names Google's AI Mode and AI Overviews; the Web Store "Website content" answer mentions it. The policy now applies to 1.1.8, dated 8 Dec 2026.
+- Removed open problems 9 (email was "not switched on": it is, since 1.1.5/1.1.6, with sign-in off on purpose), 10 and 11. Added two small ones found while checking (Resend tracking, Gmail's unsubscribe button).
+- **Added** `test/privacy-wording.test.mjs` (in `tests.yml`): 37 checks; on the old code 41 of 47 fail (old wording present, new keys missing, listing and policy claims, policy version).
+- Version 1.1.8 in `manifest.json`, `src/lib/build.js`, `ui/panel.html`, README.
+- Files: `ui/welcome.js`, `ui/panel.html`, `ui/panel.js`, `ui/i18n/*.json`, `store/LISTING.md`, `store/PRIVACY.md`, `test/privacy-wording.test.mjs`, `src/background.js`, `test/campaign-run-ui.test.mjs`, `test/tour-once.test.mjs`, `.github/workflows/tests.yml`, `manifest.json`, `src/lib/build.js`, `README.md`, `HANDOFF.md`.
+- Tested: all 146 test files that don't launch a browser pass (8 Dec 2026), `handoff-check` and `privacy-wording` included; browser: `onboarding-ui` and `i18n-ui` pass. Not run: the rest of the browser suite (CI runs it), a look at the new text on screen in each language.
+- Left open: PRs #35 and #29 not merged (see Current state). The policy is not reviewed by a lawyer.
+- **CI fix (8 Dec), two browser tests failed on the first push:**
+  - `tour-once` still looked for the old wording ("never sold, shared"). Now checks "never sold" and "services that store and send our emails".
+  - `campaign-run-ui`, "The popup has the same controls": the popup showed Pause and Stop after the test had stopped the run. **A real bug, not chance:** `loader-stop` in `src/background.js` set `running = false` but saved that only after `syncGeoRun("stopped")` had written the run's record. A `loader-status` poll (the panel and popup send them all the time) or a capture in that gap called `restoreRunIfAny()`, read the saved state that still said "running", and started the run again. The same check failed once on PR #43 (6 Dec) with no cause found; this is very likely it. **Fixed:** the stopped state is saved at once, and `restoreRunIfAny()` doesn't resume if a Stop came while it was reading (`controlSeq`). **Test:** `campaign-run-ui` now sends Stop with six status polls at the same moment and checks the run stays stopped. On the old code it fails 3 runs of 3 with the CI symptom; with the fix it passes 3 of 3.
+  - Tested after the fix: `campaign-run-ui` (3 runs), `tour-once`, `retry-missing`, `limit-resume`, `capture-pause`, `upgrade-capture`, `campaign-combined-ui`, `campaign-switch-ui`, `concurrency-live`, `duplicate-capture`, `capture-attribution`, all pass. Not run: the rest of the browser suite (CI).
+
 ### 2026-12-07 · 1.1.7 · agent session (UI fixes that had not reached master)
 - Asked by the owner, with a screenshot: 1.1.6's campaign bar had the Run ▾ menu clipped ("Run signed out" running out of a 33 px box, an empty square beside it) and "there were multiple other UI issues which were fixed" earlier. **Cause of all of it:** two branches made on 4 Dec 2026 from 1.1.4, `claude/inspiring-mendel-hearxp` and `claude/eager-davinci-v7eprz`, were never merged, and `master`'s 1.1.6 (sign-up guards) came from a different line. Nothing in `master` had their fixes. The menu fault itself: `ui/layout.css` gives everything under `.cp-head` `min-width: 0`, which also removed the menus' own minimum width (measured: 33 px for Run ▾, 39 px for ⋯).
 - **Merged `claude/inspiring-mendel-hearxp`** (git merge; conflicts only in `HANDOFF.md` and `tests.yml`): menus keep their width (`layout.css`), Run and ▾ have a gap and chevron icons, campaign name has a bordered chevron button, the line under it is items with icons and a green/amber "captured" pill, Advanced filter replaces "More filters", answer-level filters run after the newest answer per prompt × engine is picked, plurals ("1 prompt"). Its change-log entry is below (dated 4 Dec).
@@ -108,6 +124,15 @@ Newest first. Format:
 - Checked on the services (7 Dec): the first real welcome mail reached the owner's Gmail inbox; SPF, DKIM and DMARC all PASS; logo, hero and footer address show; both List-Unsubscribe headers present. The owner unsubscribed through the email's link and Supabase recorded it. Gmail's own Unsubscribe button isn't shown yet (normal for a new sender).
 - Files: `src/lib/emailCheck.js`, `server/lib/emailCheck.js`, `src/lib/disposableDomains.js`, `server/lib/disposableDomains.js`, `scripts/update-disposable.mjs`, `server/api/subscribe.js`, `server/README.md`, `test/signup-guards.test.mjs`, `.github/workflows/tests.yml`, version files, `HANDOFF.md`.
 - Tested: new `signup-guards` (fails on the old code), `email-check`, `server-api`, `server-mail`, `cloud`, `build-store`, `build-id`. Not run: browser tests (CI runs them; the welcome-screen check of "did you mean" is among them).
+
+### 2026-12-06 · no version · agent session (privacy policy)
+- Asked by the owner: draft the privacy policy change for collecting email addresses. A draft for the owner to read; not published anywhere.
+- `store/PRIVACY.md` said nothing leaves the computer and that there is no server. Since 1.1.5 an email address given for updates is sent to the server (Supabase database in Mumbai, Vercel hosting, Resend sending). The policy now says so: what is kept, why, who handles it, the unsubscribe routes, retention, rights, and that the one item sent is the address. It applies to 1.1.5, dated 6 Dec 2026.
+- `store/LISTING.md`: the description ("sends no request of its own") and the "Personally identifiable information" answer for the Web Store form had the same untrue statements; both corrected.
+- Choices written into the policy that the owner should confirm: an unsubscribed address is kept, marked, until deletion is asked for (that is what the code does, there is no delete route); no tracking pixels of our own (true of the templates; Resend's own open and click tracking for the domain was NOT checked); deletion is by asking at the contact details, and `contact@` is not named because no mailbox was confirmed.
+- Found, not fixed (see Open problems 10 and 11): the in-app wording says the address is "never passed to any other company", and `store/LISTING.md` says the extension never reads the user's own Google searches, which 1.0.10 and 1.1 contradict.
+- Files: `store/PRIVACY.md`, `store/LISTING.md`, `HANDOFF.md`.
+- Tested: not applicable (text only); `handoff-check` unit test run. Not reviewed by a lawyer.
 
 ### 2026-12-06 · 1.1.5 · agent session (email-only signup)
 - Asked by the owner: collect email addresses only, for now. No sign-in, profiles or stored campaigns until there is a paid product and somewhere to keep campaign data.
@@ -219,7 +244,8 @@ Newest first. Format:
 6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.
-9. **Accounts and update emails are not switched on.** Sign-in cannot work until the Confirm signup and Magic link templates carry the code, and nothing is deployed. The sending code is written (6 Dec, "sending" entry) but needs the sender domain verified in Resend, the env vars in `server/README.md`, the SQL re-run, and the footer's postal address from the owner. See `server/README.md` "Email".
+9. **Resend's own open and click tracking** for `mail.citoskeleton.com` was not checked. The privacy policy says the emails carry no tracking pixels of our own; if Resend's tracking is on, the policy needs a line or the tracking turned off.
+10. **Gmail's one-click Unsubscribe button** isn't shown yet for our mail (normal for a new sender; both List-Unsubscribe headers are sent). Check again after a few sends.
 
 Older problems and their evidence: "Open problems, in priority order" below, written at 0.45. Check whether each still applies.
 

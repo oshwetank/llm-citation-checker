@@ -12043,11 +12043,11 @@ async function renderEmailSetting() {
   try { got = (await chrome.storage.local.get(SIGNUP_KEY))[SIGNUP_KEY] || null; } catch (_) { /* nothing kept */ }
   if (got && got.email) {
     input.value = got.email;
-    state.textContent = "You'll hear about updates and offers at this address. Only the developer sees it; it's never shared.";
+    state.textContent = tr("You'll hear about updates and offers at this address. Only the developer reads it; the services that store and send our emails handle it for us. Never sold.");
     rm.hidden = false;
   } else {
     input.value = "";
-    state.textContent = tr(got && got.skipped ? "Not given. Without it you won't hear about new features and fixes." : "Only for news about CitoSkeleton's updates and offers. Never shared with anyone else.");
+    state.textContent = tr(got && got.skipped ? "Not given. Without it you won't hear about new features and fixes." : "Only for news about CitoSkeleton's updates and offers. Never sold or used for anyone else's marketing.");
     rm.hidden = true;
   }
   msg.textContent = "";

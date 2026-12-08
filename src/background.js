@@ -1755,9 +1755,11 @@ let restoring = null;
 function restoreRunIfAny() {
   if (loader.running) return Promise.resolve();
   if (!restoring) {
+    // A Stop while the saved state was being read wins (1.1.8).
+    const seq = loader.controlSeq || 0;
     restoring = (async () => {
       const snap = await loadPersistedLoaderState();
-      if (snap && snap.running && !loader.running) await resumeFromSnapshot(snap);
+      if (snap && snap.running && !loader.running && (loader.controlSeq || 0) === seq) await resumeFromSnapshot(snap);
     })().finally(() => { restoring = null; });
   }
   return restoring;
@@ -5185,6 +5187,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           }
           loader.running = false;
           setLoaderPaused(false);
+          // Saved at once (1.1.8): until it is, the saved state still says
+          // "running", and a status poll or a capture in that gap (while
+          // syncGeoRun below writes) took it for a run a dead worker left
+          // behind and started it again (restoreRunIfAny).
+          await persistLoaderState();
           // "stopped" here, not "done" — deliberately no badge/notification:
           // the user just clicked Stop, they're already right there.
           await syncGeoRun("stopped");

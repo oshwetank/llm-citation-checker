@@ -21,6 +21,10 @@ device unless you choose to share that campaign: the AI runs on your computer.
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.1.8** (8 December 2026): **What the extension says about your email and Google searches is now accurate.**
+>   - **Email wording** in the welcome guide and Settings no longer says only the developer ever handles the address: the services that store and send the emails handle it too. It is never sold or used for anyone else's marketing.
+>   - **Privacy policy and store listing** now say what CitoSkeleton does with the email address, and that it reads the AI Overview on your own Google searches (kept on your computer, not in private windows, stopped by pausing capture).
+>   - **Stop stays stopped.** A run could start again by itself just after you pressed Stop, if the panel checked on it at that moment.
 > - **1.1.7** (7 December 2026): **The campaign bar's menus and the earlier screen fixes are back.**
 >   - **Run ▾ and ⋯ open as proper menus.** In 1.1.6 the Run ▾ menu was squeezed to the width of its one button, so "Run signed out" ran out of the box.
 >   - **Campaign bar:** a gap between Run and its ▾, chevron icons, a bordered button after the campaign name, and the line under it as items with icons (brand, prompts × engines, last run) with a green or amber "captured" pill.
