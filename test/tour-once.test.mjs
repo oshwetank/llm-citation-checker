@@ -78,7 +78,7 @@ try {
   check("light on words: under 40 per step", steps.every((s) => s.words < 40), steps.map((s) => s.words).join(","));
 
   console.log("\nthe email step");
-  check("then the email, with what it's used for", await w.evaluate(() => !!document.getElementById("wlEmail") && /never sold, shared/i.test(document.getElementById("wlPrivacy")?.textContent || "")));
+  check("then the email, with what it's used for", await w.evaluate(() => !!document.getElementById("wlEmail") && /never sold/i.test(document.getElementById("wlPrivacy")?.textContent || "") && /services that store and send our emails/i.test(document.getElementById("wlPrivacy")?.textContent || "")));
   const tryEmail = async (e) => { await w.fill("#wlEmail", e); await w.click("#wlSend"); await w.waitForTimeout(250); return w.evaluate(() => ({ text: document.getElementById("wlMsg")?.textContent || "", cls: document.getElementById("wlMsg")?.className || "" })); };
   const junk = await tryEmail("lol random text");
   check("random text is refused", /doesn't look like an email/.test(junk.text) && /bad/.test(junk.cls), JSON.stringify(junk));

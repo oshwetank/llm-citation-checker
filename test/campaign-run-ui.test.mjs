@@ -242,8 +242,17 @@ try {
     check("Retry starts a run of just those prompts", s && s.total === 2, JSON.stringify(s && { total: s.total, running: s.running }));
     const runs = await ask({ type: "geo-run-list", profileId });
     check("into the same campaign run, not a new one", runs && runs.runs.length === 1 && runs.runs[0].status === "running", JSON.stringify(runs && runs.runs.map((r) => [r.id.slice(0, 6), r.status])));
-    await page.click('#cpHead button:has-text("Stop")');
-    await waitFor(async () => { const x = await status(); return x && !x.running ? x : null; }, 8000);
+    // Stop with status polls in the same moment, as the open panel and the
+    // popup send them (1.1.8): the saved state still said "running" while
+    // Stop wrote the run's record, and a poll in that gap started the run
+    // again (CI showed the popup with Pause and Stop after this).
+    await page.evaluate(() => Promise.all([
+      new Promise((res) => chrome.runtime.sendMessage({ type: "loader-stop" }, res)),
+      ...Array.from({ length: 6 }, () => new Promise((res) => chrome.runtime.sendMessage({ type: "loader-status" }, res))),
+    ]));
+    await page.waitForTimeout(2000);
+    const after = await status();
+    check("a status poll during Stop doesn't start the run again", after && !after.running, JSON.stringify(after && { running: after.running, paused: after.paused }));
     const back = await ask({ type: "geo-run-list", profileId });
     check("stopping it leaves that one run, its counts not doubled", back && back.runs.length === 1 && (back.runs[0].captured || 0) === 0, JSON.stringify(back && back.runs[0]).slice(0, 200));
   }
