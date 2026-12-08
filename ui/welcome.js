@@ -100,7 +100,7 @@ const ART = {
 };
 
 let STEPS = [
-  { id: "hello", title: "See how AI talks about your brand", sub: "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity and Grok give you, right in your browser, and shows which brands they name and which sites they trust." },
+  { id: "hello", title: "See how AI talks about your brand", sub: "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews give you, right in your browser, and shows which brands they name and which sites they trust." },
   { id: "analyze", title: "Analyze: one answer, taken apart", sub: "Brands in the order they were mentioned, the pages cited and the ones only read, the searches the engine ran, and its pictures and places." },
   { id: "dashboard", title: "Dashboard: every prompt you've asked", sub: "Search everything you've captured, by engine, date or kind of answer." },
   { id: "campaigns", title: "Campaigns: your prompts, every engine, every run", sub: "Run a list of prompts on several engines at a human pace, then compare runs to see what moved." },
@@ -128,7 +128,7 @@ function stepView(s) {
     h("div", { className: "wl-pic" }, ART[s.id]()),
     h("div", { className: "wl-copy" },
       h("p", { className: "wl-kicker" }, `${at + 1} of ${STEPS.length + 1}`),
-      h("h1", { className: "wl-h" }, s.title),
+      h("h1", { className: "wl-h" }, s.title, ...(s.id === "ask" ? [" ", h("span", { className: "beta-tag" }, tr("Beta"))] : [])),
       h("p", { className: "wl-sub" }, s.sub),
       s.id === "changed" ? h("dl", { className: "wl-changed" }, ...WHATS_CHANGED.flatMap((x) => [h("dt", {}, x.was), h("dd", {}, x.now)])) : null,
       h("div", { className: "wl-nav" }, back, next)));

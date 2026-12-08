@@ -5612,7 +5612,7 @@ function renderAnalyze() {
       }
       root.append(
         el("div", { className: "empty" },
-          "No captures yet. Open ChatGPT, Gemini, Perplexity or Grok in a tab, run a prompt, then reopen this panel.")
+          "No captures yet. Ask ChatGPT, Gemini, Perplexity, Grok or Google AI Mode something in a tab, or search on Google for an AI Overview, then reopen this panel.")
       );
       return;
     }
@@ -6041,7 +6041,7 @@ function renderDashboardImpl() {
   if (gs) wrap.append(gs);
   if (!all.length) {
     currentFilteredRecs = [];
-    wrap.append(el("div", { className: "empty" }, "Nothing captured yet. Ask ChatGPT, Gemini, Perplexity or Grok something in a tab and it shows up here, with the searches it ran and the pages it read."));
+    wrap.append(el("div", { className: "empty" }, "Nothing captured yet. Ask ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews something in a tab and it shows up here, with the searches it ran and the pages it read."));
     return;
   }
   const period = dbPeriod || dbDefaultPeriod(all, popup);
@@ -9809,7 +9809,7 @@ function paintCaptureToggle(paused) {
   b.classList.toggle("paused", !!paused);
   b.querySelector(".cap-label").textContent = tr(paused ? "Paused" : "Capturing");
   b.title = tr(paused
-    ? "Capture is paused: nothing from ChatGPT, Gemini, Perplexity or Grok is being kept. A campaign run still records its own tabs. Click to capture again."
+    ? "Capture is paused: nothing from ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews is being kept. A campaign run still records its own tabs. Click to capture again."
     : "Capturing your engine chats. Click to pause.");
   document.body.classList.toggle("capture-paused", !!paused);
 }
@@ -11136,8 +11136,9 @@ function renderAboutSubhead(sec) {
 }
 
 function abEngineChips(asLinks) {
-  // AI Overviews is read only in campaign runs: nothing to open and ask (1.0.8).
-  return el("div", { className: "ab-engines" }, ...availableEngines().filter((e) => e.id !== "aio").map((e) => (asLinks
+  // AI Overviews (1.1.9): since 1.0.10 your own Google searches are read
+  // too, so it is listed with the rest; its link is Google's search page.
+  return el("div", { className: "ab-engines" }, ...availableEngines().map((e) => (asLinks
     ? el("a", { className: "ab-engine", href: AB_ENGINE_HOME[e.id] || "#", target: "_blank", rel: "noreferrer" }, engineIconEl(e.id), e.label)
     : el("span", { className: "ab-engine" }, engineIconEl(e.id), e.label))));
 }
@@ -11161,7 +11162,7 @@ function renderAboutHome() {
   box.append(el("div", { className: "card ab-card ab-home" },
     el("div", { className: "ab-home-top" }, el("img", { src: "../icons/icon128.png", width: 36, height: 36, alt: "", className: "ab-logo" }),
       el("h2", { className: "ab-title", id: "abHomeTitle" }, prog.title), el("span", { className: "version-badge" }, `v${BUILD}`)),
-    el("p", { className: "ab-lead" }, "See what ChatGPT, Gemini, Perplexity and Grok read before they answer."),
+    el("p", { className: "ab-lead" }, "See what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews read before they answer."),
     el("p", { className: "ab-private" }, glyphEl("lock", 15), "Your captures stay on this computer. Nothing is sent unless you share a campaign or sign in.")));
 
   if (abDemo && abDemo.ok && abDemo.present) {
@@ -11222,7 +11223,7 @@ function renderAboutOverview() {
     el("div", { className: "ab-hero-row" }, el("img", { src: "../icons/icon128.png", width: 44, height: 44, alt: "", className: "ab-logo" }),
       el("div", { className: "ab-hero-text" },
         el("h2", { className: "ab-hero-title" }, prog.allDone ? "You're all set" : "Welcome to CitoSkeleton"),
-        el("p", { className: "ab-lead" }, "See which brands and websites ChatGPT, Gemini, Perplexity, Grok and Google AI Mode recommend, and where yours stands."),
+        el("p", { className: "ab-lead" }, "See which brands and websites ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews recommend, and where yours stands."),
         el("p", { className: "ab-private" }, glyphEl("lock", 15), "Everything stays on this computer. No account needed.")))));
 
   const start = el("div", { className: "card ab-card ab-start" },
@@ -12322,7 +12323,7 @@ function syncOverflowEdges(root = document) {
     el("h2", { id: "fsTitle" }, "Welcome to CitoSkeleton"),
     el("p", { className: "fs-lead" }, "It shows which brands and websites the AI engines recommend, and where yours stands. Everything stays on this computer."),
     el("ol", { className: "fs-steps" },
-      step(1, "Ask an AI engine anything", "Use ChatGPT, Gemini, Perplexity, Grok or Google AI Mode as you normally do. Each answer is saved here by itself.", abEngineChips(true)),
+      step(1, "Ask an AI engine anything", "Use ChatGPT, Gemini, Perplexity, Grok or Google AI Mode as you normally do, or search on Google: an AI Overview on your results is saved too. Each answer is saved here by itself.", abEngineChips(true)),
       step(2, "Open it here", "Analyze shows what the engine searched, the domains it cited and the brands it mentioned."),
       step(3, "Track your brand", "A campaign asks the same questions on every engine and measures your brand against your competitors.", camp),
       step(4, "Optional: the built-in AI", "", aiSlot)),

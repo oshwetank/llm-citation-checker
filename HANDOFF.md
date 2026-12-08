@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.8
+Current version: 1.1.9
 
 Last updated: 8 December 2026
 
@@ -36,8 +36,8 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
-| Branch | `claude/privacy-email-policy` (PR #47), `master` 1.1.7 merged in. Open PRs left alone: #35 (a design doc from 21 Nov, nothing built) and #29 (0.85 accounts and sharing, against the owner's no-accounts decision of 6 Dec, conflicts in 10 files); both recommended for closing, not closed |
+| Version | 1.1.9 (in progress on `claude/blissful-fermat-55pbzz`): AI Overview junk fix, Ask Beta mark, AI Overviews named everywhere; the campaign layout of the owner's mockups follows. 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
+| Branch | `claude/blissful-fermat-55pbzz` (1.1.9). `master` is 1.1.8 (PR #47 merged). PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
 | Unit tests | 146 files without a browser pass on 1.1.8 (8 Dec 2026, every `test/*.test.mjs` that doesn't launch Chromium), `handoff-check` and `privacy-wording` included |
 | Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
@@ -89,6 +89,19 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-08 · 1.1.9 · agent session (AI Overview junk, Ask Beta, AI Overviews named)
+- Asked by the owner: Ask "is still not completely made", so mark it Beta; AI Overviews are named nowhere in About or the campaign messaging; and "even if AI overview does not come, tool records something rubbish like the paid campaigns, carousels".
+- **AI Overview junk (bug):** an ads-only or carousel-only `data-aioc` box with no answer part (`[data-subtree="aimc"]`) was saved as a shown overview. `src/content-iso.js` (campaign path and own-search path) now reads only the answer part and removes ad blocks; a box with no answer part after the wait is recorded as "none". `src/lib/aioStream.js` `readAio` needs the answer part, cuts a trailing "Sponsored"/"Ads" block, and says not present when only citation marks remain. Not checked on a live Google page: Google showed this server a captcha.
+- **Ask Beta:** a `.beta-tag` pill on the Ask tab (`ui/panel.html`), the Ask page title with a note (`ui/askView.js`), and the welcome guide's Ask step (`ui/welcome.js`); CSS in `ui/panel.css`, `ui/welcome.css`; strings in the five i18n files.
+- **AI Overviews named:** header subtitle, About (lead, step 1, engine chips no longer drop AI Overviews, two news items), empty and paused screens, welcome guide, onboarding hint and FAQ, and the engine lists Ask uses (`assistant.js`, `contextPack.js`, `askKnowledge.js`). Translations re-keyed (agent's translation, not checked by a native speaker).
+- **Colour prototype rejected by the owner** (one colour system, fewer colours): mocked up, shown, and fully reverted. Nothing of it ships. Owner decision recorded below.
+- Tests: `aio-stream` (new "box with no overview" section; 3 checks fail on the old code), `aio-own-search-ui` (an ads-only page; the old code saved the ads as an overview), new `test/engine-names.test.mjs` (19 checks, 16 fail on the old code), added to `tests.yml`.
+- Version 1.1.9 in `manifest.json`, `src/lib/build.js`, `ui/panel.html`, README.
+- Files: `store/PRIVACY.md`, `src/content-iso.js`, `src/lib/aioStream.js`, `src/lib/aboutView.js`, `src/lib/onboarding.js`, `src/lib/assistant.js`, `src/lib/contextPack.js`, `src/lib/askKnowledge.js`, `ui/panel.html`, `ui/panel.js`, `ui/panel.css`, `ui/askView.js`, `ui/welcome.js`, `ui/welcome.css`, `ui/i18n/*.json`, `test/aio-stream.test.mjs`, `test/aio-own-search-ui.test.mjs`, `test/engine-names.test.mjs`, `.github/workflows/tests.yml`, `manifest.json`, `src/lib/build.js`, `README.md`, `HANDOFF.md`.
+- `store/PRIVACY.md` now says it applies to 1.1.9 (no other change to the policy; `privacy-wording` checks the version).
+- Tested (8 Dec): the 143 unit test files listed in `tests.yml` pass, `engine-names` included; browser: `aio-own-search-ui`, `campaign-dash-ui`, `campaign-view-ui`, `theme-style`, `analyze-layout`, `analyze-header-gap` pass (the last four were run before the colour prototype was reverted). Not tested: a live Google page; the rest of the browser suite (CI).
+- Corrected: "Current state" said PRs #35 and #29 were recommended for closing, not closed. The owner closed them on 8 Dec.
 
 ### 2026-12-08 · 1.1.8 · agent session (true wording about email and Google searches)
 - Asked by the owner: "fix and correct everything", check the campaign bar menus and earlier UI fixes, look at the other open PRs, take it live and merge.
@@ -221,6 +234,9 @@ Newest first. Format:
 
 | Date | Decision |
 |---|---|
+| 2026-12-08 | Colours stay as they are. Rejected the one-colour-system prototype ("I really don't like the new design"). Analyze is not to change. The campaign page takes Analyze's colourful look, with gradients |
+| 2026-12-08 | Campaign page as mocked up: slim campaign bar with a Campaign details side panel, one filter row, a first-run snapshot layout that turns into the tracking layout from the second run, and a Cards, images & maps page |
+| 2026-12-08 | PRs #35 and #29 closed, not merged |
 | 2026-12-03 | Show a mockup and get approval before a UI change. Bug fixes and changes asked for exactly are fine without |
 | 2026-12-03 | AI Overviews are recorded on ordinary searches and campaigns, with "not shown" recorded too |
 | 2026-12-03 | "Kind" is "Type" and "Site" is "Domain" on screen. "Your site" stays |

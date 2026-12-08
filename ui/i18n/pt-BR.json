@@ -1277,7 +1277,7 @@
  "{brand} (you)": "{brand} (você)",
  "(latest)": "(a mais recente)",
  "Ask an AI something": "Pergunte algo a uma IA",
- "Open ChatGPT, Gemini, Perplexity or Grok in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.": "Abra o ChatGPT, Gemini, Perplexity ou Grok em uma aba e pergunte o que seus clientes perguntariam. O CitoSkeleton lê a resposta conforme ela chega.",
+ "Open ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.": "Abra o ChatGPT, Gemini, Perplexity, Grok, Google AI Mode ou Google AI Overviews em uma aba e pergunte o que seus clientes perguntariam. O CitoSkeleton lê a resposta conforme ela chega.",
  "Read the answer in Analyze": "Leia a resposta no Analisar",
  "See which brands it mentioned, in what order, and which sites it cited or only read.": "Veja quais marcas ela citou, em que ordem, e quais sites citou ou só leu.",
  "Create a campaign": "Crie uma campanha",
@@ -1314,7 +1314,7 @@
  "Your data": "Seus dados",
  "Everything you captured with the earlier version is still here.": "Tudo o que você capturou com a versão anterior continua aqui.",
  "How does CitoSkeleton get the answers?": "Como o CitoSkeleton obtém as respostas?",
- "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity or Grok, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions.": "Ele lê a resposta que o seu navegador já recebeu do ChatGPT, Gemini, Perplexity ou Grok, na aba em que você perguntou. Não envia nenhuma solicitação própria nem precisa de conta. Funciona com ou sem login; em uma janela anônima só se você permitir em chrome://extensions.",
+ "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions.": "Ele lê a resposta que o seu navegador já recebeu do ChatGPT, Gemini, Perplexity, Grok, Google AI Mode ou Google AI Overviews, na aba em que você perguntou. Não envia nenhuma solicitação própria nem precisa de conta. Funciona com ou sem login; em uma janela anônima só se você permitir em chrome://extensions.",
  "An answer wasn't captured. What do I do?": "Uma resposta não foi capturada. O que eu faço?",
  "Refresh the engine's tab and ask again. Check capture isn't paused: the toolbar icon says \"off\" when it is. About → Diagnostics → Capture check shows each engine's state. If it still fails, press 💬 in Analyze to save a report you can send.": "Recarregue a aba do mecanismo e pergunte de novo. Confira se a captura não está pausada: o ícone na barra mostra \"off\" quando está. Sobre → Diagnóstico → Verificação de captura mostra o estado de cada mecanismo. Se continuar falhando, pressione 💬 no Analisar para salvar um relatório que você pode enviar.",
  "What's the difference between cited and read?": "Qual a diferença entre citada e lida?",
@@ -1364,7 +1364,7 @@
  "You asked an AI:": "Você perguntou a uma IA:",
  "# sites cited": "# sites citados",
  "See how AI talks about your brand": "Veja como a IA fala da sua marca",
- "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity and Grok give you, right in your browser, and shows which brands they name and which sites they trust.": "O CitoSkeleton lê as respostas que o ChatGPT, Gemini, Perplexity e Grok dão a você, no seu próprio navegador, e mostra quais marcas eles citam e em quais sites confiam.",
+ "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews give you, right in your browser, and shows which brands they name and which sites they trust.": "O CitoSkeleton lê as respostas que o ChatGPT, Gemini, Perplexity, Grok, Google AI Mode e Google AI Overviews dão a você, no seu próprio navegador, e mostra quais marcas eles citam e em quais sites confiam.",
  "← Back": "← Voltar",
  "One answer, taken apart": "Uma resposta, desmontada",
  "Pictures & places": "Imagens e lugares",
@@ -1448,5 +1448,8 @@
  "Every domain, with its pages": "Cada site, com as suas páginas",
  "Domains cited in each run": "Sites citados em cada execução",
  "Domains named": "Sites citados nas pesquisas",
- "An AI answer goes in; the brands it mentioned and the domains it cited come out": "Entra uma resposta de IA; saem as marcas que ela citou e os sites que referenciou"
+ "An AI answer goes in; the brands it mentioned and the domains it cited come out": "Entra uma resposta de IA; saem as marcas que ela citou e os sites que referenciou",
+ "Beta": "Beta",
+ "Ask is still being built. Check its answers against your data.": "O Ask ainda está em construção. Confira as respostas com os seus dados.",
+ "Ask is in beta: it is still being built, so some questions get partial answers. Check what matters against your Dashboard and campaigns.": "O Ask está em beta: ainda está em construção, então algumas perguntas recebem respostas parciais. Confira o que importa no seu painel e nas suas campanhas."
 }

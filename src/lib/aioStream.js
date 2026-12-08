@@ -70,6 +70,8 @@ export function panelStart(html) {
 /** "Can't generate an AI overview right now", and the like. */
 export const AIO_UNAVAILABLE_RE = /(?:can.t generate an AI overview|AI overview is not available|An AI Overview is not available for this search)/i;
 
+const stripMarks = (t) => String(t || "").replace(/\[\[cite:[^\]]*\]\]/g, "").trim();
+
 /** The question: q= of the address (the async call carries it too). */
 function promptFrom(url, html) {
   try { const q = new URL(url, "https://www.google.com").searchParams.get("q"); if (q && q.trim()) return q.trim(); } catch (_) { /* no URL */ }
@@ -98,7 +100,11 @@ function boxLinks(block) {
 export function readAio(raw, url = "") {
   const html = String(raw || "");
   const prompt = promptFrom(url, html);
-  const block = aioBlock(html);
+  const found = aioBlock(html);
+  // 1.1.9: a box with no answer part (data-subtree="aimc") holds no overview,
+  // whatever else Google put in it (ads, product carousels): read whole, it
+  // was saved as one.
+  const block = found && /\bdata-subtree="aimc"/.test(found) ? found : null;
   const asyncCall = /\/async\/folsrch\b/.test(url);
   if (!block) {
     return { present: false, unavailable: AIO_UNAVAILABLE_RE.test(html), prompt, answerText: "", sources: [], pills: [], products: [], places: [], refine: [], merchants: [], islandCount: 0, islandErrors: 0, transport: asyncCall ? "folsrch" : "document" };
@@ -113,7 +119,7 @@ export function readAio(raw, url = "") {
   // Each citation chip becomes one placeholder per page it stands for (the
   // chip's own label goes with it), put back as [[cite:URL]] at the end.
   const chipped = markChips(block, isl.chips);
-  let region = (elementWith(chipped.html, /\bdata-subtree="aimc"/) || chipped.html).replace(/<button\b[\s\S]*?<\/button>/g, "")
+  let region = (elementWith(chipped.html, /\bdata-subtree="aimc"/) || "").replace(/<button\b[\s\S]*?<\/button>/g, "")
     .replace(/<style[\s\S]*?<\/style>/g, "").replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<!--[\s\S]*?-->/g, "");
   // The panel sits inside the same part: a list whose items are links to
   // other sites carrying the card's title (aria-label="Best CRM for Small
@@ -125,8 +131,9 @@ export function readAio(raw, url = "") {
   let { text, refine } = answerOf(region, prompt);
   // The box's own label and footer are not the answer.
   text = text.replace(/^\s*(?:#+\s*)?AI Overview\s*\n/, "");
-  const foot = text.search(/AI responses may include mistakes|Dive deeper in AI Mode|Show more\s*$/);
-  if (foot > 0) text = text.slice(0, foot);
+  // Ads shown with the overview start at their label (1.1.9).
+  const foot = text.search(/AI responses may include mistakes|Dive deeper in AI Mode|Show more\s*$|^\s*(?:Sponsored(?: results| products)?|Ads)\s*$/m);
+  if (foot >= 0) text = text.slice(0, foot);
   // Cards inside the answer (live, 28 Nov 2026): a map card ("Google" /
   // "Geetha Dental Clinic" / "OMKARA, 8, 1, Ganesh Mandir Rd, …, Karnataka
   // 560004") is a place, not prose — its address gave five "brands"; a
@@ -149,6 +156,10 @@ export function readAio(raw, url = "") {
     kept.push(lines[i]);
   }
   const answerText = restoreMarks(kept.join("\n"), chipped.urls).trim();
+  // An answer part with no words of its own is no overview either (1.1.9).
+  if (!stripMarks(answerText)) {
+    return { present: false, unavailable: AIO_UNAVAILABLE_RE.test(html), prompt, answerText: "", sources: [], pills: [], products: [], places: [], refine: [], merchants: [], islandCount: 0, islandErrors: 0, transport: asyncCall ? "folsrch" : "document" };
+  }
   // Sources: the islands' cards first (they carry snippets), then any link
   // in the box they missed. Shopping links (/search?ibp=oshop) are cards.
   const sources = [...isl.sources];

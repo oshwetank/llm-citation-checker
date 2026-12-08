@@ -21,6 +21,10 @@ device unless you choose to share that campaign: the AI runs on your computer.
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.1.9** (8 December 2026): **AI Overviews named everywhere, Ask marked Beta, no more ads saved as an overview.**
+>   - When Google shows no AI Overview, the ads, sponsored products and carousels in that box are no longer saved as one; ads inside a real overview are cut out.
+>   - The header, About, empty screens, the welcome guide and Ask now name Google AI Overviews next to AI Mode.
+>   - Ask carries a Beta mark in its tab, its page and the welcome guide.
 > - **1.1.8** (8 December 2026): **What the extension says about your email and Google searches is now accurate.**
 >   - **Email wording** in the welcome guide and Settings no longer says only the developer ever handles the address: the services that store and send the emails handle it too. It is never sold or used for anyone else's marketing.
 >   - **Privacy policy and store listing** now say what CitoSkeleton does with the email address, and that it reads the AI Overview on your own Google searches (kept on your computer, not in private windows, stopped by pausing capture).

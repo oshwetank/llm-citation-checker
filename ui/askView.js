@@ -53,8 +53,10 @@ export async function renderAsk(root, hooks = {}) {
   const wrap = h("div", { className: "ask" });
   root.append(wrap);
   wrap.append(h("div", { className: "card ask-head" },
-    h("h2", { className: "ask-title" }, "Ask about your captures"),
-    h("p", { className: "ask-sub" }, "Answered from your own data on this computer, with the answers it used linked. Nothing is sent anywhere.")));
+    h("h2", { className: "ask-title" }, tr("Ask about your captures"), " ", h("span", { className: "beta-tag", title: tr("Ask is still being built. Check its answers against your data.") }, tr("Beta"))),
+    h("p", { className: "ask-sub" }, "Answered from your own data on this computer, with the answers it used linked. Nothing is sent anywhere."),
+    // 1.1.9: the owner's word for Ask, "still a coming up feature".
+    h("p", { className: "ask-beta-note" }, tr("Ask is in beta: it is still being built, so some questions get partial answers. Check what matters against your Dashboard and campaigns."))));
 
   // Another AI, with this campaign's data and the question (0.76.0): works
   // with or without the built-in AI.

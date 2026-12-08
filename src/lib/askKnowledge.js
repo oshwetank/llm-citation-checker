@@ -24,7 +24,7 @@ import { GLOSSARY } from "./glossary.js";
 import { TOOLS } from "./assistantTools.js";
 
 export const WHAT_IT_IS = [
-  "CitoSkeleton records the answers AI assistants (ChatGPT, Gemini, Perplexity, Grok) gave on this computer: the prompt, the answer text, the brands named and where, the sites searched, read and cited, product cards, the engines' own web searches, and ChatGPT's ads.",
+  "CitoSkeleton records the answers AI assistants (ChatGPT, Gemini, Perplexity, Grok, Google AI Mode, Google AI Overviews) gave on this computer: the prompt, the answer text, the brands named and where, the sites searched, read and cited, product cards, the engines' own web searches, and ChatGPT's ads.",
   "A campaign asks a fixed list of prompts on chosen engines, run after run, and measures the user's brand against chosen competitors.",
   "It does NOT capture: clicks, traffic, impressions, conversions, search volume, Google rankings, ad spend, what other people see, or opinions beyond the answers' own words. If asked about these, say they are not captured.",
 ].join(" ");
