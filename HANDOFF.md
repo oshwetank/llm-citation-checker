@@ -90,6 +90,13 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-08 · 1.1.9 · agent session (CI: four browser tests followed the 1.1.9 changes)
+- CI on c700afb failed 4 browser tests; each expected 1.1.8 behaviour the owner asked to change.
+- `about`: the lead and the first step now name six engines (AI Overviews too). `app-header`: the Ask tab's label is read without its Beta tag (the old check saw "Ask Beta" and failed). `campaign-share-ui`: the dashboard now shows the engine's product pictures, fetched from `images.openai.com` with no referrer as Analyze already does; the "nothing left the computer" check lets those GET picture downloads through and still fails on any other request.
+- `campaign-run-ui` failed once in CI ("a run that captured nothing still shows in the run history": no rows within 8 s). It passed on `master` CI. Not reproduced here: 5 local runs pass, one with every core busy (rows found in under 10 ms). Watching the next CI run; not changed.
+- Files: `test/about.test.mjs`, `test/app-header.test.mjs`, `test/campaign-share-ui.test.mjs`, `HANDOFF.md`.
+- Tested (8 Dec, locally): `about`, `app-header`, `campaign-share-ui`, `campaign-run-ui` pass. Not tested: the full browser suite (CI).
+
 ### 2026-12-08 · 1.1.9 · agent session (the campaign page as mocked up)
 - Asked by the owner, after mockups A, A2, B and C were shown: "build it as mocked up". Their ask: Analyze's colours and gradients on the campaign page (Analyze itself unchanged, colours unchanged); a different overview after one run and after two; product cards and pictures shown after a run ("At the time of run, I do see it, but later I don't"); the header out of the way; better filters.
 - **Cards and pictures after the run (bug):** `dashRecords` dropped each card's picture and the pictures in an answer, and the dashboard never saw what was chosen at setup (`profile.measure`). It now keeps `img`, `rating`, picture `url` and `title` (http(s) only), map addresses, and `measure`; `src/background.js` passes `profile.measure`.

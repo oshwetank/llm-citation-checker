@@ -120,10 +120,10 @@ try {
         news: box.querySelectorAll(".ab-news li").length,
       };
     });
-    check("what the tool is, in one line, naming the five engines", o.title === "Welcome to CitoSkeleton" && /ChatGPT, Gemini, Perplexity, Grok and Google AI Mode/.test(o.lead), JSON.stringify([o.title, o.lead]));
+    check("what the tool is, in one line, naming the six engines (AI Overviews too, 1.1.9)", o.title === "Welcome to CitoSkeleton" && /ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews/.test(o.lead), JSON.stringify([o.title, o.lead]));
     check("that everything stays on this computer", /stays on this computer/.test(o.priv) && /No account needed/.test(o.priv), o.priv);
     check("three steps, then the built-in AI as an optional fourth with one button", o.list.join() === "ask,analyze,campaign,ai" && o.aiBtn, JSON.stringify(o.list));
-    check("the first step links the five engines", o.engines.join("|") === "ChatGPT|Gemini|Perplexity|Grok|AI Mode", o.engines.join(" | "));
+    check("the first step links the six engines", o.engines.join("|") === "ChatGPT|Gemini|Perplexity|Grok|AI Mode|AI Overviews", o.engines.join(" | "));
     check("how it works, what's new and the browser are folded underneath", o.folds.length === 3 && o.folds[0] === "How it works" && o.folds[1].startsWith("What's new") && o.folds[2].startsWith("What works in"), JSON.stringify(o.folds));
     check("how it works: four steps, three of them a tab", o.steps.length === 4 && o.steps.slice(1).map((s) => s.where).join("|") === "Analyze →|Dashboard →|Campaigns →", JSON.stringify(o.steps));
     check("and none of them is the Compare tab, which left the menu in 0.47.0", !/Compare/.test(o.steps.map((s) => s.where).join()));

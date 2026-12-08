@@ -58,7 +58,16 @@ async function open(dir) {
   const ask = (m) => page.evaluate((m) => new Promise((r) => chrome.runtime.sendMessage(m, r)), m);
   await ask({ type: "demo-clear" });
   const requests = [];
-  context.on("request", (r) => { if (!/^(chrome-extension|data|blob):/.test(r.url()) && !/chatgpt\.com/.test(r.url())) requests.push(r.url()); });
+  // 1.1.9: the campaign dashboard shows the product pictures the engine
+  // showed, fetched from the engine's own image host with no referrer, as
+  // Analyze already does. A picture download sends nothing of the campaign;
+  // any other request still fails this test.
+  context.on("request", (r) => {
+    const u = r.url();
+    if (/^(chrome-extension|data|blob):/.test(u) || /chatgpt\.com/.test(u)) return;
+    if (r.resourceType() === "image" && r.method() === "GET" && /^https:\/\/images\.openai\.com\//.test(u)) return;
+    requests.push(u);
+  });
   return { context, page, ask, requests };
 }
 
