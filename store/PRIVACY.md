@@ -1,8 +1,8 @@
 # CitoSkeleton privacy policy
 
-_Last updated: 6 December 2026 · applies to version 1.1.5_
+_Last updated: 8 December 2026 · applies to version 1.1.8_
 
-CitoSkeleton is a browser extension that shows how AI answer engines (ChatGPT, Gemini, Perplexity and Grok) answer questions: the searches they run, the pages they read and cite, and the brands they name. This policy says what it handles, where that goes, and what you control.
+CitoSkeleton is a browser extension that shows how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews) answer questions: the searches they run, the pages they read and cite, and the brands they name. This policy says what it handles, where that goes, and what you control.
 
 ## The short version
 
@@ -12,7 +12,8 @@ The one thing that leaves your computer is an email address, and only if you cho
 
 ## What CitoSkeleton handles
 
-- **Answers from AI engines.** When you use ChatGPT, Gemini, Perplexity or Grok, CitoSkeleton reads the answer your browser receives on those sites: the prompt you asked, the answer text, the sources and searches in it, and the brands named. It reads nothing on any other site.
+- **Answers from AI engines.** When you use ChatGPT, Gemini, Perplexity or Grok, CitoSkeleton reads the answer your browser receives on those sites: the prompt you asked, the answer text, the sources and searches in it, and the brands named.
+- **Google's AI answers.** On Google, CitoSkeleton reads AI Mode answers, and the AI Overview box at the top of a results page. That includes the first results page of your own Google web searches: it keeps your search words and the overview's text, or a note that no overview showed, so you can see what Google's AI said for the searches you make. Like everything else here, this stays on your computer. It is not done in private (incognito) windows, it stops while capture is paused (the Capturing switch at the top of the panel), and it reads none of Google's ordinary results and no other Google page. CitoSkeleton reads nothing on any site other than these AI engines.
 - **Your campaigns.** The brand, competitors, prompts and settings you enter.
 - **Whether you're signed in to an engine.** Before a campaign runs, CitoSkeleton checks that a sign-in cookie exists for each engine, so a run doesn't type prompts into a login page. It never stores or sends the cookie's value.
 - **Your email address, only if you give it** for news about updates and offers: in the welcome guide, or in About → Settings → Email for updates. This is the one item sent to CitoSkeleton's server; see "Your email address" below.

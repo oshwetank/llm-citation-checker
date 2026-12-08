@@ -48,7 +48,7 @@ Show users how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, Google AI M
 
 | Permission | Why |
 |---|---|
-| Host access: chatgpt.com, chat.openai.com, gemini.google.com, perplexity.ai, www.perplexity.ai, grok.com, x.com, www.google.com | The extension reads the answers these AI sites send to the user's browser, on those sites only, and types campaign prompts into them when the user runs a campaign. x.com is where Grok also runs. On www.google.com it reads only Google's AI answers: AI Mode, and the AI Overview box on a results page that a campaign run opened; it never reads the user's own Google searches. On chatgpt.com, after the user asks a question in a tab, it reads that one conversation the way ChatGPT's page loads it (the browser's own cookies and the page's device and account identifiers, no token), to record the answer. |
+| Host access: chatgpt.com, chat.openai.com, gemini.google.com, perplexity.ai, www.perplexity.ai, grok.com, x.com, www.google.com | The extension reads the answers these AI sites send to the user's browser, on those sites only, and types campaign prompts into them when the user runs a campaign. x.com is where Grok also runs. On www.google.com it reads only Google's AI answers: AI Mode pages, and the AI Overview box at the top of a results page. That includes the first results page of the user's own web searches, where it keeps the search words and the overview's text (or a note that none showed) in the browser, never sends them anywhere, skips private windows, and stops while the user has paused capture (the Capturing switch). It reads none of Google's ordinary results and no other Google page. On chatgpt.com, after the user asks a question in a tab, it reads that one conversation the way ChatGPT's page loads it (the browser's own cookies and the page's device and account identifiers, no token), to record the answer. |
 | Content scripts on those sites | Capture the answer stream as the page receives it (main world) and pass it to the extension (isolated world). |
 | `storage`, `unlimitedStorage` | Captured answers and campaigns are stored locally in the browser; a campaign of several hundred answers, and the optional on-device AI model, exceed the default quota. |
 | `tabs` | Open the AI sites in tabs to run a campaign's prompts, and find the user's open engine tabs to report whether capture works there. |
@@ -67,10 +67,10 @@ Show users how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, Google AI M
 
 **Data usage** (what to tick):
 
-- **Website content:** Yes. The text of AI answers, the sources and searches in them, from the AI sites listed above. Stored on the user's computer only.
+- **Website content:** Yes. The text of AI answers, the sources and searches in them, from the AI sites listed above, including the AI Overview on the first results page of the user's own Google web searches, with the search words. Stored on the user's computer only; never sent to the developer.
 - **Personally identifiable information:** Yes, only if the user chooses to give an email address for update news. It is sent over HTTPS to the developer's server (hosted on Vercel, stored in Supabase, emails sent through Resend) and used only to email that news. The user can unsubscribe from any email or remove it in Settings. Service providers that run the email service on the developer's behalf are the only other parties that handle it.
 - **Authentication information:** No. The sign-in check looks at whether a session cookie exists; its value is never read into storage or sent. Reading a ChatGPT conversation the user just asked in uses the browser's own cookies and the page's device and account identifiers for that one request to chatgpt.com; no sign-in token is requested, read, stored or sent.
-- Everything else (health, financial, location, personal communications, web history beyond the AI sites, user activity): No.
+- Everything else (health, financial, location, personal communications, web history beyond the AI answers above, user activity): No.
 
 **Certify:** the data is not sold, not used or transferred for purposes unrelated to the single purpose, and not used to determine creditworthiness or for lending.
 

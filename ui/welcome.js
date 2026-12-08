@@ -147,7 +147,7 @@ function emailView() {
     h("label", { className: "wl-check" }, consent, h("span", {}, "Send me news about updates and offers for CitoSkeleton.")),
     h("p", { className: "wl-privacy", id: "wlPrivacy" },
       h("b", {}, "Your email is only for this. "),
-      "We use it to tell you about CitoSkeleton's updates and offers, and to hear back about problems you report. It is never sold, shared with or passed to any other company or person: only the developer sees it. Unsubscribe any time from any email we send, or remove it in About → Settings."));
+      "We use it only to tell you about CitoSkeleton's updates and offers, and to hear back about problems you report. It is never sold or used for anyone else's marketing. Only the developer reads it; the services that store and send our emails handle it for us. Unsubscribe any time from any email we send, or remove it in About → Settings."));
   let suggested = null;
   const show = (text, kind) => { msg.textContent = tr(text); msg.className = `wl-msg ${kind || ""}`; };
   input.addEventListener("input", () => { suggested = null; show("", ""); });

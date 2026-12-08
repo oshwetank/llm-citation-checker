@@ -21,6 +21,15 @@ device unless you choose to share that campaign: the AI runs on your computer.
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.1.8** (8 December 2026): **What the extension says about your email and Google searches is now accurate.**
+>   - **Email wording** in the welcome guide and Settings no longer says only the developer ever handles the address: the services that store and send the emails handle it too. It is never sold or used for anyone else's marketing.
+>   - **Privacy policy and store listing** now say what CitoSkeleton does with the email address, and that it reads the AI Overview on your own Google searches (kept on your computer, not in private windows, stopped by pausing capture).
+> - **1.1.7** (7 December 2026): **The campaign bar's menus and the earlier screen fixes are back.**
+>   - **Run ▾ and ⋯ open as proper menus.** In 1.1.6 the Run ▾ menu was squeezed to the width of its one button, so "Run signed out" ran out of the box.
+>   - **Campaign bar:** a gap between Run and its ▾, chevron icons, a bordered button after the campaign name, and the line under it as items with icons (brand, prompts × engines, last run) with a green or amber "captured" pill.
+>   - **Advanced filter** replaces "More filters" in the campaign dashboard: And/Or rules of column, operator and value, applied with Apply.
+>   - **Tooltips only where they explain.** Hovering the campaign header or the sidebar no longer shows a wall of text. The sidebar folds away when the pointer leaves unless kept open.
+>   - **Quieter notes.** The "many automated submissions" warning is gone, and the "last run stopped" note can be closed with ×.
 > - **1.0.10** (3 December 2026): **AI Overviews from your own searches, and a lighter Dashboard.**
 >   - **An AI Overview on a Google search you make yourself is saved**, under AI Overviews, like a campaign's: the answer, its sources and its product cards. Overviews that link their sources through Google's own redirects now keep the real addresses, in campaigns too. Only the overview is read, never the results; the "All" results only; opening the same page again saves no second copy.
 >   - **The Dashboard's summary strip is gone** from the full tab (the count, "When you asked" and "Kind of answer"). The popup keeps its one-line summary.
