@@ -5695,6 +5695,7 @@ const GLYPH_PATHS = {
   answer: '<path d="M4 5h16v11H8l-4 4z"/>',
   ad: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
   chevdown: '<path d="m6 9 6 6 6-6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>',
   target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8"/>',
   list: '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/>',
 };
@@ -7244,6 +7245,8 @@ async function renderCampaignDashView(box, profile) {
     openCapture: (id) => { rememberDash(); return openCapture(id); },
     // Retry from the Runs page: the bar's own Retry button, with its confirm (1.0.8).
     retryMissing: () => { const b = document.getElementById("cpRetryMissing"); if (b) b.click(); else showToast("Nothing is missing from the last run."); },
+    // The first run's note (1.1.9): the same Run again as the campaign bar's, with its confirm.
+    runAgain: () => { const b = document.querySelector("#cpHead .cp-run"); if (b) b.click(); },
     // The Competitive set page's suggestions (1.0.8).
     addCompetitors: async (names) => {
       const res = await send({ type: "geo-competitor-add", profileId: profile.id, names });
@@ -9237,6 +9240,44 @@ async function openImportDialog() {
   }
 }
 
+/* Campaign details (1.1.9, the owner's mockup): a panel from the right with what the campaign
+   is, its last run and its actions, opened from the bar. Closes with ✕, Escape or a click
+   outside, back into the bar. */
+function openCampaignDetails(profile, { edit, exp, shareBtn, del } = {}) {
+  document.getElementById("cpDetails")?.remove();
+  const close = () => { wrap.remove(); document.removeEventListener("keydown", onKey, true); document.querySelector("#cpHead .cp-details-btn")?.focus(); };
+  const onKey = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+  const sec = (title, ...kids) => el("section", { className: "cpd-sec" }, el("h4", {}, title), ...kids);
+  const line = (k, v) => (v ? el("div", { className: "cpd-line" }, el("span", { className: "cpd-k" }, k), el("span", { className: "cpd-v" }, v)) : null);
+  const brand = profile.brand || {};
+  const comps = (profile.competitors || []).map((c) => c && c.name).filter(Boolean);
+  const measures = Object.entries(CS_MEASURE).filter(([id]) => id === "mentions" || (profile.measure && profile.measure[id])).map(([, [l]]) => l);
+  const prompts = GEO_PROMPTS.map((p) => String(p.text || "").trim()).filter(Boolean);
+  const runsLink = document.getElementById("cpRunsLink");
+  const missingNote = document.getElementById("cpMissing");
+  const act = (b, label) => { if (!b) return null; const x = el("button", { className: `btn ${b.classList.contains("danger") ? "danger" : "ghost"} sm`, type: "button", disabled: b.disabled || false }, label); x.onclick = () => { close(); b.click(); }; return x; };
+  const panel = el("aside", { className: "cpd", role: "dialog", "aria-modal": "true", "aria-labelledby": "cpdH" },
+    el("div", { className: "cpd-head" }, el("h3", { id: "cpdH" }, profile.name || "Campaign"), el("button", { className: "cpd-x", type: "button", "aria-label": "Close campaign details" }, "×")),
+    sec("Last run",
+      el("p", { className: "cpd-p" }, profile.lastRunAt ? new Date(profile.lastRunAt).toLocaleString(dateLocale(), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Not run yet"),
+      runsLink && runsLink.textContent ? el("button", { className: "linkbtn", type: "button", onclick: () => { close(); openDashPage("runs"); } }, runsLink.textContent) : null,
+      missingNote && !missingNote.hidden ? el("p", { className: "cpd-warn" }, missingNote.querySelector("b")?.textContent || "Some answers are missing from the last run.") : null),
+    sec("Set up",
+      line("Brand", [brand.name, brand.url ? String(brand.url).replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : ""].filter(Boolean).join(" · ")),
+      line("Competitors", comps.length ? comps.join(", ") : "None yet"),
+      line("Engines", (profile.engines || []).map(atEngineLabel).join(", ")),
+      line("Measures", measures.join(", "))),
+    sec(`Prompts · ${prompts.length}`, el("ul", { className: "cpd-prompts" }, ...prompts.slice(0, 12).map((t) => el("li", {}, t))), prompts.length > 12 ? el("p", { className: "cpd-p muted" }, `and ${prompts.length - 12} more`) : null),
+    sec("Actions", el("div", { className: "cpd-acts" }, act(edit, edit && /Close/.test(edit.textContent) ? "Close setup" : "Edit setup"), act(exp, "Export…"), act(shareBtn, "Share campaign…"), act(del, "Delete campaign"))),
+  );
+  const wrap = el("div", { className: "cpd-wrap", id: "cpDetails" }, el("div", { className: "cpd-dim" }), panel);
+  wrap.querySelector(".cpd-dim").onclick = close;
+  panel.querySelector(".cpd-x").onclick = close;
+  document.addEventListener("keydown", onKey, true);
+  document.body.append(wrap);
+  panel.querySelector(".cpd-x").focus();
+}
+
 function renderCampaignHead(profile) {
   // Live (Pause / Stop in place of Run) only on the page of the campaign that
   // is running. On every other campaign's page Run stays, and queues the run
@@ -9372,14 +9413,19 @@ function renderCampaignHead(profile) {
   del.onclick = trashCampaign(profile);
   items.push(del);
   const more = el("button", { className: "btn ghost cp-btn cp-more", type: "button", "aria-label": "More", title: "Edit setup, export, delete" }, "⋯");
-  const actions = el("div", { className: "cp-actions" }, runSplit, pauseBtn, resumeBtn, stopBtn, menuOf(more, items, "cp-more-menu"));
+  // Campaign details (1.1.9, the owner's mockup): the setup, prompts and actions move into a side
+  // panel, so the bar is one line and the dashboard below gets the page.
+  const details = inPopup() ? null : el("button", { className: "btn ghost cp-btn cp-details-btn", type: "button", "aria-haspopup": "dialog", title: "The campaign's setup, prompts, last run and actions" }, glyphEl("info", 14), el("span", {}, "Campaign details"));
+  if (details) details.onclick = () => openCampaignDetails(profile, { edit, exp, shareBtn, del });
+  const actions = el("div", { className: "cp-actions" }, ...(details ? [details] : []), runSplit, pauseBtn, resumeBtn, stopBtn, menuOf(more, items, "cp-more-menu"));
   // Answers missing from the last run sit in the bar, beside Run (1.0.8).
   const missing = el("div", { className: "cp-missing", id: "cpMissing", hidden: true });
-  head.append(el("div", { className: "cp-title" },
+  const titleRow = el("div", { className: "cp-title" },
     inPopup()
       ? el("div", { className: "cp-name" }, el("h1", { id: "cpName" }, profile.name || "Campaign"), sub)
       : el("div", { className: "cp-name cp-name-pick" }, renderCampaignPicker(profile), (sub.append(lastRunBit), sub)),
-    actions));
+    actions);
+  head.append(titleRow);
 
   const notes = [];
   // The last run's date is in the title line (1.0.6: it was said three times).
@@ -9387,7 +9433,9 @@ function renderCampaignHead(profile) {
   // The "N automated submissions in one run is a lot" warning went in
   // 1.1.5 (asked: it showed on every visit, even after the run, and
   // couldn't be closed).
-  head.append(missing, ...notes);
+  // In the full tab the missing-answers note is a pill in the bar itself (1.1.9), not a band under it.
+  if (inPopup()) head.append(missing); else titleRow.insertBefore(missing, actions);
+  head.append(...notes);
   // Answers missing from the last finished run (0.78.1): asked again on
   // their engines only, and added to that same run.
   if (!cpLive.live) send({ type: "geo-run-missing", profileId: profile.id }).then((m) => {

@@ -21,7 +21,8 @@ device unless you choose to share that campaign: the AI runs on your computer.
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
-> - **1.1.9** (8 December 2026): **AI Overviews named everywhere, Ask marked Beta, no more ads saved as an overview.**
+> - **1.1.9** (8 December 2026): **AI Overviews named everywhere, Ask marked Beta, no more ads saved as an overview, and a new campaign page.**
+>   - Campaigns: product cards and pictures stay on the dashboard after a run, on the overview and on a new "Cards, images & maps" page; a first-run snapshot and, from the second run, what changed; engine and answer-type chips; the campaign bar on one line, with setup in "Campaign details".
 >   - When Google shows no AI Overview, the ads, sponsored products and carousels in that box are no longer saved as one; ads inside a real overview are cut out.
 >   - The header, About, empty screens, the welcome guide and Ask now name Google AI Overviews next to AI Mode.
 >   - Ask carries a Beta mark in its tab, its page and the welcome guide.

@@ -36,7 +36,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.9 (in progress on `claude/blissful-fermat-55pbzz`): AI Overview junk fix, Ask Beta mark, AI Overviews named everywhere; the campaign layout of the owner's mockups follows. 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
+| Version | 1.1.9 (in progress on `claude/blissful-fermat-55pbzz`): AI Overview junk fix, Ask Beta mark, AI Overviews named everywhere, and the campaign page of the owner's mockups (one-line bar, Campaign details panel, filter chips, first-run and tracking overviews, Cards, images & maps). 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
 | Branch | `claude/blissful-fermat-55pbzz` (1.1.9). `master` is 1.1.8 (PR #47 merged). PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
 | Unit tests | 146 files without a browser pass on 1.1.8 (8 Dec 2026, every `test/*.test.mjs` that doesn't launch Chromium), `handoff-check` and `privacy-wording` included |
@@ -67,7 +67,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Branded or informational prompt | `src/lib/promptType.js` |
 | Campaign numbers | `src/lib/geo.js`, `campaignDash.js`, `campaignBoard.js` |
 | Advanced filter (And/Or rules on the dashboard) | `src/lib/campaignDash.js` (`ADV_COLS`, `advMatch`, `advPass`, `R.adv`), its markup in `ui/campaignDashTemplate.js`, styles at the end of `ui/campaignDash.css` |
-| Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css` |
+| Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css`; the 1.1.9 look (bar, details panel, chips, band, carousels) in `ui/campaign119.css`; the details panel is `openCampaignDetails` in `ui/panel.js` |
 | Analyze, Dashboard, setup, dialogs | `ui/panel.js`, `ui/panel.css`, `src/lib/analyzeView.js` |
 | Layout and type scale for every screen size | `ui/layout.css`, loaded last. Its tile grids come from `scripts/gen-tile-css.mjs`: change both together |
 | Tooltips and definitions | `ui/tooltip.js`, `tooltip.css`, `defs.js` |
@@ -89,6 +89,19 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-08 · 1.1.9 · agent session (the campaign page as mocked up)
+- Asked by the owner, after mockups A, A2, B and C were shown: "build it as mocked up". Their ask: Analyze's colours and gradients on the campaign page (Analyze itself unchanged, colours unchanged); a different overview after one run and after two; product cards and pictures shown after a run ("At the time of run, I do see it, but later I don't"); the header out of the way; better filters.
+- **Cards and pictures after the run (bug):** `dashRecords` dropped each card's picture and the pictures in an answer, and the dashboard never saw what was chosen at setup (`profile.measure`). It now keeps `img`, `rating`, picture `url` and `title` (http(s) only), map addresses, and `measure`; `src/background.js` passes `profile.measure`.
+- **New page "Cards, images & maps"** (24 pages now): carousels answer by answer in the engine's order with pictures, a picture grid, map listings; figures per tab; "only <brand>" scope.
+- **Overview:** a band at the top (share of answers, a card per engine). One run: a prompt × engine grid of positions, the carousels, the pictures and a note with "Run again". Two or more: the over-time chart, "What changed since run N" (mentions, positions, answer type, cited site), and a run-by-run table of answer types that flags a prompt that "turned commercial".
+- **Filter row:** engines and answer types are chips with counts, a "Find in answers" box opens answer search; Runs and Compare show only once there are two runs.
+- **Header (full tab):** one line: picker, meta pills, the missing-answers note as a pill, "Campaign details", Run. "Campaign details" opens a panel from the right with last run, setup, prompts and the actions from ⋯. The popup is unchanged.
+- **Look:** `ui/campaign119.css` (new): gradients from the theme's tint tokens, coloured top bars on the figures, coloured icon tiles on card titles; dark mode follows the tokens. Analyze untouched.
+- Files: `src/lib/campaignDash.js`, `src/background.js`, `ui/campaignDashTemplate.js`, `ui/campaignDash.js`, `ui/panel.js`, `ui/panel.html`, `ui/campaign119.css`, `test/campaign-layout.test.mjs` (new), `test/campaign-dash-ui.test.mjs`, `test/campaign-run-ui.test.mjs`, `.github/workflows/tests.yml`, `README.md`, `HANDOFF.md`.
+- Tests: new `campaign-layout` (27 checks; fails at import on the old code), added to `tests.yml`. `campaign-dash-ui`: 24 pages, and the real-mouse menu check now uses "Viewing as" plus an engine chip on and off. `campaign-run-ui`: its list of run controls leaves out "Campaign details". One template label renamed "Type of answer" (the wording rule in `campaign-dash-fanmap`).
+- Tested (8 Dec): the 144 unit files in `tests.yml` pass. Browser: `campaign-dash-ui`, `campaign-head-ui`, `campaign-view-ui`, `theme-style`, `campaign-run-ui`, `full-audit` pass (`campaign-run-ui` failed 2 checks once while `full-audit` ran beside it, then passed twice alone). Screenshots checked by eye: overview light and dark, Cards page, details panel. Not tested: the one-run overview in the browser (unit test only), the popup at 540 px with the new CSS, the rest of the browser suite (CI), a real campaign.
+- Left open: dark mode polish; the intent dashboards from `intent-research.md` are not built.
 
 ### 2026-12-08 · 1.1.9 · agent session (AI Overview junk, Ask Beta, AI Overviews named)
 - Asked by the owner: Ask "is still not completely made", so mark it Beta; AI Overviews are named nowhere in About or the campaign messaging; and "even if AI overview does not come, tool records something rubbish like the paid campaigns, carousels".
@@ -256,7 +269,7 @@ Newest first. Format:
 4. **One-word brands in table labels** (a brand that is also a word) can be missed, and some single-answer names are not brands.
 5. **Gemini:** about 4% of first sends do nothing; the retry handles them.
 6. **Advanced filter only filters answers.** The Branded / Informational counts and the pages built prompt by prompt (for example the fan-out map) don't follow its rules. Tag filters had the same limit already.
-7. **Console errors on the Campaigns tab:** about 328 "Executing inline event handler violates … Content Security Policy" errors per load. Also on `master` 1.1.4 (counted 4 Dec 2026). Cause not found.
+7. **Console errors on the Campaigns tab:** about 328 "Executing inline event handler violates … Content Security Policy" errors per load. Also on `master` 1.1.4 (counted 4 Dec 2026). Cause found 8 Dec, not fixed: Chrome reports them from `ui/dcRender.js` line 20, where `DOMParser` parses the template with its `onClick="{{…}}"` attributes. Nothing runs and the listeners are added by `setAttr`; renaming the attributes before parsing would silence it (354 on 1.1.8 master, 408 on 1.1.9 with the new buttons).
 6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.

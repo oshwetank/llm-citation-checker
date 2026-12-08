@@ -63,7 +63,7 @@ try {
   // 1.0.8: 1.0.7 builds the page off-screen first, and the switch was lost from its header.
   check("no Dashboard / Classic board switch (1.0.8: the dashboard is the only results view)", await page.evaluate(() => !document.querySelector(".cb-mode")));
   const nav = await page.$$eval(".cd-navi", (bs) => bs.map((b) => b.getAttribute("aria-label")));
-  check("its menu lists every page (23 with Runs & setup changes, and Prompts & fan-outs, 1.0.9)", nav.length === 23 && nav.includes("Prompts & fan-outs"), nav.length);
+  check("its menu lists every page (24 with Cards, images & maps, 1.1.9)", nav.length === 24 && nav.includes("Prompts & fan-outs") && nav.includes("Cards, images & maps"), nav.length);
 
   console.log("\nevery page");
   const bad = [];
@@ -84,17 +84,28 @@ try {
   // click on an option only closed the menu ("campaign filter is not working
   // at all"); a script's el.click() went straight through, so tests passed.
   await page.$eval('.cd-navi[aria-label="Overview"]', (el) => el.click());
-  const engBtn = page.locator(".cd-fbar button", { hasText: "Engines" }).first();
-  const before = (await engBtn.textContent()).replace(/\s+/g, " ");
-  await engBtn.click();
-  await page.locator(".cd-pop button.cd-opt").first().click({ timeout: 5000 }).catch(() => {});
+  // 1.1.9: engines are chips on the filter row; the menus that are left are
+  // checked with "Viewing as".
+  const viewBtn = page.locator(".cd-fbar button", { hasText: "Viewing as" }).first();
+  const before = (await viewBtn.textContent()).replace(/\s+/g, " ");
+  await viewBtn.click();
+  await page.locator(".cd-pop button.cd-opt").nth(1).click({ timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(300);
-  const after = (await page.locator(".cd-fbar button", { hasText: "Engines" }).first().textContent()).replace(/\s+/g, " ");
+  const after = (await page.locator(".cd-fbar button", { hasText: "Viewing as" }).first().textContent()).replace(/\s+/g, " ");
   check("a click on a menu option changes the filter", after !== before, `${before} → ${after}`);
   await page.keyboard.press("Escape");
-  await page.locator(".cd-fbar button", { hasText: "Engines" }).first().click();
+  await page.locator(".cd-fbar button", { hasText: "Viewing as" }).first().click();
   await page.locator(".cd-pop button.cd-opt").first().click({ timeout: 5000 }).catch(() => {});
   await page.keyboard.press("Escape");
+  const scopeNow = () => page.evaluate(() => [...document.querySelectorAll(".cd-fbar span")].map((s) => s.textContent).find((t) => /answers? ·/.test(t)) || "");
+  const sc0 = await scopeNow();
+  await page.locator(".cd-fbar .cd-fchip.on", { has: page.locator(".cd-edot") }).first().click();
+  await page.waitForTimeout(300);
+  const sc1 = await scopeNow();
+  check("an engine chip, clicked, narrows the answers", sc1 !== sc0, `${sc0} → ${sc1}`);
+  await page.locator(".cd-fbar .cd-fchip:not(.on)", { has: page.locator(".cd-edot") }).first().click();
+  await page.waitForTimeout(300);
+  check("and clicked again, puts them back", (await scopeNow()) === sc0, await scopeNow());
 
   console.log("\ntwo runs");
   await page.$eval('.cd-navi[aria-label="Overview"]', (el) => el.click());
