@@ -42,6 +42,8 @@ export function promptKind(text) {
   return "other";
 }
 
+// The kinds of site cited next to it, in the plural ("next to review sites"); "Other" is left out of the sentence.
+const KIND_PLURAL = { "Forums & social": "forums", Retailers: "retailers", "Review sites": "review sites", "Public & reference": "public or reference sources", "Rival brand sites": "brands' own sites", "Your site": "your own site" };
 const KIND_WORD = {
   "Forums & social": "a forum or community voice", Retailers: "a retailer", "Review sites": "a review site",
   "Public & reference": "a public or reference source", "Rival brand sites": "a brand's own site", "Your site": "your own site", Other: "a site outside the known groups",
@@ -176,7 +178,7 @@ function whyCited(plan, rs) {
   const engPhrase = topEng.filter((x) => x.sharePct >= 1).slice(0, 2).map((x) => x.engine).join(" and ");
   const kindPhrase = topKinds[0] ? `mostly on ${topKinds[0].promptKind} prompts` : "";
   const reading = site
-    ? `${subject} is cited in ${citing.length} of ${pool.length} answers (${pct(citing.length, pool.length)}%)${kindPhrase ? `, ${kindPhrase}` : ""}${engPhrase ? ` on ${engPhrase}` : ""}, as ${KIND_WORD[kind] || KIND_WORD.Other}${coKindTop.length ? ` next to ${coKindTop.map((k) => (KIND_WORD[k] || k).replace(/^an? /, "")).join(" and ")}` : ""}. This is what the answers show; they don't say why the engines chose it.`
+    ? `${subject} is cited in ${citing.length} of ${pool.length} answers (${pct(citing.length, pool.length)}%)${kindPhrase ? `, ${kindPhrase}` : ""}${engPhrase ? ` on ${engPhrase}` : ""}, as ${KIND_WORD[kind] || KIND_WORD.Other}${coKindTop.filter((k) => KIND_PLURAL[k]).length ? ` next to ${coKindTop.filter((k) => KIND_PLURAL[k]).map((k) => KIND_PLURAL[k]).join(" and ")}` : ""}. This is what the answers show; they don't say why the engines chose it.`
     : `${subject} is named in ${citing.length} of ${pool.length} answers (${pct(citing.length, pool.length)}%)${kindPhrase ? `, ${kindPhrase}` : ""}${engPhrase ? ` on ${engPhrase}` : ""}${top(coBrands, 1).length ? `, most often next to ${top(coBrands, 2).map(([b]) => b).join(" and ")}` : ""}. This is what the answers show; they don't say why the engines chose it.`;
   return {
     ...base, sharePct: pct(citing.length, pool.length), siteKind: kind,
