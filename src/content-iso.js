@@ -2509,7 +2509,7 @@
     // The words of the answer only (10 Dec 2026, reported): the source pill
     // at the end of a paragraph ("About Amazon India+1", "Press Center": a
     // popover with a badge and the site's icon) and the cards of sources
-    // under the answer ("www.wired.comWhat's the Best Kindle…") are labels
+    // under the answer are labels
     // of sources, not words of the answer. Copied as text, the site names in
     // them were counted as brands the answer mentioned. The cards stay in
     // the copy's links; only its text leaves them out.

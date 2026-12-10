@@ -11,6 +11,7 @@
 import { makeRecord, makeSource } from "../schema.js";
 import { detectBrands, vendorFromProductName } from "../lib/brands.js";
 import { readAiMode } from "../lib/aiModeStream.js";
+import { addAnswerLinks } from "../lib/answerLinks.js";
 import { cardTrailersOff, withoutShops } from "./aio.js";
 import { stripCiteMarkers } from "../lib/deep.js";
 
@@ -27,6 +28,8 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
   }));
   // A pill whose card wasn't in the source panel still counts.
   for (const u of pills) if (!r.sources.some((s) => s.url === u)) sources.push(makeSource({ url: u, domain: domainOf(u), outcome: "cited", type: "citation", platformSpecific: { inline: true } }));
+  // Sites the answer links in its own words (1.2.0, lib/answerLinks.js).
+  addAnswerLinks({ sources, answerText: "" }, r.answerLinks || []);
   const products = r.products.map((p) => ({ name: p.name, price: p.price, rating: p.rating, brand: vendorFromProductName(p.name) || null, ...(p.image ? { images: [p.image] } : {}) }));
   // Links but no AI answer (Google chose not to write one): the few words
   // left are link text, not an answer.

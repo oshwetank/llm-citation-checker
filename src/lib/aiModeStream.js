@@ -10,6 +10,8 @@
  * worker has none. Measured on live payloads (live-harness audit/aimode,
  * 24 Nov 2026); the tests use synthetic payloads of the same shape.
  */
+import { linksFromHtml } from "./answerLinks.js";
+
 // Named entities Google writes (1.0.8: "YouTube&middot;Create a Pro Website" reached an answer).
 const ENT = { "&quot;": '"', "&#39;": "'", "&apos;": "'", "&lt;": "<", "&gt;": ">", "&amp;": "&", "&nbsp;": " ",
   "&middot;": "·", "&bull;": "•", "&ndash;": "–", "&mdash;": "—", "&hellip;": "…",
@@ -370,5 +372,13 @@ export function readAiMode(raw, url = "") {
   for (const i of list) tags[i.tag] = (tags[i.tag] || 0) + 1;
   const merchants = merchantsIn(html);
   const places = placesIn(html);
-  return { prompt, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, places, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
+  // Links the answer itself makes (1.2.0): between the prompt heading and the
+  // feedback block, as answerOf reads the words.
+  let region = String(html);
+  const head = region.search(/<h3[^>]*data-ignore-copy/);
+  if (head >= 0) region = region.slice(head);
+  const fbAt = region.search(/<[^>]+data-snt[^>]*>/);
+  if (fbAt > 0) region = region.slice(0, fbAt);
+  const answerLinks = linksFromHtml(region);
+  return { prompt, answerLinks, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, places, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
 }

@@ -40,6 +40,7 @@ import { CLOUD } from "./lib/cloudConfig.js";
 import { checkEmail } from "./lib/emailCheck.js";
 import { citedUrls, pageVerdict, pageSummary, wordCount, PAGE_TTL_MS } from "./lib/pageText.js";
 import { isPublicHttpUrl } from "./lib/safeUrl.js";
+import { addAnswerLinks } from "./lib/answerLinks.js";
 import { mayHandle, onEngineSite } from "./lib/senderGate.js";
 import { appendRing, cleanEntry } from "./lib/netlog.js";
 import { offersFrom, attachOffers, productUpdateFrom, productPanelFrom, formChoicesFrom, cardIndexFor } from "./lib/offers.js";
@@ -862,6 +863,8 @@ async function deriveAndStore(rawRow, rawText, settings, { settle = true } = {})
     if (prof) named.push(prof.brand && prof.brand.name, ...(prof.competitors || []).map((c) => c.name));
     sortNames(record, [...new Set(named.filter(Boolean))]);
   }
+  // Sites the answer links to in its own words count as cited (1.2.0, lib/answerLinks.js).
+  addAnswerLinks(record);
 
   // Don't store 0-signal captures (empty autocomplete, failed navigation, etc.)
   if (!record.userPrompt && !record.answerChars && (!record.sources || !record.sources.length)) {
