@@ -20,7 +20,7 @@
  */
 import { lookup, fold, HISTORY_ID, ENGINES } from "./askCatalog.js";
 
-export const INTENTS = ["metric", "rank", "compare", "trend", "gaps", "why", "find_answers", "sources", "searches", "cards", "define", "data_status", "not_recorded"];
+export const INTENTS = ["metric", "rank", "compare", "trend", "gaps", "why", "find_answers", "sources", "searches", "cards", "define", "data_status", "not_recorded", "engine_compare", "why_cited", "engine_sources", "changes", "weakest", "recommend", "summary"];
 export const MEASURES = ["visibility", "share_of_voice", "position", "mentions", "citations", "first_place"];
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -30,6 +30,13 @@ const INTENT_RULES = [
   ["not_recorded", /\b(clicks?|traffic|visits?|visitors|impressions|ctr|spend|ad budget|marketing budget|revenue|sales figures|conversions?|backlinks?|serp|google rank(?:ing)?s?|organic rank)\b|clics|tr[aá]fico|tr[aá]fego|visitas|ingresos|receita|revenus|क्लिक|ट्रैफ़िक|نقرات|زيارات/i],
   ["define", /\b(what (?:does|do|is meant by) .{2,40} mean|what is (?:a |an |the )?(?:visibility|share of voice|sov|average position|position|mentions?|citations?|fan-?out)\b|define|definition of|meaning of|how is .{2,30} (?:counted|calculated|measured))|qu[eé] (?:es|significa)|o que (?:é|significa)|que veut dire|qu'est-ce que|का मतलब|ماذا يعني|ما معنى/i],
   ["data_status", /\b(data quality|missing data|failed|usage limits?|rate limit|how many answers (?:were )?captured|gaps in the data|signed out|not captured|errors?)\b/i],
+  // Ask v2: what an SEO / GEO person asks. The product shows where the gaps
+  // are; it gives no advice, so "what should I do" answers with measured
+  // opportunities (askDeep.js).
+  ["changes", /^(?!.*\bwhy\b).*(?:\bwhat(?:'s| has| have)? (?:changed|moved|is new|is different)\b|\bchanges? (?:since|from|between|in) (?:the |my )?(?:last|previous|prior|latest) run\b|\bsince (?:the |my )?(?:last|previous|prior) run\b|\b(?:vs\.?|versus|compared (?:to|with)) (?:the )?(?:last|previous|prior) run\b)/i],
+  ["summary", /\b(summari[sz]e|summary|tl;?dr|recap|key (?:takeaways?|findings?|insights?)|give me (?:an? )?overview|overview of (?:this|the|my)|brief me)\b/i],
+  ["recommend", /\b(what should (?:i|we) do|what (?:can|could) (?:i|we) do|how (?:can|could|do|would|should) (?:i|we) (?:get|become|be|show up|appear|improve|increase|boost|rank)\b|how to (?:get|be|become|show up|appear|improve)|recommendations?|next steps?|action items?|where (?:can|should) (?:i|we) (?:start|focus)|what to (?:do|fix|focus on))\b/i],
+  ["weakest", /\b(weak(?:est|ness(?:es)?)?|worst|lowest|poorest|struggl\w+|underperform\w*|where (?:am i|are we) (?:losing|behind|lagging)|least visible)\b/i],
   ["compare", /\b(vs\.?|versus|compare[ds]?|comparison|compared (?:with|to)|against|beating|beat us|better than|ahead of|head to head)\b|comparar|contra|comparer|तुलना|مقارنة/i],
   ["trend", /\b(trend|over time|since|across runs|run (?:by|to|over) run|week (?:by|over|on) week|month (?:by|over|on) month|changed?|history of|progress|improv(?:e|ed|ing)|declin(?:e|ed|ing))\b|tendencia|evoluci[oó]n|desde|tend[eê]ncia|evolu[cç][aã]o|tendance|[ée]volution|depuis|रुझान|اتجاه|منذ/i],
   ["why", /\b(why|reason|how come|what caused|dropp?ed|fell|went down|lost)\b|por qu[eé]|porque|pourquoi|क्यों|لماذا/i],
@@ -68,7 +75,13 @@ const STANCE_RULES = [
   ["recommended", /\b(recommend(?:s|ed|ing)?|suggest(?:s|ed)? buying|put(?:s)? first|top pick)\b|recomiend|recomend|recommand/i],
   ["positive", /\b(positive(?:ly)?|praise[sd]?|speaks? well)\b/i],
 ];
+const ENGINE_CMP = /\b(differ\w*|difference\w*|different|vs\.?|versus|compare[ds]?|comparison|disagree\w*|agree\w*|contrast\w*|apart)\b/i;
+const ENGINE_PREFER = /\b(prefer\w*|favou?r\w*|trust\w*|rel(?:y|ies|ied) on|lean\w* on|likes?|pulls? from|draws? from)\b/i;
+const CITE_WORDS = /\b(cited|named|mentioned|recommended|appear\w*|show\w* up|first|top|pick\w*|rank\w*|win\w*|chosen)\b/i;
+const DOMAIN_TOKEN = /\b([a-z0-9-]+\.(?:com|org|net|io|co|in|edu|gov|uk|app|ai|dev|info|us|de|fr|es))\b/i;
 const OWN = /\b(we|us|our|ours|my brand|my company|my business|am i)\b|nosotros|nuestra?|nossa?|n[oó]s|notre|nous|हम|हमारा|نحن/i;
+const FOLLOW_SHORT = /^\s*(why|why so|how so|show (?:me )?(?:the )?(?:answers|sources|prompts|evidence|examples?)|which (?:ones|answers|prompts)|explain(?: that| why)?|tell me more|more(?: detail)?s?|go on|details?)\W*$/i;
+const FOLLOW_PRONOUN = /^\s*(why|how|what|which|show|and)\b.*\b(it|that|them|those|this|these|they|there)\b/i;
 const FOLLOW_UP = /^\s*(and|what about|how about|also|same (?:for|on)|now|then|e|y|et|और|و)\b|^\s*(on|for|in) (chatgpt|gemini|perplexity|grok|the )\b/i;
 const LATEST_CAMPAIGN = /\b(latest|last|newest|most recent|recent) campaign\b/i;
 const ALL_CAMPAIGNS = /\b(all|every|each|both) (?:of )?(?:my |the )?campaigns?\b|across (?:all )?(?:my )?campaigns\b|\bboth\b/i;
@@ -128,6 +141,24 @@ export function rulePlan(question, catalog, { now = Date.now() } = {}) {
   if (!plan.intent && plan.subject.brands.length >= 2) plan.intent = "compare";
   if (!plan.intent && (plan.subject.brands.length || plan.subject.own)) plan.intent = "metric";
   if (plan.intent === "compare" && plan.subject.brands.length === 1) plan.subject.own = true;
+  // A domain written out ("reddit.com") that no match found still names a site.
+  const lit = DOMAIN_TOKEN.exec(q);
+  if (lit && !plan.subject.sites.length) plan.subject.sites.push(lit[1].toLowerCase().replace(/^www\./, ""));
+  // Engine against engine ("How did Gemini differ from ChatGPT?").
+  if (plan.scope.engines.length >= 2 && ENGINE_CMP.test(q) && !plan.subject.brands.length && !plan.subject.own && !["changes", "gaps", "summary"].includes(plan.intent)) plan.intent = "engine_compare";
+  // The sources one engine prefers.
+  else if (plan.scope.engines.length === 1 && ENGINE_PREFER.test(q) && /\b(sources?|sites?|domains?|websites?|pages?)\b/i.test(q) && !plan.subject.sites.length) plan.intent = "engine_sources";
+  // Why a site or a brand is cited / named: what the data shows, by prompt, engine and neighbours.
+  else if (/\bwhy\b/i.test(q) && (plan.subject.sites.length || (plan.subject.brands.length && !plan.subject.own && CITE_WORDS.test(q)))) plan.intent = "why_cited";
+  if (plan.intent === "why_cited" || plan.intent === "engine_sources") {
+    plan.scope.runs = "all";
+    // A topic word is wording to look for, not a tag to filter by (tagged prompts only would miss the rest).
+    const named = new Set(matches.filter((m) => m.kind !== "tag").map((m) => fold(m.name)).join(" ").split(" "));
+    const tail = /\b(?:for|about|regarding|around|when (?:asked|people ask)|on (?:prompts?|questions?) (?:about|for))\s+(.+)$/.exec(fold(q));
+    const words = tail ? tail[1].split(" ").filter((w) => w.length >= 4 && !FILLER.has(w) && !named.has(w) && !/^(prompts?|questions?|answers?|queries|them|this|that|these|those|campaign|campaigns|always|often|every|their|there|other|which|where)$/.test(w) && !(lit && lit[1].toLowerCase().includes(w))) : [];
+    if (words.length && plan.intent === "why_cited") { plan.focus = words; plan.scope.tags = []; }
+  }
+  if (plan.intent === "changes") { plan.scope.runs = "latest"; plan.scope.dates = null; }
   if (plan.intent === "trend" || plan.scope.dates) plan.scope.runs = "all";
   if (plan.intent === "find_answers") {
     // Words, not a tag: "answers that mention waterproofing" searches every
@@ -150,11 +181,11 @@ export function rulePlan(question, catalog, { now = Date.now() } = {}) {
 export function isFollowUp(question, previous) {
   if (!previous || !previous.scope) return false;
   const q = String(question || "").trim();
-  return FOLLOW_UP.test(q) || (q.split(/\s+/).length <= 4 && !INTENT_RULES.some(([, re]) => re.test(q)));
+  return FOLLOW_UP.test(q) || FOLLOW_SHORT.test(q) || (q.split(/\s+/).length <= 6 && FOLLOW_PRONOUN.test(q)) || (q.split(/\s+/).length <= 4 && !INTENT_RULES.some(([, re]) => re.test(q)));
 }
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
-const HISTORY_INTENTS = new Set(["find_answers", "sources", "searches", "cards", "data_status", "rank", "compare", "metric"]);
+const HISTORY_INTENTS = new Set(["engine_compare", "engine_sources", "why_cited", "find_answers", "sources", "searches", "cards", "data_status", "rank", "compare", "metric"]);
 
 /**
  * Decide the scope.
@@ -177,7 +208,13 @@ export function resolveScope(plan, matches, catalog, { context = {}, previous = 
     if (p.scope.tags.length) base.scope.tags = p.scope.tags;
     if (p.scope.dates) { base.scope.dates = p.scope.dates; base.scope.runs = "all"; }
     if (p.subject.brands.length) base.subject = p.subject;
-    if (p.intent && p.intent !== "metric") base.intent = p.intent;
+    // "why?" after a question about a site or an engine keeps asking about it.
+    const keepWhy = p.intent === "why" && ["why_cited", "engine_compare", "engine_sources"].includes(base.intent);
+    if (p.intent && p.intent !== "metric" && !keepWhy) base.intent = p.intent;
+    if (p.subject.sites.length) base.subject = { ...base.subject, sites: p.subject.sites };
+    if (p.focus && p.focus.length) base.focus = p.focus;
+    if (p.intent === "find_answers") base.text = p.text || "";
+    if (base.intent === "changes") { base.scope.runs = "latest"; base.scope.dates = null; }
     if (p.measure.length) base.measure = p.measure;
     if (p.by !== "none") base.by = p.by;
     const namedCols = matches.filter((m) => m.kind === "collection" && m.score >= 0.8).map((m) => m.id);
@@ -205,6 +242,17 @@ export function resolveScope(plan, matches, catalog, { context = {}, previous = 
   if (named.length) { p.scope.collections = named; return { plan: finish(p, catalog, notes), askBack: null, notes }; }
   if (ALL_CAMPAIGNS.test(question)) { p.scope.collections = cols.filter((c) => c.kind === "campaign").map((c) => c.id); if (p.by === "none" && p.scope.collections.length > 1) p.by = "collection"; return { plan: finish(p, catalog, notes), askBack: null, notes }; }
 
+  // A question about a site or a topic ("why does reddit get cited for
+  // crayons") is answered across everything, with the scope shown as a chip
+  // to narrow; Ask asks back only when the choice matters, and here it
+  // doesn't change what the question is about.
+  const crossScope = p.subject.sites.length > 0 || (p.focus && p.focus.length > 0) || p.intent === "why_cited";
+  if (crossScope && !(context && context.collectionId)) { p.scope.collections = cols.map((c) => c.id); return { plan: finish(p, catalog, notes), askBack: null, notes }; }
+  // In a conversation the campaign stays where the last answer put it.
+  if (previous && previous.scope && (previous.scope.collections || []).length && !(context && context.collectionId)) {
+    const keep = previous.scope.collections.filter((id) => byId.has(id));
+    if (keep.length) { p.scope.collections = keep; return { plan: finish(p, catalog, notes), askBack: null, notes }; }
+  }
   // A wording search with nothing named looks everywhere: My questions and
   // every campaign (where the user is still narrows it, below).
   if (p.intent === "find_answers" && !(context && context.collectionId)) { p.scope.collections = cols.map((c) => c.id); return { plan: finish(p, catalog, notes), askBack: null, notes }; }

@@ -7780,3 +7780,36 @@ details.loader-more > summary { cursor: pointer; color: var(--fg-secondary); min
 body.popup .nav-tab .beta-tag { display: none; }
 h1 .beta-tag, h2 .beta-tag { font-size: 10.5px; height: 18px; position: relative; top: -2px; }
 .ask-beta-note { margin: 6px 0 0; font-size: 12px; color: var(--fg-muted); }
+
+/* ---- Ask v2: a modern chat. User bubble right, reply left with clear type,
+   tables, follow-up chips, one composer (Ask inside it) with a row of small
+   controls under it. Only existing tokens. ---- */
+.ask-chat .ask-log { gap: 18px; padding: 10px 6px 18px; scroll-behavior: smooth; }
+.ask-chat .ask-msg { max-width: min(760px, 92%); box-shadow: none; }
+.ask-chat .ask-msg.you { background: var(--accent); color: var(--on-accent, #fff); border: 0; border-radius: 18px 18px 4px 18px; padding: 9px 14px; }
+.ask-chat .ask-msg.you .ask-meta { display: none; }
+.ask-chat .ask-msg.you .ask-text { font-size: 14px; }
+.ask-chat .ask-msg.ai { background: var(--surface-solid); border: 1px solid var(--border); border-radius: 18px 18px 18px 4px; padding: 12px 16px 12px; }
+.ask-chat .ask-msg.ai .ask-text { font-size: 14px; line-height: 1.6; color: var(--fg-primary); }
+.ask-chat .ask-msg.ai .ask-lead { font-size: 15px; font-weight: 600; line-height: 1.5; margin-bottom: 10px; letter-spacing: -0.005em; }
+.ask-chat .ask-msg.ai .ask-text ul { margin: 0 0 10px; padding-inline-start: 18px; }
+.ask-chat .ask-msg.ai .ask-text li { margin-bottom: 4px; }
+.ask-chat .ask-msg.ai .ask-text li::marker { color: var(--fg-muted); }
+.ask-table-wrap { overflow-x: auto; margin: 4px 0 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ask-table { border-collapse: collapse; inline-size: 100%; font-size: 12.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.ask-table th { text-align: start; font-weight: 600; font-size: 11.5px; color: var(--fg-secondary); background: var(--bg-subtle); padding: 6px 10px; white-space: nowrap; }
+.ask-table td { padding: 6px 10px; border-top: 1px solid var(--border); vertical-align: top; }
+.ask-table tbody tr:hover td { background: var(--bg-subtle); }
+.ask-follows { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.ask-follow { border: 1px solid var(--border); background: transparent; color: var(--accent); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; text-align: start; }
+.ask-follow:hover, .ask-follow:focus-visible { border-color: var(--accent); background: var(--accent-subtle, var(--bg-subtle)); }
+.ask-chat .ask-typing { margin-inline-start: 2px; }
+/* The composer: one rounded box, Ask inside it on the right. */
+.ask-chat .ask-form { padding: 8px 10px 6px 14px; border-radius: 20px; }
+.ask-chat .ask-row { align-items: flex-end; gap: 8px; }
+.ask-chat .ask-row .btn { border-radius: 999px; padding: 7px 18px; flex: none; }
+.ask-chat .ask-foot { display: flex; align-items: center; justify-content: flex-start; gap: 6px; margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--border); }
+.ask-chat .ask-foot .ask-status { margin-inline-end: auto; }
+.ask-chat .ask-foot .btn.sm { font-size: 12px; padding: 3px 10px; background: transparent; color: var(--fg-secondary); border: 1px solid transparent; }
+.ask-chat .ask-foot .btn.sm:hover, .ask-chat .ask-foot .btn.sm:focus-visible { border-color: var(--border); color: var(--fg-primary); }
+.ask-chat .ask-foot .ho-menu { inset-block-start: auto; inset-block-end: calc(100% + 4px); }
