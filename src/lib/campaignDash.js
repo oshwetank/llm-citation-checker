@@ -33,6 +33,8 @@ import { parsePrice, formatMoney } from "./money.js";
 import { classifyQuery, parseQueryOperators, titleMatchesQueries } from "./fanout.js";
 import { wordRe } from "./textMatch.js";
 import { promptType } from "./promptType.js";
+import { intentOf } from "./answerIntent.js";
+import { layersFromFacts, buyingWords, INTENT_LABELS } from "./intentLayers.js";
 
 /* ---------- engines: the same marks the extension draws (ui/panel.js ENGINE_ICON_SVG) ---------- */
 export const DASH_ENGINES = [
@@ -151,7 +153,12 @@ export function dashRecords(records, { brands = [], prompts = [], runs = [], eng
       const site = normDomain(pl.website || "");
       return { name: String(pl.name || "").trim(), rating: Number(pl.rating) || null, pos: i + 1, brand: b ? b.id : null, site: !!(b && b.domain && site && domainMatches(site, b.domain)), addr: String(pl.address || "").trim().slice(0, 120) };
     }).filter((x) => x.name);
-    rows.push({ id: rec.captureId, at, run, p, e: rec.platform, tags: (rec.geo && rec.geo.tags && rec.geo.tags.length ? rec.geo.tags : pr[p].tags) || [], kind, brands: named, sources, products, queries, ads, images, places, snips });
+    // What the answer is for (1.2.0, answerIntent.js), and the shape bits the Intent layers page reads.
+    const txt = String(rec.answerText || "");
+    const it = intentOf(rec).primary;
+    const tbl = /^\|.*\|\s*\n\|?\s*:?-{2,}/m.test(txt);
+    const steps = (txt.match(/^\s*\d+[.)]\s/gm) || []).length >= 3;
+    rows.push({ id: rec.captureId, at, run, p, e: rec.platform, tags: (rec.geo && rec.geo.tags && rec.geo.tags.length ? rec.geo.tags : pr[p].tags) || [], kind, brands: named, sources, products, queries, ads, images, places, snips, it, tbl, steps, searched: !!rec.searched });
   }
   // Only runs with answers count as runs: a run that captured nothing would be an empty point on every chart.
   const used = [...new Set(rows.map((r) => r.run))].sort((a, b) => a - b);
@@ -185,14 +192,14 @@ export function dashSearch(records, q, limit = 300) {
 /* ---------- panel half: rows + filters → what the page draws ---------- */
 
 export const DASH_PAGES = [
-  ["Visibility", [["overview", "Overview"], ["prompts", "Prompt rankings"], ["gaps", "Gaps"], ["tags", "Tags"]]],
+  ["Visibility", [["overview", "Overview"], ["prompts", "Prompt rankings"], ["gaps", "Gaps"], ["layers", "Intent layers"], ["tags", "Tags"]]],
   ["Sources", [["citations", "Your site"], ["sources", "Source analysis"], ["community", "Reddit & YouTube"], ["impact", "Source impact"]]],
   ["Answers", [["visual", "Cards, images & maps"], ["products", "Products & shopping"], ["searches", "Engine searches"], ["fanmap", "Prompts & fan-outs"], ["search", "Answer search"]]],
   ["Go deeper", [["h2h", "Head to head"], ["changes", "Run vs run"], ["runs", "Runs & setup changes"], ["compset", "Competitive set"], ["stability", "Agreement & stability"], ["funnel", "Read → cited → mentioned"], ["content", "Content & freshness"], ["surfaces", "Ads, images & local"], ["intent", "Search intent"], ["social", "Social vs web"], ["exclusive", "Engine-only domains"]]],
 ];
 export const DASH_PAGE_IDS = DASH_PAGES.flatMap(([, items]) => items.map(([id]) => id));
 const NAVICON = {
-  overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", prompts: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", gaps: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", tags: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
+  overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", layers: "M4 20V10M10 20V4M16 20v-7M22 20H2", prompts: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", gaps: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", tags: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
   citations: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20", sources: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7", community: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", impact: "M22 12h-4l-3 9L9 3l-3 9H2",
   visual: "M3 5h18v14H3zM8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 19",
   products: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0", searches: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35", fanmap: "M12 3v6M12 9 5 15M12 9l7 6M5 15v6M19 15v6M12 9v12", search: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M11.5 17a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM13.3 16.3 15 18",
@@ -419,7 +426,7 @@ export function dashModel(data, S0, act) {
   const R = { tr: EC(), gt: EC(), pt: EC(), trendTabs: [], gapTabs: [], lb: { rows: [], s: {} }, ts: { rows: [] }, hm: { head: [], rows: [] }, ak: { rows: [] }, gp: { top: [], rows: [], pg: PG }, oc: { rows: [] }, gs: { tabs: [], rows: [] }, pr: { rows: [], c: {}, s: {}, show: [], engHead: [], colOpts: [], pg: PG }, tg: { chart: EC(), rows: [], s: {} }, ci: { chart: EC(), metricTabs: [], tabs: [], rows: [] }, cg: { rows: [] }, cbt: { rows: [] }, sk: { rows: [] }, bb: { ticks: [], x: [], dots: [] }, sd: { chart: EC(), tabs: [], rows: [], s: {}, h: {}, pg: PG }, ac: { rows: [], pg: PG }, cm: { chart: EC(), tabs: [], subs: [], thTabs: [], threads: [], videos: [] }, im: { tabs: [], rows: [], s: {}, pg: PG }, la: { rows: [], pg: PG }, pd: { scope: [], rows: [], s: {}, dest: [], tiles: [], pg: PG, ranges: [], ptrows: [], pruns: [] }, pb: { ticks: [], x: [], dots: [] }, fo: { engines: [], tiles: [], rows: [], pg: PG }, sq: { sugg: [], rows: [] }, q: S.q || "", qi: { rows: [], legend: [], engines: [] }, so: { chart: EC(), overall: [], vs: [], platforms: [], legend: [], engines: [] }, ex: { cards: [], head: [], rows: [], tabs: [], list: [], pg: PG }, hh: { rivalOpts: [], engines: [], tags: [], lose: [], qMe: [], qThem: [] }, ch: { pickA: [], pickB: [], tabs: [], rows: [], engines: [], up: [], down: [], pg: PG }, cs: { dist: [], legend: [], head: [], rows: [], crowd: [] }, sb: { same: [], sameN: "", noSame: false, tabs: [], rows: [], engHead: [], hist: [], runHead: [], flipE: [], pg: PG, hpg: PG }, fn: { stages: [], engines: [], pages: [], kinds: [] }, ct: { mism: [], mmSub: "", types: [], bands: [], engines: [], pages: [], pg: PG }, sf: { tabs: [], ads: [], hosts: [], imgTiles: [], places: [], locTiles: [] } };
 
   /* ---- chrome ---- */
-  const LEDES = { visual: "Everything visual the engines showed: product carousels as they showed them, the pictures, and map listings.", overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which domains cite rivals instead.", sources: "Every domain the engines cited or read, what type it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited domains go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", fanmap: "Every prompt, with the searches each engine ran to answer it.", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which domains moved.", runs: "Every run of this campaign and every change to its setup, newest first, so a jump in a number can be read against what changed.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand domains.", exclusive: "Domains only one engine cites, and how much the engines’ sources overlap." };
+  const LEDES = { layers: "Every answer in view read by what it is for (best-of, price, local, how-to …), then layer by layer: who is named, which kinds of site are cited, what the engines show, the buying words in their searches, and which domains go with which brands.", visual: "Everything visual the engines showed: product carousels as they showed them, the pictures, and map listings.", overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which domains cite rivals instead.", sources: "Every domain the engines cited or read, what type it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited domains go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", fanmap: "Every prompt, with the searches each engine ran to answer it.", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which domains moved.", runs: "Every run of this campaign and every change to its setup, newest first, so a jump in a number can be read against what changed.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand domains.", exclusive: "Domains only one engine cites, and how much the engines’ sources overlap." };
   const TITLES = Object.fromEntries(DASH_PAGES.flatMap(([, items]) => items));
   const NEW = new Set(DASH_PAGES[3][1].map(([id]) => id));
   R.nav = DASH_PAGES.map(([label, items]) => ({ label, items: items.map(([id, l]) => { const lk = id === "changes" && LOCK.changes.on; return { label: l, cnt: lk ? "2 runs" : id === "prompts" ? PROMPTS.length : id === "tags" ? TAGS.length || "" : "", lk, tip: lk ? LOCK.changes.msg : l, cls: (page === id ? "on" : "") + (lk ? " locked" : ""), cur: page === id ? "page" : null, icon: NAVICON[id], go: lk ? () => act.toast(LOCK.changes.msg) : go(id) }; }) }));
@@ -1143,6 +1150,64 @@ export function dashModel(data, S0, act) {
     };
     const most = perEng.filter((x) => x.n).sort((a, b) => b.sh - a.sh)[0];
     R.kpis = [kp("Social share of citations", fp(pct(soc, cit.length)), f0(soc) + " of " + f0(cit.length) + " cited pages", null, "Cited pages from forums and social domains (Reddit, YouTube, Quora and the like) ÷ every cited page."), kp("Leans most on social", most ? most.e.label : "—", most ? fp(most.sh) + " of its citations" : "", null, "The engine with the highest social share of its citations."), kp("Answers citing a forum or video", fp(pct(withSoc.length, n)), f0(withSoc.length) + " of " + f0(n), null, "Answers that linked at least one forum, social or video page."), kp(view.name + " named: social / web", visOf(withSoc) + " / " + visOf(webOnly), "answers citing a forum or video / web only", null, "Visibility in each group of answers. A correlation, not a cause.")];
+  }
+
+  /* ---- Intent layers (1.2.0): the answers in view read by what each is for (answerIntent.js), layer by
+     layer (intentLayers.js): mix, visibility, sources, formats, buying searches, your site, the web of
+     domains and brands. Facts with numbers, no advice. ---- */
+  if (page === "layers") {
+    const facts = now.map((r) => {
+      const ranked = r.brands.slice().sort((a, b) => (a.rank || 99) - (b.rank || 99));
+      const mine = r.brands.find((b) => b.id === view.id);
+      const cited = r.sources.filter((s) => s.cited);
+      return {
+        type: r.it || "mixed", engine: r.e, prompt: ptext(r.p),
+        names: ranked.map((b) => (bOf(b.id) || { name: b.id }).name),
+        ownPos: mine ? (mine.rank || null) : null,
+        cited: [...new Set(cited.map((s) => s.d))], citedKinds: cited.map((s) => s.k || "Other"),
+        ownRead: !!ownDom && r.sources.some((s) => domainMatches(s.d, ownDom)),
+        ownCited: !!ownDom && cited.some((s) => domainMatches(s.d, ownDom)),
+        cards: r.products.length, places: r.places.length, images: r.images.length,
+        table: !!r.tbl, steps: !!r.steps, buyAdded: buyingWords(ptext(r.p), r.queries), searched: !!r.searched,
+      };
+    });
+    const rivalIds = BR.filter((b) => b.id !== view.id).map((b) => b.name);
+    const L = layersFromFacts(facts, { brand: view.name, ownUrl: ownDom || "", rivalsSet: rivalIds.length > 0, rivals: new Set(rivalIds.map((x) => String(x).toLowerCase().trim())) });
+    const typeTabs = tabsOf("ilt", L.order.map((t) => [t, INTENT_LABELS[t] || t]), L.order[0] || "");
+    const cur = L.byType[typeTabs.cur] || L.byType[L.order[0]] || null;
+    const top2 = (o) => Object.entries(o).filter(([k]) => k !== "Other").slice(0, 2).map(([k, v]) => k + " " + fp(v)).join(" · ") || "—";
+    const shows = (f) => [["cards", "cards"], ["map", "map"], ["table", "table"], ["steps", "steps"], ["images", "pictures"]].filter(([k]) => f[k] >= 30).map(([k, l]) => l + " " + fp(f[k])).join(" · ") || "text only";
+    const maxN = Math.max(1, ...L.mix.map((m) => m.answers));
+    const tcols = "minmax(120px,1.1fr) 70px 90px minmax(110px,1fr) minmax(150px,1.3fr) minmax(120px,1fr) 80px 90px";
+    R.il = {
+      sub: f0(L.answers) + " answers · " + L.order.length + " types",
+      mix: L.mix.map((m) => ({ label: m.label, n: f0(m.answers), share: fp(m.pct), w: pct(m.answers, maxN).toFixed(1),
+        engs: engsX.map((e) => ({ ...emk(e), n: L.byType[m.type].perEngine[e.id] || 0 })).filter((e) => e.n) })),
+      tcols,
+      rows: L.order.map((t) => { const l = L.byType[t]; const v = l.visibility; return {
+        label: l.label, n: f0(l.answers), cols: tcols,
+        named: v.namedPct ? fp(v.namedPct) + (v.avgPos ? " · #" + v.avgPos : "") : "0%",
+        rival: v.topRival ? v.topRival.brand + " " + fp(v.topRival.pct) : "—",
+        kinds: top2(l.sources.kinds), shows: shows(l.formats),
+        buying: l.commercial.buyingSearchPct ? fp(l.commercial.buyingSearchPct) : "—",
+        funnel: l.funnel ? l.funnel.read + " → " + l.funnel.cited : "—",
+      }; }),
+      findings: L.findings.map((f) => ({ text: f.text, layer: { visibility: "Visibility", sources: "Sources", formats: "Formats", commercial: "Buying", funnel: "Your site", mix: "Answer types" }[f.layer] || f.layer })),
+      noFindings: !L.findings.length,
+      split: L.split.slice(0, 12).map((p) => ({ prompt: p.prompt, engs: engsX.filter((e) => p.byEngine[e.id]).map((e) => ({ ...emk(e), type: INTENT_LABELS[p.byEngine[e.id]] || p.byEngine[e.id] })) })),
+      noSplit: !L.split.length,
+      tabs: typeTabs.list,
+      web: cur ? cur.web.map((e) => ({ domain: e.domain, brand: e.brand, n: f0(e.answers), you: String(e.brand).toLowerCase() === String(view.name).toLowerCase() ? "you" : "" })) : [],
+      noWeb: !cur || !cur.web.length,
+      domains: cur ? cur.sources.top.map((d) => ({ d: d.domain, n: f0(d.answers) })) : [],
+    };
+    const strong = L.order.map((t) => L.byType[t]).filter((l) => l.answers >= 2 && l.visibility.named).sort((a, b) => b.visibility.namedPct - a.visibility.namedPct)[0];
+    R.kpis = [
+      kp("Answer types", f0(L.order.length), f0(L.answers) + " answers in view", null, "What each answer is for, read from the prompt and the answer's shape: best-of, price, local, how-to and so on. The same prompt can be a different type on each engine."),
+      kp("Most common", L.mix[0] ? L.mix[0].label : "—", L.mix[0] ? fp(L.mix[0].pct) + " of answers" : "", null, "The type with the most answers in view."),
+      kp("Read differently", f0(L.split.length), "prompts the engines answered as different types", null, "Prompts that got a different type of answer on different engines."),
+      kp(view.name + " named most in", strong ? strong.label : "—", strong ? fp(strong.visibility.namedPct) + " of those answers" : "not named yet", null, "The type of answer (two answers or more) that names " + view.name + " most often."),
+    ];
   }
 
   if (page === "exclusive") {

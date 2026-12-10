@@ -2,9 +2,9 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.9
+Current version: 1.2.0
 
-Last updated: 8 December 2026
+Last updated: 11 December 2026
 
 ## How to update this file
 
@@ -89,6 +89,37 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-11 · 1.2.0 (in progress) · agent session (Intent layers page)
+- Asked by the owner: a multi-layer intent analysis for SEO and GEO people ("non-linear… in layers… like a web"). The owner asked for this page directly, so no mockup came first. It is a new page and changes no other page.
+- **What each answer is for:** new `src/lib/answerIntent.js` gives each answer one of 16 types: definition, explainer, how-to, recipe, places, ideas, comparison, best-of, is it worth it, price, local, navigational, troubleshooting, news, task and health/money/law. It reads the prompt's words and the answer's shape (steps, quantities, prices, cards, a map, the kinds of site cited). Below its confidence line the type is "Mixed". It came from the query-intent lab, kept outside this repository, where 236 answers on 5 engines were labelled.
+- **The layers:** new `src/lib/intentLayers.js`. For each type it gives:
+  - visibility: named %, average position, who comes first, the rival named most
+  - sources: the kinds of site cited, how often the engine searched, the top domains
+  - formats: cards, map, table, steps, pictures
+  - buying searches: buying words the engine's own searches added to the prompt
+  - your site: read → cited → named
+  - the web of domains and brands: a domain cited in an answer that names a brand
+
+  It also finds prompts that different engines answered as different types, and writes "What stands out" as plain facts with numbers. It gives no advice, as the owner decided in 0.59.0.
+- **Dashboard rows:** `dashRecords` adds `it` (the type), `tbl`, `steps` and `searched` to each row.
+- **The page:** campaign page Visibility → "Intent layers" (`DASH_PAGES`; model in `dashModel` `page === "layers"`; markup in `ui/campaignDashTemplate.js`). It has:
+  - four KPIs
+  - a "What the answers are for" bar list with an icon for each engine
+  - "What stands out"
+  - "Layer by layer", a table with one row per type
+  - "Domains and the brands they come with", with a tab for each type
+  - "Prompts the engines read differently"
+
+  It uses only the existing dashboard classes, so colours and spacing match the other pages.
+- **Version:** bumped to 1.2.0 (`manifest.json`, `build.js`, `panel.html`, `store/PRIVACY.md`). Also removed a real shop name from a comment in `content-iso.js`.
+- **Files:**
+  - new: `src/lib/answerIntent.js`, `src/lib/intentLayers.js`, `test/intent-layers.test.mjs` (added to `tests.yml`)
+  - changed: `src/lib/campaignDash.js`, `ui/campaignDashTemplate.js`, `test/campaign-dash-ui.test.mjs` (25 pages), `src/content-iso.js`
+- **Tested (11 Dec):**
+  - 146 of 147 unit tests in `tests.yml` pass. `email-templates` fails on line endings on this Windows checkout only.
+  - These browser tests pass: `campaign-dash-ui`, `campaign-dash-fanmap`, `campaign-layout`, `campaign-share-ui`.
+  - Live in the lab browser on a 32-answer campaign: 7 types, 3 prompts read differently, no console errors.
 
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (sources checked against each engine's own source list)
 - Asked by the owner: open each engine's own source list (the "…"/"⋮" menu → View sources, AI Mode's "Show all") and compare it with what the extension captured, for every engine. Done on the 10 Dec stability run (40 answers) and on 6 new Google searches.
