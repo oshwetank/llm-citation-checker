@@ -108,6 +108,12 @@ console.log("entity-line cards");
 
 console.log("genui.js");
 check("plain markdown is not layout code", !isGenUi("**Best pick:** a phone. - one\n- two"));
+// 1.2.0: an answer whose only markup is an image carousel (live, 11 Dec 2026).
+check("an image carousel alone is layout code", isGenUi('**Yes.** Worth it.\n\n<AsyncImageGroup query={["Acme reader outdoors"]}/>\n\nMore text.'));
+{
+  const g = readGenUi('**Yes, the Acme Reader is worth it.** For most readers.\n\n<AsyncImageGroup query={["Acme reader outdoors","Acme reader night"]}/>\n\n## Why\n\nIt is light.');
+  check("the carousel's tag leaves the answer text", g && !/<AsyncImageGroup|query=/.test(g.markdown) && /worth it/.test(g.markdown) && /It is light/.test(g.markdown), g && g.markdown);
+}
 const tiny = readGenUi('<title size="lg">1. <Entity value="Acme One"/></title>\n<button onClick={() => GenUI.issueNewTurn("go")}>Go</button>');
 check("a button with an arrow function parses", !/onClick|=>|<\/?button/.test(tiny.markdown), JSON.stringify(tiny.markdown));
 

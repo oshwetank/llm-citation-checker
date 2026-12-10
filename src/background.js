@@ -3994,7 +3994,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "capture-stored-since": {
           const engine = platformFromUrl((sender && sender.tab && sender.tab.url) || "");
           const h = ((await chrome.storage.local.get(HEALTH_KEY))[HEALTH_KEY] || {})[engine] || {};
-          sendResponse({ ok: true, stored: !!(h.stored && h.stored.at > Number(msg.since || 0)) });
+          const stored = !!(h.stored && h.stored.at > Number(msg.since || 0));
+          // 1.2.0: a ChatGPT copy that searched but kept no sources is "thin";
+          // the page then reads the conversation too, and the copies merge.
+          let thin = false;
+          if (stored && engine === "chatgpt" && h.stored.captureId) {
+            const d = await db.get("derived", h.stored.captureId).catch(() => null);
+            thin = !!(d && d.searched && !(d.sources || []).length);
+          }
+          sendResponse({ ok: true, stored, thin });
           break;
         }
         case "capture-missed": {

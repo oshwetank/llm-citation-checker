@@ -90,6 +90,21 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-11 · 1.2.0 (in progress) · agent session (final live check: a ChatGPT answer whose stream had no sources)
+- Live check with the 1.2.0 code (lab browser, Careful pace, 3 prompts × ChatGPT and Gemini). 6 of 6 answered; no limit, no captcha. Each answer was then compared with the engine's own View sources.
+- **Gemini:** 1 cited + 7 read where View sources listed 1. That is the 1.2.0 rule working live. The other two answers had no sources and no list.
+- **ChatGPT, 2 of 3 right:** 5 cited (7 links on the page, 2 of them the answer's own pictures' sites) and 8 cited + 9 read (12 in View sources).
+- **ChatGPT, 1 of 3 wrong:** 0 stored, 12 in View sources.
+  - The stream named its search but sent no results and no cites. ChatGPT now delivers them outside the stream for some answers. The conversation read (1.0.0, `chatgptConversation.js`) has them: 9 cited + 5 read on this answer, checked on its saved chat. It never ran, because the stream's copy had been stored.
+  - Now `capture-stored-since` also answers `thin`: a stored ChatGPT copy that searched and kept no sources. `content-iso.js` then still reads the conversation and makes no page copy. `sameAnswer` joins the two copies (same conversation and question, and 2 of the stream's 4 message ids), and `mergeAnswers` keeps the conversation's sources on one answer. Checked on the real pair: one answer, 9 cited + 5 read.
+  - This doesn't depend on where ChatGPT puts its sources next time: whatever the stream lacks, the conversation the page draws from has.
+- **The same answer kept raw `<AsyncImageGroup query=…>` tags in its text.** `isGenUi` tested `<AsyncImage\b`, and `\b` fails before "Group", so an answer whose only markup was an image carousel skipped the markup reader. Its text was also too different from the conversation copy for the two to be joined.
+- **Files:** `src/content-iso.js`, `src/background.js`, `src/lib/genui.js`, `test/chatgpt-thin-stream.test.mjs` (new, in `tests.yml`), `test/chatgpt-genui.test.mjs` (+2 checks).
+- **Tested:**
+  - Unit list: 148 of 149 pass. `email-templates` fails on line endings on this Windows checkout.
+  - Browser tests: `chatgpt-conversation-read`, `chatgpt-page-copy`, `chatgpt-page-copy-cards`, `capture-real-page`, `source-chip-text` pass.
+  - Not run live: a new ChatGPT answer with the thin rule in the extension. A thin answer can't be produced on demand; the join was checked on the real stored copy and its conversation.
+
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (store policy check)
 - Compared `store/LISTING.md` with `manifest.json`. Every permission has a justification except the optional `webRequest` (Debug capture, since 1.0.4), which was missing; it is added now. Data-use answers still hold: "location: No" is truer now that location parameters are dropped from saved links. CSP `script-src 'self' 'wasm-unsafe-eval'`, no remote code, no web-accessible resources, no externally_connectable.
 - Files: `store/LISTING.md`.

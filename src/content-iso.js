@@ -82,10 +82,16 @@
   // (0.84.0). The page copies below go by this, not by pageHealth's
   // lastForwardAt: after an engine changes its format its traffic is still
   // forwarded, it just can't be read, and nothing gets stored.
-  const storedSince = (since) => new Promise((resolve) => {
-    try { chrome.runtime.sendMessage({ type: "capture-stored-since", since }, (r) => { void chrome.runtime.lastError; resolve(!!(r && r.stored)); }); }
-    catch (_) { resolve(false); }
+  // 1.2.0: { stored, thin }. thin: the stored ChatGPT copy searched the web
+  // but holds no sources (11 Dec 2026: ChatGPT sent an answer's search
+  // results and cites outside its stream; its View sources listed 12, the
+  // stream had none). The conversation read below then still runs, and the
+  // worker folds its sources into the same answer (lib/sameAnswer.js).
+  const storedInfo = (since) => new Promise((resolve) => {
+    try { chrome.runtime.sendMessage({ type: "capture-stored-since", since }, (r) => { void chrome.runtime.lastError; resolve({ stored: !!(r && r.stored), thin: !!(r && r.thin) }); }); }
+    catch (_) { resolve({ stored: false, thin: false }); }
   });
+  const storedSince = (since) => storedInfo(since).then((r) => r.stored);
   const tellWorker = (msg) => {
     try {
       chrome.runtime.sendMessage(msg, () => { if (chrome.runtime.lastError) { pageHealth.sendFailed++; pageHealth.lastError = String(chrome.runtime.lastError.message || "").slice(0, 120); } });
@@ -2668,7 +2674,11 @@
       w.convBusy = true;
       (async () => {
         // The stream's own copy, when the network hook did see it, is as good.
-        if ((pageHealth.lastForwardAt || 0) > w.askedAt && await storedSince(w.askedAt)) { note("the stream's own copy was stored"); finish(w); return; }
+        if ((pageHealth.lastForwardAt || 0) > w.askedAt) {
+          const s = await storedInfo(w.askedAt);
+          if (s.stored && !s.thin) { note("the stream's own copy was stored"); finish(w); return; }
+          if (s.thin) { w.thin = true; note("the stream's copy has no sources: reading the conversation"); }
+        }
         const id = convId();
         if (!id) { convNote("waiting for the conversation's address"); return; }
         const res = await getConv(id);
@@ -2705,9 +2715,17 @@
       if (w.asking) return;
       if ((pageHealth.lastForwardAt || 0) > w.askedAt && w.storedChecked !== w.doneAt) {
         w.asking = true;
-        storedSince(w.askedAt).then((stored) => { w.asking = false; if (stored) { note("the stream's own copy was stored"); finish(w); } else w.storedChecked = w.doneAt; });
+        storedInfo(w.askedAt).then((s) => {
+          w.asking = false;
+          if (s.stored && !s.thin) { note("the stream's own copy was stored"); finish(w); return; }
+          if (s.thin) w.thin = true;
+          w.storedChecked = w.doneAt;
+        });
         return;
       }
+      // A thin stream copy is completed by the conversation read (convTick),
+      // which has the sources; the page copy would add none of its own.
+      if (w.thin) return;
       const answer = domToMarkdown(answerOnly(bot)).trim() || text;
       const sig = `${prompt}::${answer.length}::${answer.slice(-120)}`;
       if (sig === lastSig) { note("same answer as before, not copied again"); return finish(w); }
