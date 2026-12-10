@@ -1192,7 +1192,7 @@ export function dashModel(data, S0, act) {
         buying: l.commercial.buyingSearchPct ? fp(l.commercial.buyingSearchPct) : "—",
         funnel: l.funnel ? l.funnel.read + " → " + l.funnel.cited : "—",
       }; }),
-      findings: L.findings.map((f) => ({ text: f.text, layer: { visibility: "Visibility", sources: "Sources", formats: "Formats", commercial: "Buying", funnel: "Your site", mix: "Answer types" }[f.layer] || f.layer })),
+      findings: L.findings.map((f) => ({ text: f.text.replace(/(\d+(?:\.\d+)?)%/g, (m, v) => fp(Number(v))), layer: { visibility: "Visibility", sources: "Sources", formats: "Formats", commercial: "Buying", funnel: "Your site", mix: "Answer types" }[f.layer] || f.layer })),
       noFindings: !L.findings.length,
       split: L.split.slice(0, 12).map((p) => ({ prompt: p.prompt, engs: engsX.filter((e) => p.byEngine[e.id]).map((e) => ({ ...emk(e), type: INTENT_LABELS[p.byEngine[e.id]] || p.byEngine[e.id] })) })),
       noSplit: !L.split.length,

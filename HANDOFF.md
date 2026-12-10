@@ -121,6 +121,7 @@ Newest first. Format:
   - "Prompts the engines read differently"
 
   It uses only the existing dashboard classes, so colours and spacing match the other pages.
+- "What stands out" rounds its percentages the way the rest of the dashboard does (67%, not 66.7%; one decimal under 10%).
 - **Version:** bumped to 1.2.0 (`manifest.json`, `build.js`, `panel.html`, `store/PRIVACY.md`). Also removed a real shop name from a comment in `content-iso.js`.
 - **Files:**
   - new: `src/lib/answerIntent.js`, `src/lib/intentLayers.js`, `test/intent-layers.test.mjs` (added to `tests.yml`)
