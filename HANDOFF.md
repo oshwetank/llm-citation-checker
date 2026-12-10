@@ -90,6 +90,10 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-11 · 1.2.0 (in progress) · agent session (store policy check)
+- Compared `store/LISTING.md` with `manifest.json`. Every permission has a justification except the optional `webRequest` (Debug capture, since 1.0.4), which was missing; it is added now. Data-use answers still hold: "location: No" is truer now that location parameters are dropped from saved links. CSP `script-src 'self' 'wasm-unsafe-eval'`, no remote code, no web-accessible resources, no externally_connectable.
+- Files: `store/LISTING.md`.
+
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (town and postcode dropped from every saved source link)
 - The 10 Dec fix dropped the reader's location parameters (city, pin, zip, postcode, lat/lng …) only from links the answer writes. Google also puts them on source links from its data islands. `withoutLocation` now lives in `src/schema.js`, and `makeSource` applies it to every source link from every engine. `answerLinks.js` re-exports it. Old answers keep their links until they are reprocessed.
 - Files: `src/schema.js`, `src/lib/answerLinks.js`, `test/answer-links-sources.test.mjs` (+3 checks).

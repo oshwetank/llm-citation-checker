@@ -60,6 +60,7 @@ Show users how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, Google AI M
 | `offscreen` | Turn a cited page's HTML into text, and run the optional on-device AI model, outside the service worker. |
 | `languageModel` | Use Chrome's own built-in AI (Gemini Nano) on devices that have it, instead of downloading a model. |
 | `favicon` | Show site icons on the campaign board from Chrome's own favicon cache, with no network request. |
+| Optional: `webRequest` | Asked only when the user turns on Debug capture. It reads the method, path (ids masked), status and error of ChatGPT's own requests (`chatgpt.com/backend-api/*`) into the local debug log, so a capture problem can be diagnosed. It never blocks or changes a request, and the log is sent nowhere. Off by default. |
 | Optional: access to all sites | Asked only when the user turns on "Read the cited pages", to read the text of pages an answer cited. Off by default. |
 | `incognito: spanning` | Lets a campaign run signed out in a private window when the user chooses that (and allows the extension in incognito). |
 
