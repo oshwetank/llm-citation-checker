@@ -15,6 +15,7 @@ import { usageLimitOf, normName } from "./geo.js";
 import { GLOSSARY } from "./glossary.js";
 import { fold, collectionOf, HISTORY_ID, HISTORY_NAME, ENGINE_LABEL } from "./askCatalog.js";
 import { indexFor, keywordHits, byAnswer } from "./passages.js";
+import { POOLED, pooled, perCampaign, cited, sameSite, focusTest } from "./askDeep.js";
 
 const answered = (r) => String(r.answerText || "").trim().length > 0;
 const runOf = (r) => (r.geo && r.geo.runId) || r.runId || null;
@@ -69,6 +70,7 @@ export function execute(plan, data, opts = {}) {
   if (intent === "not_recorded") return { intent, parts: [], refs: [], result: { notRecorded: true, text: NOT_RECORDED } };
   if (intent === "define") return { intent, parts: [], refs: [], result: define(plan) };
 
+  if (POOLED.has(intent)) return executePooled(intent, plan, data);
   const parts = [];
   const refs = new Map();
   for (const id of plan.scope.collections || []) {
@@ -109,6 +111,31 @@ export function execute(plan, data, opts = {}) {
   return { intent, parts, refs: shown, result };
 }
 
+// Engine against engine, why a site is cited, an engine's sources: one
+// analysis over every record in scope (all the campaigns it covers), shown as
+// one block with the scope's names joined.
+function executePooled(intent, plan, data) {
+  const ids = plan.scope.collections || [];
+  const profiles = data.profiles || [];
+  const recs = scopeRecords(plan, data);
+  const all = scopeRecords({ ...plan, scope: { ...plan.scope, engines: [] } }, data);
+  const p = pooled(intent, plan, recs, all);
+  const names = ids.map((id) => (id === HISTORY_ID ? HISTORY_NAME : (profiles.find((x) => x.id === id) || {}).name)).filter(Boolean);
+  const own = ids.length === 1 ? ((profiles.find((x) => x.id === ids[0]) || {}).brand || {}).name || null : null;
+  const coverage = {
+    answers: p.answers, turns: recs.length, noAnswer: recs.filter((r) => !answered(r)).length, usageLimit: recs.filter((r) => usageLimitOf(r)).length,
+    engines: p.engines, enginesMissing: (plan.scope.engines || []).filter((e) => !p.engines.includes(e)), run: null,
+    runs: new Set(recs.map(runOf).filter(Boolean)).size,
+  };
+  const part = { collection: { id: ids[0] || "", name: names.join(" + ") || "your data", brand: own }, coverage, data: p.data, notes: p.notes };
+  const result = {
+    intent, scope: [{ collection: part.collection.name, ...coverage }],
+    results: [{ collection: part.collection.name, yourBrand: own, ...strip(p.data) }],
+    answersBehind: (p.data.ids || []).length,
+  };
+  return { intent, parts: [part], refs: p.refs.slice(0, MAX_REFS), result };
+}
+
 const strip = ({ ids, ...x }) => x;
 const pickBrands = (rows, plan, own) => {
   const want = [...plan.subject.brands.map(fold), ...(plan.subject.own && own ? [fold(own)] : [])];
@@ -134,6 +161,8 @@ function shape(intent, plan, I, rs, profile, runs, allRecords, opts) {
       return { changes: I.changes, previousRun: I.previousRun && I.previousRun.date, promptsWhereAbsent: I.absent.slice(0, 5).map((x) => ({ prompt: x.prompt, rivalsNamed: x.rivalsNamed })), rivalWins: I.rivalWins.slice(0, 5).map(({ ids, ...x }) => x), ids: I.absent.flatMap((x) => x.ids) };
     case "sources":
       return { citations: I.sources.citations, yourSiteCitations: I.sources.ownSiteCitations, yourSiteShare: I.sources.ownSiteShare, sites: I.sources.top.slice(0, plan.limit || 10), kinds: I.sources.kinds, ids: [] };
+    case "changes": case "weakest": case "recommend": case "summary":
+      return perCampaign(intent, plan, I, rs);
     case "searches": return { ...I.searches, ids: [] };
     case "cards": return { ...I.products, ids: [] };
     case "data_status": return { engines: I.quality, ids: [] };
@@ -156,6 +185,9 @@ function shape(intent, plan, I, rs, profile, runs, allRecords, opts) {
 function findAnswers(plan, rs, allRecords, opts = {}) {
   let pool = rs.filter(answered);
   if (plan.subject.brands.length) pool = pool.filter((r) => named(r).some((b) => plan.subject.brands.some((x) => fold(x) === fold(b))));
+  // "Show me the answers" after a question about a site or a topic.
+  if (plan.subject.sites.length) pool = pool.filter((r) => cited(r).some((d) => plan.subject.sites.some((s) => sameSite(d, s))));
+  if (plan.focus && plan.focus.length) { const f = pool.filter(focusTest(plan.focus)); if (f.length) pool = f; }
   const inScope = new Set(pool.map((r) => r.captureId));
   const byId = new Map(pool.map((r) => [r.captureId, r]));
   const text = String(plan.text || "").trim();

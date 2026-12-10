@@ -4,7 +4,7 @@
 
 Current version: 1.1.9
 
-Last updated: 8 December 2026
+Last updated: 11 December 2026
 
 ## How to update this file
 
@@ -89,6 +89,16 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-11 · no version · agent session (Ask v2, branch `feat/ask-v2`, not merged)
+- Asked by the owner after trying Ask on real data: "How did Gemini differ from ChatGPT in <campaign>?" returned a brand list; "why does <site> get cited for <topic>" asked "Which campaign?"; why-answers gave no evidence; replies didn't read like a chat; common SEO/GEO questions were missing; follow-ups lost context.
+- **New question types** (`src/lib/askDeep.js`, rules in `askPlan.js`): `engine_compare` (per engine: answers, searched share, sources per answer, top cited sites, brands each names that the other doesn't, overlap of brands and sites, prompts where they differ most), `why_cited` (a site or brand: share of answers, by engine, by kind of prompt, page titles and cited passages, co-cited sites and their kind, a plain-words reading; says it doesn't know why the engine chose it), `engine_sources` ("which sources does Gemini prefer", against the other engines), `changes` (since the previous run), `weakest` (engines, kinds of prompt, prompts, topics), `recommend` ("what should I do / how can I get cited on X": **measured opportunities only, no advice**, per the 0.59.0 rule), `summary`.
+- **Scope:** a question naming a site or a topic is answered across all campaigns and My questions, shown as a chip (the topic is a removable "about:" chip); no ask-back for it. In a chat, a new question with no campaign named stays on the previous answer's campaign. Follow-ups ("and on Gemini?", "why?", "show me the answers") keep the intent, scope and subject for the new intents. Not done: Ask-back "only if the answer would differ materially" is not computed; a domain or topic question never asks back.
+- **Replies** (`askReply.js`): for the new intents, one direct sentence, 3 to 6 facts with numbers, a table, then evidence links, then 2 to 3 follow-up questions (`followUps`, returned by `askPlanned`). Older intents keep their old text (no lead sentence added) but get follow-ups.
+- **UI** (`ui/askView.js`, end of `ui/panel.css`): user bubble right, reply left with a bold lead line, pipe tables drawn as tables, follow-up chips under the newest reply, the composer with Ask inside it and "Continue in…" / "New chat" together in one row under it. Existing ids and classes kept. Existing tokens only.
+- Files: `src/lib/askDeep.js` (new), `askPlan.js`, `askExecute.js`, `askReply.js`, `assistant.js`, `ui/askView.js`, `ui/panel.css`, `test/ask-v2.test.mjs` (new, in `.github/workflows/tests.yml`), `test/ask-ui.test.mjs`.
+- Tested: `ask-v2` (42 checks, made-up Kovonote/Zento/Lumi data), the whole unit list (147 files) passes except `email-templates` (CRLF on this Windows checkout, as before); `ask-ui` (browser, Playwright) all passed. Not tested: a real browser with real data, the dark theme by eye, the six interface languages (new strings are English only, Ask's own text already was), a model rewording the new replies (`reword` is off).
+- Left open: the engine-vs-engine and why answers are for one scope at a time (all runs for why, latest run per engine for the compare); site kinds come from the existing known lists, so unknown sites read "a site outside the known groups".
 
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (sources checked against each engine's own source list)
 - Asked by the owner: open each engine's own source list (the "…"/"⋮" menu → View sources, AI Mode's "Show all") and compare it with what the extension captured, for every engine. Done on the 10 Dec stability run (40 answers) and on 6 new Google searches.
