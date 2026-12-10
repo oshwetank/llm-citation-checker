@@ -47,6 +47,12 @@ const FULL = `<div data-subtree="aimc"><div><span>Good sneakers for men under �
 <div>Users on Threadly agree that Rivet offers solid value in this budget.</div>
 <ul class="hJYS7c"><li><div><a aria-label="Best budget pair? : r/Kicks - Threadly" href="https://www.threadly.example/r/Kicks/best_budget_pair/"><span>Threadly</span><div>Best budget pair? : r/Kicks - Threadly</div></a><div>Value: commenters recommend the Rivet Low.</div></div></li>
 <li><div><a aria-label="Sneakers under 2000 | Stride Store" href="https://shop.stride.example/under-2000">Stride Store Sneakers under 2000</a></div></li></ul></div>`;
+// 1.1.9: Google's box with no overview in it, only ads and a carousel.
+const ADS_ONLY = `<!doctype html><html><head><title>q - Google Search</title></head><body><div id="search">
+  <div class="CKgc1d" data-scope-id="turn" data-aioc="abp_y"><div role="heading">Sponsored</div>
+  <div class="pla"><a href="https://shop.stride.example/p/1">Stride Pacer Mesh Running Shoe</a><span>₹2,499</span><span>Stride Store</span></div>
+  <div class="pla"><a href="https://kicks.example/p/2">Rivet Low Trainer for Men</a><span>₹1,899</span><span>Kicks Mart</span></div></div>
+  <div class="r">An organic result</div></div></body></html>`;
 const PAGE = (withOverview) => `<!doctype html><html><head><title>q - Google Search</title></head><body><div id="search">
   <div class="r">An organic result</div>
   ${withOverview ? `<div class="CKgc1d" data-scope-id="turn" data-aioc="abp_x"><div role="heading">AI Overview</div><div id="slot"></div></div>
@@ -64,7 +70,7 @@ try {
   await context.route(/^https:\/\/www\.google\.com\//, (route) => {
     const u = new URL(route.request().url());
     if (u.pathname !== "/search") return route.fulfill({ status: 204, body: "" });
-    return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: PAGE(u.searchParams.get("q") !== "no overview here") });
+    return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: u.searchParams.get("q") === "ads only here" ? ADS_ONLY : PAGE(u.searchParams.get("q") !== "no overview here") });
   });
   let sw = context.serviceWorkers()[0];
   if (!sw) sw = await context.waitForEvent("serviceworker", { timeout: 20000 });
@@ -106,6 +112,12 @@ try {
   check("the Images results save nothing", (await aio()).length === 1);
   await (await search("no overview here")).close();
   check("a results page with no overview saves nothing", (await aio()).length === 1, (await aio()).length);
+  console.log("\na box with only ads and a carousel in it (1.1.9)");
+  await (await search("ads only here")).close();
+  await tab.waitForTimeout(4000);
+  const adRecs = (await aio()).filter((x) => x.userPrompt === "ads only here");
+  const adFull = await Promise.all(adRecs.map(async (x) => ((await msg({ type: "get-record", captureId: x.captureId })) || {}).record || {}));
+  check("no ad or carousel saved as an AI Overview", adFull.every((x) => !/Stride Pacer|Rivet Low Trainer|Sponsored/.test(x.answerText || "") && !(x.sources || []).length && (x.platformSpecific || {}).overview !== "shown"), JSON.stringify(adFull.map((x) => [(x.platformSpecific || {}).overview, (x.answerText || "").slice(0, 60)])));
   check("no page error", !errors.length, errors.slice(0, 2).join(" | "));
 } finally {
   await context.close();

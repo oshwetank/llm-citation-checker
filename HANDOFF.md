@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.1.8
+Current version: 1.1.9
 
 Last updated: 8 December 2026
 
@@ -36,8 +36,8 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
-| Branch | `claude/privacy-email-policy` (PR #47), `master` 1.1.7 merged in. Open PRs left alone: #35 (a design doc from 21 Nov, nothing built) and #29 (0.85 accounts and sharing, against the owner's no-accounts decision of 6 Dec, conflicts in 10 files); both recommended for closing, not closed |
+| Version | 1.1.9 (in progress on `claude/blissful-fermat-55pbzz`): AI Overview junk fix, Ask Beta mark, AI Overviews named everywhere, and the campaign page of the owner's mockups (one-line bar, Campaign details panel, filter chips, first-run and tracking overviews, Cards, images & maps). 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
+| Branch | `claude/blissful-fermat-55pbzz` (1.1.9). `master` is 1.1.8 (PR #47 merged). PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
 | Unit tests | 146 files without a browser pass on 1.1.8 (8 Dec 2026, every `test/*.test.mjs` that doesn't launch Chromium), `handoff-check` and `privacy-wording` included |
 | Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
@@ -67,7 +67,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Branded or informational prompt | `src/lib/promptType.js` |
 | Campaign numbers | `src/lib/geo.js`, `campaignDash.js`, `campaignBoard.js` |
 | Advanced filter (And/Or rules on the dashboard) | `src/lib/campaignDash.js` (`ADV_COLS`, `advMatch`, `advPass`, `R.adv`), its markup in `ui/campaignDashTemplate.js`, styles at the end of `ui/campaignDash.css` |
-| Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css` |
+| Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css`; the 1.1.9 look (bar, details panel, chips, band, carousels) in `ui/campaign119.css`; the details panel is `openCampaignDetails` in `ui/panel.js` |
 | Analyze, Dashboard, setup, dialogs | `ui/panel.js`, `ui/panel.css`, `src/lib/analyzeView.js` |
 | Layout and type scale for every screen size | `ui/layout.css`, loaded last. Its tile grids come from `scripts/gen-tile-css.mjs`: change both together |
 | Tooltips and definitions | `ui/tooltip.js`, `tooltip.css`, `defs.js` |
@@ -89,6 +89,39 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-08 · 1.1.9 · agent session (CI: four browser tests followed the 1.1.9 changes)
+- CI on c700afb failed 4 browser tests; each expected 1.1.8 behaviour the owner asked to change.
+- `about`: the lead and the first step now name six engines (AI Overviews too). `app-header`: the Ask tab's label is read without its Beta tag (the old check saw "Ask Beta" and failed). `campaign-share-ui`: the dashboard now shows the engine's product pictures, fetched from `images.openai.com` with no referrer as Analyze already does; the "nothing left the computer" check lets those GET picture downloads through and still fails on any other request.
+- `campaign-run-ui` failed once in CI ("a run that captured nothing still shows in the run history": no rows within 8 s). It passed on `master` CI. Not reproduced here: 5 local runs pass, one with every core busy (rows found in under 10 ms). Watching the next CI run; not changed.
+- Files: `test/about.test.mjs`, `test/app-header.test.mjs`, `test/campaign-share-ui.test.mjs`, `HANDOFF.md`.
+- Tested (8 Dec, locally): `about`, `app-header`, `campaign-share-ui`, `campaign-run-ui` pass. Not tested: the full browser suite (CI).
+
+### 2026-12-08 · 1.1.9 · agent session (the campaign page as mocked up)
+- Asked by the owner, after mockups A, A2, B and C were shown: "build it as mocked up". Their ask: Analyze's colours and gradients on the campaign page (Analyze itself unchanged, colours unchanged); a different overview after one run and after two; product cards and pictures shown after a run ("At the time of run, I do see it, but later I don't"); the header out of the way; better filters.
+- **Cards and pictures after the run (bug):** `dashRecords` dropped each card's picture and the pictures in an answer, and the dashboard never saw what was chosen at setup (`profile.measure`). It now keeps `img`, `rating`, picture `url` and `title` (http(s) only), map addresses, and `measure`; `src/background.js` passes `profile.measure`.
+- **New page "Cards, images & maps"** (24 pages now): carousels answer by answer in the engine's order with pictures, a picture grid, map listings; figures per tab; "only <brand>" scope.
+- **Overview:** a band at the top (share of answers, a card per engine). One run: a prompt × engine grid of positions, the carousels, the pictures and a note with "Run again". Two or more: the over-time chart, "What changed since run N" (mentions, positions, answer type, cited site), and a run-by-run table of answer types that flags a prompt that "turned commercial".
+- **Filter row:** engines and answer types are chips with counts, a "Find in answers" box opens answer search; Runs and Compare show only once there are two runs.
+- **Header (full tab):** one line: picker, meta pills, the missing-answers note as a pill, "Campaign details", Run. "Campaign details" opens a panel from the right with last run, setup, prompts and the actions from ⋯. The popup is unchanged.
+- **Look:** `ui/campaign119.css` (new): gradients from the theme's tint tokens, coloured top bars on the figures, coloured icon tiles on card titles; dark mode follows the tokens. Analyze untouched.
+- Files: `src/lib/campaignDash.js`, `src/background.js`, `ui/campaignDashTemplate.js`, `ui/campaignDash.js`, `ui/panel.js`, `ui/panel.html`, `ui/campaign119.css`, `test/campaign-layout.test.mjs` (new), `test/campaign-dash-ui.test.mjs`, `test/campaign-run-ui.test.mjs`, `.github/workflows/tests.yml`, `README.md`, `HANDOFF.md`.
+- Tests: new `campaign-layout` (27 checks; fails at import on the old code), added to `tests.yml`. `campaign-dash-ui`: 24 pages, and the real-mouse menu check now uses "Viewing as" plus an engine chip on and off. `campaign-run-ui`: its list of run controls leaves out "Campaign details". One template label renamed "Type of answer" (the wording rule in `campaign-dash-fanmap`).
+- Tested (8 Dec): the 144 unit files in `tests.yml` pass. Browser: `campaign-dash-ui`, `campaign-head-ui`, `campaign-view-ui`, `theme-style`, `campaign-run-ui`, `full-audit` pass (`campaign-run-ui` failed 2 checks once while `full-audit` ran beside it, then passed twice alone). Screenshots checked by eye: overview light and dark, Cards page, details panel. Not tested: the one-run overview in the browser (unit test only), the popup at 540 px with the new CSS, the rest of the browser suite (CI), a real campaign.
+- Left open: dark mode polish; the intent dashboards from `intent-research.md` are not built.
+
+### 2026-12-08 · 1.1.9 · agent session (AI Overview junk, Ask Beta, AI Overviews named)
+- Asked by the owner: Ask "is still not completely made", so mark it Beta; AI Overviews are named nowhere in About or the campaign messaging; and "even if AI overview does not come, tool records something rubbish like the paid campaigns, carousels".
+- **AI Overview junk (bug):** an ads-only or carousel-only `data-aioc` box with no answer part (`[data-subtree="aimc"]`) was saved as a shown overview. `src/content-iso.js` (campaign path and own-search path) now reads only the answer part and removes ad blocks; a box with no answer part after the wait is recorded as "none". `src/lib/aioStream.js` `readAio` needs the answer part, cuts a trailing "Sponsored"/"Ads" block, and says not present when only citation marks remain. Not checked on a live Google page: Google showed this server a captcha.
+- **Ask Beta:** a `.beta-tag` pill on the Ask tab (`ui/panel.html`), the Ask page title with a note (`ui/askView.js`), and the welcome guide's Ask step (`ui/welcome.js`); CSS in `ui/panel.css`, `ui/welcome.css`; strings in the five i18n files.
+- **AI Overviews named:** header subtitle, About (lead, step 1, engine chips no longer drop AI Overviews, two news items), empty and paused screens, welcome guide, onboarding hint and FAQ, and the engine lists Ask uses (`assistant.js`, `contextPack.js`, `askKnowledge.js`). Translations re-keyed (agent's translation, not checked by a native speaker).
+- **Colour prototype rejected by the owner** (one colour system, fewer colours): mocked up, shown, and fully reverted. Nothing of it ships. Owner decision recorded below.
+- Tests: `aio-stream` (new "box with no overview" section; 3 checks fail on the old code), `aio-own-search-ui` (an ads-only page; the old code saved the ads as an overview), new `test/engine-names.test.mjs` (19 checks, 16 fail on the old code), added to `tests.yml`.
+- Version 1.1.9 in `manifest.json`, `src/lib/build.js`, `ui/panel.html`, README.
+- Files: `store/PRIVACY.md`, `src/content-iso.js`, `src/lib/aioStream.js`, `src/lib/aboutView.js`, `src/lib/onboarding.js`, `src/lib/assistant.js`, `src/lib/contextPack.js`, `src/lib/askKnowledge.js`, `ui/panel.html`, `ui/panel.js`, `ui/panel.css`, `ui/askView.js`, `ui/welcome.js`, `ui/welcome.css`, `ui/i18n/*.json`, `test/aio-stream.test.mjs`, `test/aio-own-search-ui.test.mjs`, `test/engine-names.test.mjs`, `.github/workflows/tests.yml`, `manifest.json`, `src/lib/build.js`, `README.md`, `HANDOFF.md`.
+- `store/PRIVACY.md` now says it applies to 1.1.9 (no other change to the policy; `privacy-wording` checks the version).
+- Tested (8 Dec): the 143 unit test files listed in `tests.yml` pass, `engine-names` included; browser: `aio-own-search-ui`, `campaign-dash-ui`, `campaign-view-ui`, `theme-style`, `analyze-layout`, `analyze-header-gap` pass (the last four were run before the colour prototype was reverted). Not tested: a live Google page; the rest of the browser suite (CI).
+- Corrected: "Current state" said PRs #35 and #29 were recommended for closing, not closed. The owner closed them on 8 Dec.
 
 ### 2026-12-08 · 1.1.8 · agent session (true wording about email and Google searches)
 - Asked by the owner: "fix and correct everything", check the campaign bar menus and earlier UI fixes, look at the other open PRs, take it live and merge.
@@ -221,6 +254,9 @@ Newest first. Format:
 
 | Date | Decision |
 |---|---|
+| 2026-12-08 | Colours stay as they are. Rejected the one-colour-system prototype ("I really don't like the new design"). Analyze is not to change. The campaign page takes Analyze's colourful look, with gradients |
+| 2026-12-08 | Campaign page as mocked up: slim campaign bar with a Campaign details side panel, one filter row, a first-run snapshot layout that turns into the tracking layout from the second run, and a Cards, images & maps page |
+| 2026-12-08 | PRs #35 and #29 closed, not merged |
 | 2026-12-03 | Show a mockup and get approval before a UI change. Bug fixes and changes asked for exactly are fine without |
 | 2026-12-03 | AI Overviews are recorded on ordinary searches and campaigns, with "not shown" recorded too |
 | 2026-12-03 | "Kind" is "Type" and "Site" is "Domain" on screen. "Your site" stays |
@@ -240,7 +276,7 @@ Newest first. Format:
 4. **One-word brands in table labels** (a brand that is also a word) can be missed, and some single-answer names are not brands.
 5. **Gemini:** about 4% of first sends do nothing; the retry handles them.
 6. **Advanced filter only filters answers.** The Branded / Informational counts and the pages built prompt by prompt (for example the fan-out map) don't follow its rules. Tag filters had the same limit already.
-7. **Console errors on the Campaigns tab:** about 328 "Executing inline event handler violates … Content Security Policy" errors per load. Also on `master` 1.1.4 (counted 4 Dec 2026). Cause not found.
+7. **Console errors on the Campaigns tab:** about 328 "Executing inline event handler violates … Content Security Policy" errors per load. Also on `master` 1.1.4 (counted 4 Dec 2026). Cause found 8 Dec, not fixed: Chrome reports them from `ui/dcRender.js` line 20, where `DOMParser` parses the template with its `onClick="{{…}}"` attributes. Nothing runs and the listeners are added by `setAttr`; renaming the attributes before parsing would silence it (354 on 1.1.8 master, 408 on 1.1.9 with the new buttons).
 6. **An AI Overview that Google didn't show** counts as 1 "missing" on the dashboard, and the Excel and PDF count it as an answer where the dashboard doesn't.
 7. **ChatGPT account history** may raise unprompted mentions in campaigns. A signed-out run is the check; not done.
 8. Engines' hourly limits and "quick check" pages: never bypassed.

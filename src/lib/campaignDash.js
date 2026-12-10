@@ -47,6 +47,7 @@ export const DASH_ENGINES = [
   { id: "aio", label: "AI Overviews", color: "#1a73e8", fan: false, shop: true, st: "fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round", d: "M4 5h16v14H4ZM8 10h8M8 14h5" },
 ];
 const ENG_BY = new Map(DASH_ENGINES.map((e) => [e.id, e]));
+const ENG_ORDER = (id) => { const i = DASH_ENGINES.findIndex((e) => e.id === id); return i < 0 ? 99 : i; };
 const engOf = (id) => ENG_BY.get(id) || { id, label: id, color: "#6b7280", fan: true, shop: false, st: "fill:currentColor", d: "M4 4h16v16H4z" };
 
 // Brand series colours (charts), the validated categorical order; the brand being viewed is drawn in the accent.
@@ -81,6 +82,11 @@ const gauge = (v) => `conic-gradient(var(--accent) 0 ${Math.max(0, Math.min(100,
 
 /* ---------- background half: stored answers → dashboard rows ---------- */
 
+// A picture's web address, or "" (1.1.9). Only http(s): a data: URL or a blob would bloat the rows.
+const webUrl = (u) => (typeof u === "string" && /^https?:\/\//i.test(u) && u.length < 2000 ? u : "");
+// 1st, 2nd, 3rd, 4th… 11th, 12th, 13th.
+const ordn = (k) => { const n = Math.round(k); const t = n % 100, u = n % 10; return n + (t >= 11 && t <= 13 ? "th" : u === 1 ? "st" : u === 2 ? "nd" : u === 3 ? "rd" : "th"); };
+
 // "Reliance Digital + others" -> "Reliance Digital".
 const firstMerchant = (p) => String((p && p.merchant) || "").split(/\s*(?:\+|·|,|\band\b)\s*/i).map((x) => x.trim()).filter((x) => x && !/^others?$/i.test(x))[0] || "";
 const sentences = (text) => String(text || "").replace(/\[\[cite:[^\]]*\]\]/g, "").replace(/[*#_`>|]/g, " ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z0-9“"(])/);
@@ -90,7 +96,7 @@ const sentences = (text) => String(text || "").replace(/\[\[cite:[^\]]*\]\]/g, "
  * @param {object} o  brands (tracked + inferred, own flagged), prompts (tracked prompts), runs (finished runs)
  * @returns {object} the rows and the campaign's context, as the panel's dashModel() reads them
  */
-export function dashRecords(records, { brands = [], prompts = [], runs = [], engines = [] } = {}) {
+export function dashRecords(records, { brands = [], prompts = [], runs = [], engines = [], measure = null } = {}) {
   const runsAsc = [...runs].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
   const runIx = new Map(runsAsc.map((r, i) => [r.id, i]));
   const pr = prompts.map((p) => ({ id: p.id, text: promptText(p.text || ""), tags: (p.tags || []).filter(Boolean) }));
@@ -126,7 +132,8 @@ export function dashRecords(records, { brands = [], prompts = [], runs = [], eng
     const products = (rec.products || []).map((x, i) => {
       const b = bl.find((y) => cardIsBrand(x, y.name));
       const price = parsePrice(x.price);
-      return { name: String(x.name || "").trim(), brand: b ? b.id : null, price: price ? price.amount : null, cur: price ? price.currency || "" : "", merchant: firstMerchant(x), pos: i + 1 };
+      // The picture and rating (1.1.9): the Cards, images & maps page shows each carousel as the engine did.
+      return { name: String(x.name || "").trim(), brand: b ? b.id : null, price: price ? price.amount : null, cur: price ? price.currency || "" : "", merchant: firstMerchant(x), pos: i + 1, img: webUrl(x.image), rating: Number(x.rating) || null };
     }).filter((x) => x.name);
     const queries = [].concat(((rec.fanout || {}).search) || [], ((rec.fanout || {}).shopping) || [], ((rec.fanout || {}).image) || [])
       .map((q) => String(typeof q === "string" ? q : (q && q.query) || "").trim()).filter(Boolean);
@@ -137,12 +144,12 @@ export function dashRecords(records, { brands = [], prompts = [], runs = [], eng
     const images = (rec.images || []).map((im) => {
       const host = normDomain(im.source || im.pageUrl || im.attribution || "");
       const b = bl.find((y) => wordRe(y.name).test(String(im.title || "")));
-      return { host: host && !PROXY_HOSTS.test(host) ? host : null, brand: b ? b.id : null };
+      return { host: host && !PROXY_HOSTS.test(host) ? host : null, brand: b ? b.id : null, url: webUrl(im.url || im.thumbnail), title: String(im.title || "").trim().slice(0, 140) };
     });
     const places = (rec.places || []).map((pl, i) => {
       const b = bl.find((y) => wordRe(y.name).test(String(pl.name || "")));
       const site = normDomain(pl.website || "");
-      return { name: String(pl.name || "").trim(), rating: Number(pl.rating) || null, pos: i + 1, brand: b ? b.id : null, site: !!(b && b.domain && site && domainMatches(site, b.domain)) };
+      return { name: String(pl.name || "").trim(), rating: Number(pl.rating) || null, pos: i + 1, brand: b ? b.id : null, site: !!(b && b.domain && site && domainMatches(site, b.domain)), addr: String(pl.address || "").trim().slice(0, 120) };
     }).filter((x) => x.name);
     rows.push({ id: rec.captureId, at, run, p, e: rec.platform, tags: (rec.geo && rec.geo.tags && rec.geo.tags.length ? rec.geo.tags : pr[p].tags) || [], kind, brands: named, sources, products, queries, ads, images, places, snips });
   }
@@ -154,7 +161,10 @@ export function dashRecords(records, { brands = [], prompts = [], runs = [], eng
   pr.forEach((p) => { p.info = promptType(p.text, brands) === "informational"; });
   const tags = [...new Set(pr.flatMap((p) => p.tags))];
   const engs = DASH_ENGINES.map((e) => e.id).filter((id) => engines.includes(id) || rows.some((r) => r.e === id));
-  return { brands: bl, prompts: pr, tags, engines: engs, runs: used.map((i) => ({ id: runsAsc[i].id, startedAt: runsAsc[i].startedAt || 0 })), recs: rows };
+  // What the campaign was set up to measure (1.1.9): the dashboard ignored it, so product cards,
+  // images and map listings chosen at setup never got a place of their own after the run.
+  const m = measure && typeof measure === "object" ? measure : {};
+  return { brands: bl, prompts: pr, tags, engines: engs, runs: used.map((i) => ({ id: runsAsc[i].id, startedAt: runsAsc[i].startedAt || 0 })), recs: rows, measure: { products: !!m.products, images: !!m.images, local: !!m.local, citations: !!m.citations } };
 }
 
 /** The snippet for answer search: the background reads the answer text, the panel shows it. */
@@ -177,13 +187,14 @@ export function dashSearch(records, q, limit = 300) {
 export const DASH_PAGES = [
   ["Visibility", [["overview", "Overview"], ["prompts", "Prompt rankings"], ["gaps", "Gaps"], ["tags", "Tags"]]],
   ["Sources", [["citations", "Your site"], ["sources", "Source analysis"], ["community", "Reddit & YouTube"], ["impact", "Source impact"]]],
-  ["Answers", [["products", "Products & shopping"], ["searches", "Engine searches"], ["fanmap", "Prompts & fan-outs"], ["search", "Answer search"]]],
+  ["Answers", [["visual", "Cards, images & maps"], ["products", "Products & shopping"], ["searches", "Engine searches"], ["fanmap", "Prompts & fan-outs"], ["search", "Answer search"]]],
   ["Go deeper", [["h2h", "Head to head"], ["changes", "Run vs run"], ["runs", "Runs & setup changes"], ["compset", "Competitive set"], ["stability", "Agreement & stability"], ["funnel", "Read → cited → mentioned"], ["content", "Content & freshness"], ["surfaces", "Ads, images & local"], ["intent", "Search intent"], ["social", "Social vs web"], ["exclusive", "Engine-only domains"]]],
 ];
 export const DASH_PAGE_IDS = DASH_PAGES.flatMap(([, items]) => items.map(([id]) => id));
 const NAVICON = {
   overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", prompts: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", gaps: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", tags: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
   citations: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20", sources: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7", community: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", impact: "M22 12h-4l-3 9L9 3l-3 9H2",
+  visual: "M3 5h18v14H3zM8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 19",
   products: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0", searches: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35", fanmap: "M12 3v6M12 9 5 15M12 9l7 6M5 15v6M19 15v6M12 9v12", search: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M11.5 17a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM13.3 16.3 15 18",
   h2h: "M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5", changes: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2", runs: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", compset: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
   stability: "M12 3v18M7 21h10M3 7h18M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z", funnel: "M3 4h18l-7 9v6l-4 2v-8z", content: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
@@ -408,7 +419,7 @@ export function dashModel(data, S0, act) {
   const R = { tr: EC(), gt: EC(), pt: EC(), trendTabs: [], gapTabs: [], lb: { rows: [], s: {} }, ts: { rows: [] }, hm: { head: [], rows: [] }, ak: { rows: [] }, gp: { top: [], rows: [], pg: PG }, oc: { rows: [] }, gs: { tabs: [], rows: [] }, pr: { rows: [], c: {}, s: {}, show: [], engHead: [], colOpts: [], pg: PG }, tg: { chart: EC(), rows: [], s: {} }, ci: { chart: EC(), metricTabs: [], tabs: [], rows: [] }, cg: { rows: [] }, cbt: { rows: [] }, sk: { rows: [] }, bb: { ticks: [], x: [], dots: [] }, sd: { chart: EC(), tabs: [], rows: [], s: {}, h: {}, pg: PG }, ac: { rows: [], pg: PG }, cm: { chart: EC(), tabs: [], subs: [], thTabs: [], threads: [], videos: [] }, im: { tabs: [], rows: [], s: {}, pg: PG }, la: { rows: [], pg: PG }, pd: { scope: [], rows: [], s: {}, dest: [], tiles: [], pg: PG, ranges: [], ptrows: [], pruns: [] }, pb: { ticks: [], x: [], dots: [] }, fo: { engines: [], tiles: [], rows: [], pg: PG }, sq: { sugg: [], rows: [] }, q: S.q || "", qi: { rows: [], legend: [], engines: [] }, so: { chart: EC(), overall: [], vs: [], platforms: [], legend: [], engines: [] }, ex: { cards: [], head: [], rows: [], tabs: [], list: [], pg: PG }, hh: { rivalOpts: [], engines: [], tags: [], lose: [], qMe: [], qThem: [] }, ch: { pickA: [], pickB: [], tabs: [], rows: [], engines: [], up: [], down: [], pg: PG }, cs: { dist: [], legend: [], head: [], rows: [], crowd: [] }, sb: { same: [], sameN: "", noSame: false, tabs: [], rows: [], engHead: [], hist: [], runHead: [], flipE: [], pg: PG, hpg: PG }, fn: { stages: [], engines: [], pages: [], kinds: [] }, ct: { mism: [], mmSub: "", types: [], bands: [], engines: [], pages: [], pg: PG }, sf: { tabs: [], ads: [], hosts: [], imgTiles: [], places: [], locTiles: [] } };
 
   /* ---- chrome ---- */
-  const LEDES = { overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which domains cite rivals instead.", sources: "Every domain the engines cited or read, what type it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited domains go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", fanmap: "Every prompt, with the searches each engine ran to answer it.", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which domains moved.", runs: "Every run of this campaign and every change to its setup, newest first, so a jump in a number can be read against what changed.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand domains.", exclusive: "Domains only one engine cites, and how much the engines’ sources overlap." };
+  const LEDES = { visual: "Everything visual the engines showed: product carousels as they showed them, the pictures, and map listings.", overview: "How " + view.name + " shows up across every engine’s answers, against its rivals.", prompts: "Where " + view.name + " came in each prompt on each engine. Click a prompt for every engine’s answer.", gaps: "Answers that mentioned a rival and not " + view.name + ", who got ahead, and the pages behind them.", tags: "Your prompt sheet’s tags, compared: where " + view.name + " is strong and where a rival leads.", citations: "When the engines use " + (ownDom || "its site") + ", which pages, and which domains cite rivals instead.", sources: "Every domain the engines cited or read, what type it is, and what moved.", community: "Communities and videos the engines lean on.", impact: "Which cited domains go with " + view.name + " being mentioned, and the latest answer per prompt.", products: "Product cards in the answers: whose, in which slot, at what price, and where they send buyers.", searches: "The searches the engines ran behind the answers (fan-out).", fanmap: "Every prompt, with the searches each engine ran to answer it.", search: "Find any phrase across every answer in view.", h2h: view.name + " against one rival: when both are mentioned, who comes first, where the rival gets ahead, and how the answers word each.", changes: "Pick any two runs: which prompts and engines gained or lost " + view.name + ", and which domains moved.", runs: "Every run of this campaign and every change to its setup, newest first, so a jump in a number can be read against what changed.", compset: "Where each brand lands in the answer, which brands are mentioned together, and how crowded the answers are.", stability: "Do the engines agree on who comes first, and how often does an answer change from run to run.", funnel: "How often the engines read " + (ownDom || "its site") + ", how often they credit it, and the pages they read but never cite.", content: "What kind of page gets cited, how old the cited pages are, and pages that match none of the engine’s searches.", surfaces: "The parts of an answer beyond text: ChatGPT ads, images and map pins.", intent: "What the engines look for when they search behind an answer, and how " + view.name + " fares in each kind of search.", social: "How much the engines lean on Reddit, YouTube and forums, against editorial, retail and brand domains.", exclusive: "Domains only one engine cites, and how much the engines’ sources overlap." };
   const TITLES = Object.fromEntries(DASH_PAGES.flatMap(([, items]) => items));
   const NEW = new Set(DASH_PAGES[3][1].map(([id]) => id));
   R.nav = DASH_PAGES.map(([label, items]) => ({ label, items: items.map(([id, l]) => { const lk = id === "changes" && LOCK.changes.on; return { label: l, cnt: lk ? "2 runs" : id === "prompts" ? PROMPTS.length : id === "tags" ? TAGS.length || "" : "", lk, tip: lk ? LOCK.changes.msg : l, cls: (page === id ? "on" : "") + (lk ? " locked" : ""), cur: page === id ? "page" : null, icon: NAVICON[id], go: lk ? () => act.toast(LOCK.changes.msg) : go(id) }; }) }));
@@ -1151,6 +1162,177 @@ export function dashModel(data, S0, act) {
     const ownE = ownDom ? all.find((x) => domainMatches(x.d, ownDom)) : null;
     R.kpis = [kp("Domains cited", f0(all.length), "by the engines in view", null, "Distinct domains cited."), kp("Cited by one engine only", fp(pct(only.length, all.length)), f0(only.length) + " domains", null, "Domains only one of the engines in view linked."), kp("Cited by every engine", f0(every.length), "of " + f0(all.length) + " domains", null, "Domains every engine in view linked at least once."), kp((ownDom || view.name) + " cited by", ownE ? ownE.engs.size + " of " + ne + " engines" : "no engine", ownE ? DASH_ENGINES.filter((x) => ownE.engs.has(x.id)).map((x) => x.label).join(", ") : "in the answers in view", null, "Which engines linked the viewed brand’s own site.")];
   }
+
+
+  /* ---- the campaign page of the owner's mockups (1.1.9) ----
+     One run is a snapshot: what each engine said, prompt by prompt, and the cards it showed; nothing to
+     compare, so no trends. From the second run the same page tracks: change on every number, what
+     changed since the comparison, and how the engines read each prompt run by run. */
+  const snap = NR < 2;
+  R.snap = snap; R.track = !snap;
+  R.showTitle = page !== "overview" || n === 0;
+  const MEAS = data.measure || {};
+  const KIND_CLS = { shopping: "k-shop", info: "k-info", images: "k-img", memory: "k-mem", local: "k-loc" };
+  const kindLabel = (id) => (KINDS.find((x) => x[0] === id) || [0, id === "task" ? "Task" : "Other"])[1];
+  const kindBits = (id) => ({ kind: kindLabel(id), kcls: KIND_CLS[id] || "k-mem" });
+  const majorityKind = (rs) => { const c = new Map(); rs.forEach((r) => c.set(r.kind, (c.get(r.kind) || 0) + 1)); let best = null, k = 0; c.forEach((v, id) => { if (v > k || (v === k && id === "shopping")) { best = id; k = v; } }); return best; };
+  const money = (v, cur) => (v == null ? "" : formatMoney(v, cur || null));
+  const cardOf = (p) => ({ rank: "#" + p.pos, name: p.name, price: money(p.price, p.cur), store: [p.merchant, p.rating ? "★" + p.rating.toFixed(1) : ""].filter(Boolean).join(" · "), img: p.img, hasImg: !!p.img, noImg: !p.img, cls: p.brand === view.id ? "you" : "", ini: (p.name || "?").charAt(0).toUpperCase() });
+  const carouselOf = (r) => { const e = engOf(r.e); return { title: ptext(r.p), engine: e.label, color: e.color, n: r.products.length + (r.products.length === 1 ? " card" : " cards"), mine: r.products.filter((p) => p.brand === view.id).length, cards: r.products.slice(0, 10).map(cardOf), open: (ev) => { stop(ev); act.openCapture(r.id); } }; };
+  const carouselsOf = (rs) => rs.filter((r) => r.products.length).sort((a, b) => (b.products.some((p) => p.brand === view.id) - a.products.some((p) => p.brand === view.id)) || a.p - b.p || ENG_ORDER(a.e) - ENG_ORDER(b.e));
+  const imgOf = (r, im) => ({ url: im.url, host: im.host || "", where: engOf(r.e).label + " · " + ptext(r.p), title: im.title || "", you: im.brand === view.id, youName: view.name, open: (ev) => { stop(ev); act.openCapture(r.id); } });
+  R.imgErr = (ev) => { const t = ev && ev.target; if (t && t.closest) { const box = t.closest(".cd-vimg, .cd-pimg"); if (box) box.classList.add("noimg"); } if (t) t.remove(); };
+
+  // The filter row: engines and kinds of answer as chips, a find box that opens Answer search.
+  R.engChips = ENGS.map((e) => ({ label: e.label, color: e.color, on: engs.includes(e.id), cls: engs.includes(e.id) ? "on" : "", go: toggleIn("engines", e.id, data.engines) }));
+  const kindN = KINDS.map(([id, l, c]) => ({ id, l, c, k: noKind.filter((r) => r.kind === id).length })).filter((x) => x.k || S.kinds.includes(x.id));
+  R.kindChips = [{ label: "All " + noKind.length, color: "transparent", cls: S.kinds.length ? "" : "on", on: !S.kinds.length, go: () => set({ kinds: [], pg: {} }) }]
+    .concat(kindN.map((x) => ({ label: x.l + " " + x.k, color: x.c, cls: S.kinds.includes(x.id) ? "on" : "", on: S.kinds.includes(x.id), go: toggleIn("kinds", x.id) })));
+  R.find = { q: S.q || "", key: (ev) => { if (ev && ev.key === "Enter") { const q = String(ev.target.value || "").trim(); if (q) set({ page: "search", q, open: null, drawer: null }); } } };
+
+  R.ov = { hero: { on: false }, grid: { on: false }, strips: [], hasStrips: false, imgs: [], hasImgs: false, note: { on: false }, changes: { on: false }, intent: { on: false } };
+  if (page === "overview" && n > 0) {
+    // The band at the top, Analyze's: the headline, then one card per engine.
+    const ecards = engsX.map((e) => {
+      const rs = now.filter((r) => r.e === e.id), ps = prev ? prev.filter((r) => r.e === e.id) : [];
+      const m = metrics(rs).b[view.id], pm = ps.length ? metrics(ps).b[view.id] : null;
+      return { label: e.label, color: e.color, val: rs.length ? fp(m.vis) : "—", w: (m.vis || 0).toFixed(1), sub: rs.length ? "Named in " + m.present + " of " + rs.length : "No answers in view", pos: m.pos != null ? "avg " + ordn(m.pos) : "", hasPos: m.pos != null, dd: snap ? { t: "", c: "none" } : dlt(m.vis, pm && pm.vis, "pts") };
+    });
+    const ups = ecards.filter((c) => c.dd.c === "up").map((c) => c.label), downs = ecards.filter((c) => c.dd.c === "down").map((c) => c.label);
+    const andList = (xs) => (xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
+    const last = RUNS[NR - 1];
+    R.ov.hero = {
+      on: true,
+      chips: snap ? ["First run · a snapshot", nPv + (nPv === 1 ? " prompt" : " prompts") + " × " + engs.length + (engs.length === 1 ? " engine" : " engines")]
+        : ["Tracking · " + NR + " runs since " + dlab(RUNS[0].startedAt), ...(cmpShort ? [(S.run === "latest" ? "Latest " : runLabel + " ") + cmpShort] : [])],
+      title: view.name + (snap ? " was named in " : " is in ") + fp(me.vis) + " of answers",
+      dd: snap ? { t: "", c: "none" } : dlt(me.vis, mp && mp.vis, "pts"),
+      lead: snap ? "What each engine said" + (last ? " on " + dlab(last.startedAt) : "") + ". Run it again to see what changes."
+        : (ups.length || downs.length) ? [ups.length ? "Up on " + andList(ups) : "", downs.length ? "down on " + andList(downs) : ""].filter(Boolean).join("; ").replace(/^d/, "D") + "."
+          : prev ? "No engine moved by a point or more since " + (crA ? runSpan(crA) : "last time") + "." : "Nothing to compare in this view.",
+      engines: ecards,
+    };
+    if (snap) {
+      // Prompt by prompt: its place on each engine; a card mark where one of its product cards was shown.
+      const pis = [...new Set(now.map((r) => r.p))].sort((a, b) => a - b);
+      const byPE = new Map(now.map((r) => [r.p + "|" + r.e, r]));
+      const gcols = "minmax(220px,2.2fr) 128px " + engsX.map(() => "minmax(76px,1fr)").join(" ");
+      const cell = (r) => {
+        if (!r) return { t: "", cls: "na", card: false, tip: "No answer from this engine", go: () => {} };
+        const x = r.brands.find((y) => y.id === view.id), card = r.products.some((p) => p.brand === view.id);
+        const rk = x ? x.rank : null;
+        return { t: x ? (rk != null ? String(rk) : "✓") : "—", cls: !x ? "p0" : rk === 1 ? "p1" : rk === 2 ? "p2" : "p3", card, tip: x ? (rk != null ? view.name + " named " + ordn(rk) : view.name + " named") + (card ? ", with a product card" : "") : view.name + " not named" + (card ? ", but a product card of it was shown" : ""), go: (ev) => { stop(ev); act.openCapture(r.id); } };
+      };
+      const pgr = pager("ovg", pis.length, 12);
+      R.ov.grid = { on: true, cols: gcols, head: engsX.map((e) => ({ label: e.label, color: e.color })), pg: pgr,
+        rows: pis.slice(pgr.from, pgr.to).map((pi) => ({ text: ptext(pi), open: openPrompt(pi), cols: gcols, ...kindBits(majorityKind(now.filter((r) => r.p === pi))), cells: engsX.map((e) => cell(byPE.get(pi + "|" + e.id))) })) };
+      R.ov.note = { on: true, run: () => (act.runAgain ? act.runAgain() : act.toast("Use Run again in the campaign bar.")) };
+    }
+    // The product cards and pictures the engines showed: chosen at setup, or simply there.
+    const cs = carouselsOf(now);
+    R.ov.strips = (cs.length ? cs : []).slice(0, 2).map(carouselOf);
+    R.ov.hasStrips = R.ov.strips.length > 0;
+    R.ov.noStrips = !cs.length && !!MEAS.products;
+    R.ov.cardsSub = (MEAS.products ? "you chose product cards at setup · " : "") + "in the order each engine showed them · " + f0(cs.length) + (cs.length === 1 ? " answer had cards" : " answers had cards");
+    const ims = []; now.forEach((r) => r.images.forEach((im) => { if (im.url) ims.push(imgOf(r, im)); }));
+    ims.sort((a, b) => b.you - a.you);
+    R.ov.imgs = ims.slice(0, 8); R.ov.hasImgs = ims.length > 0 && (!!MEAS.images || ims.length >= 4);
+    R.ov.imgSub = (MEAS.images ? "you chose images at setup · " : "") + f0(ims.length) + " pictures in these answers";
+    R.ov.goVisual = go("visual");
+
+    if (!snap && prev) {
+      // What changed since the comparison, answer by answer (the same prompt on the same engine).
+      const key = (r) => r.p + "|" + r.e; const pm = new Map(prev.map((r) => [key(r), r]));
+      const items = []; let same = 0;
+      now.forEach((r) => {
+        const q = pm.get(key(r)); if (!q) return;
+        const a = r.brands.find((x) => x.id === view.id), b = q.brands.find((x) => x.id === view.id);
+        const ca = r.sources.some((x) => x.cited && x.b === view.id), cb = q.sources.some((x) => x.cited && x.b === view.id);
+        const e = engOf(r.e).label, base = { prompt: ptext(r.p), open: openPrompt(r.p), engine: e };
+        let moved = true;
+        if (a && !b) items.push({ ...base, c: "up", g: "▲", w: 3, text: "now named on " + e + (a.rank ? ", " + ordn(a.rank) : "") + " (wasn’t before)" });
+        else if (!a && b) { const top = r.brands.find((x) => x.rank === 1); items.push({ ...base, c: "down", g: "▼", w: 4, text: e + " no longer names " + view.name + (top && bOf(top.id) ? "; " + bOf(top.id).name + " is 1st" : "") }); }
+        else if (a && b && a.rank && b.rank && a.rank !== b.rank) items.push({ ...base, c: a.rank < b.rank ? "up" : "down", g: a.rank < b.rank ? "▲" : "▼", w: 2, text: (a.rank < b.rank ? "up to " : "down to ") + ordn(a.rank) + " on " + e + " (was " + ordn(b.rank) + ")" });
+        else if (ca && !cb) items.push({ ...base, c: "up", g: "▲", w: 1, text: (ownDom || "its site") + " now cited by " + e });
+        else if (!ca && cb) items.push({ ...base, c: "down", g: "▼", w: 1, text: e + " stopped citing " + (ownDom || "its site") });
+        else moved = false;
+        if (r.kind !== q.kind) items.push({ ...base, c: "kind", g: "◐", w: r.kind === "shopping" ? 3 : 1, text: e + " answered as " + kindLabel(r.kind) + " (was " + kindLabel(q.kind) + ")" });
+        else if (!moved) same++;
+      });
+      items.sort((x, y) => y.w - x.w || (x.c === "down" ? -1 : 1));
+      R.ov.changes = { on: true, title: "What changed since " + (crA ? runSpan(crA) : "the comparison"), rows: items.slice(0, 8), none: !items.length, more: items.length > 8 ? items.length - 8 + " more changes · see Run vs run" : "", same: same ? same + (same === 1 ? " answer" : " answers") + " with no change" : "", goChanges: go("changes") };
+
+      // How the engines read each prompt, run by run (the kind of answer most engines gave).
+      const shown = runIdx.length ? RUNS.map((_, i) => i).filter((i) => i <= runIdx[runIdx.length - 1]).slice(-5) : [];
+      const pis = [...new Set(filtered.map((r) => r.p))];
+      const rows = pis.map((pi) => {
+        const ks = shown.map((i) => { const rs = byRun[i].filter((r) => r.p === pi); return rs.length ? majorityKind(rs) : null; });
+        const seen = ks.filter(Boolean); const lastK = seen[seen.length - 1];
+        const changed = new Set(seen).size > 1;
+        const turned = changed && lastK === "shopping" && seen.slice(0, -1).some((k) => k !== "shopping");
+        return { text: ptext(pi), open: openPrompt(pi), changed, cells: ks.map((k) => (k ? kindBits(k) : { kind: "—", kcls: "k-none" })), flag: turned ? "turned commercial" : changed ? "changed" : "steady", fcls: turned ? "up" : changed ? "kind" : "same" };
+      }).sort((a, b) => b.changed - a.changed || (b.flag === "turned commercial") - (a.flag === "turned commercial"));
+      const icols = "minmax(220px,2.2fr) " + shown.map(() => "minmax(96px,1fr)").join(" ") + " 140px";
+      R.ov.intent = { on: rows.length > 0, cols: icols, head: shown.map((i) => "Run " + (i + 1)), rows: rows.slice(0, 10).map((r) => ({ ...r, cols: icols })), nChanged: rows.filter((r) => r.changed).length, sub: rows.filter((r) => r.changed).length ? rows.filter((r) => r.changed).length + " of " + rows.length + " prompts were answered differently across runs" : "every prompt was answered the same way in each run" };
+    }
+  }
+
+  if (page === "visual") {
+    const cs = carouselsOf(now); const ims = []; now.forEach((r) => r.images.forEach((im) => ims.push({ r, im })));
+    const pins = []; now.forEach((r) => r.places.forEach((pl) => pins.push({ r, pl })));
+    const withImg = ims.filter((x) => x.im.url);
+    const def = cs.length || MEAS.products ? "cards" : withImg.length || MEAS.images ? "images" : pins.length || MEAS.local ? "maps" : "cards";
+    const tb = tabsOf("vis", [["cards", "Product cards · " + f0(cs.reduce((a, r) => a + r.products.length, 0))], ["images", "Images · " + f0(withImg.length)], ["maps", "Map listings · " + f0(pins.length)]], def);
+    const sc = tabsOf("viss", [["all", "All brands"], ["view", view.name + " only"]], "all");
+    const V = { tabs: tb.list, isCards: tb.cur === "cards", isImgs: tb.cur === "images", isMaps: tb.cur === "maps", scope: sc.list };
+    const allCards = []; now.forEach((r) => r.products.forEach((p) => allCards.push({ r, p })));
+    const mine = allCards.filter((x) => x.p.brand === view.id);
+    if (V.isCards) {
+      const list = sc.cur === "view" ? cs.filter((r) => r.products.some((p) => p.brand === view.id)) : cs;
+      const pgr = pager("vc", list.length, 6);
+      V.carousels = list.slice(pgr.from, pgr.to).map(carouselOf); V.pg = pgr; V.none = !list.length;
+      V.noneText = sc.cur === "view" ? "No carousel in view showed a card of " + view.name + "." : "No answer in view showed product cards." + (MEAS.products ? " Product cards were chosen at setup: the engines showed none for these prompts." : "");
+      const myPrices = mine.filter((x) => x.p.price != null), rivPrices = allCards.filter((x) => x.p.price != null && x.p.brand && x.p.brand !== view.id);
+      const cur = (myPrices[0] || rivPrices[0] || { p: {} }).p.cur || "";
+      const med = (xs) => median(xs.filter((x) => x.p.cur === cur).map((x) => x.p.price));
+      const dest = new Map(); mine.forEach((x) => { if (x.p.merchant) dest.set(x.p.merchant, (dest.get(x.p.merchant) || 0) + 1); }); const topDest = [...dest.entries()].sort((a, b) => b[1] - a[1])[0];
+      R.kpis = [
+        kp("Answers with cards", f0(cs.length) + " of " + f0(n), fp(pct(cs.length, n)) + " showed a carousel", null, "Answers in view that showed product cards."),
+        kp(view.name + "’s cards", f0(mine.length), "in " + f0(new Set(mine.map((x) => x.r.id)).size) + " answers · " + fp(pct(mine.length, allCards.length)) + " card share", null, "Product cards whose name matches the brand."),
+        kp("Avg card position", f1(avg(mine.map((x) => x.p.pos))), mine.length ? f0(mine.filter((x) => x.p.pos === 1).length) + " times first" : "no card of it", null, "Where its cards sat in the carousel; 1 = first."),
+        kp("Median price, " + view.name, myPrices.length ? money(med(myPrices), cur) : "—", rivPrices.length ? "rivals " + money(med(rivPrices), cur) : "no rival prices", null, "Middle price of its cards, in the currency most cards were in."),
+        kp("Where its cards send buyers", topDest ? topDest[0] : "—", topDest ? f0(topDest[1]) + " of " + f0(mine.length) + " cards" : "no store named", null, "The first store named on its cards."),
+      ];
+    }
+    if (V.isImgs) {
+      const list = sc.cur === "view" ? withImg.filter((x) => x.im.brand === view.id) : withImg;
+      const pgr = pager("vi", list.length, 24);
+      V.imgs = list.slice(pgr.from, pgr.to).map((x) => imgOf(x.r, x.im)); V.pg = pgr; V.none = !list.length;
+      V.noneText = sc.cur === "view" ? "No picture in view shows " + view.name + "." : "No answer in view showed pictures." + (MEAS.images ? " Images were chosen at setup: the engines showed none for these prompts." : "");
+      const fromSite = ims.filter((x) => ownDom && x.im.host && domainMatches(x.im.host, ownDom)).length;
+      R.kpis = [
+        kp("Image-led answers", f0(now.filter((r) => r.kind === "images").length), "of " + f0(n) + " answers", null, "Answers led by three or more pictures."),
+        kp("Pictures shown", f0(ims.length), "in " + f0(new Set(ims.map((x) => x.r.id)).size) + " answers", null, "Every picture in the answers in view."),
+        kp("Show " + view.name, f0(ims.filter((x) => x.im.brand === view.id).length), "pictures whose title names it", null, "Pictures whose title names the brand."),
+        kp("From " + (ownDom || "its site"), f0(fromSite), "pictures from its own site", null, "Pictures served from the brand’s own website."),
+      ];
+    }
+    if (V.isMaps) {
+      const byAns = new Map(); pins.forEach((x) => { const a = byAns.get(x.r.id) || { r: x.r, pl: [] }; a.pl.push(x.pl); byAns.set(x.r.id, a); });
+      const list = [...byAns.values()].filter((a) => sc.cur !== "view" || a.pl.some((p) => p.brand === view.id));
+      const pgr = pager("vm", list.length, 6);
+      V.maps = list.slice(pgr.from, pgr.to).map((a) => ({ title: ptext(a.r.p), engine: engOf(a.r.e).label, color: engOf(a.r.e).color, open: (ev) => { stop(ev); act.openCapture(a.r.id); }, pins: a.pl.slice(0, 10).map((p) => ({ pos: p.pos, name: p.name, rating: p.rating ? "★ " + p.rating.toFixed(1) : "", addr: p.addr || "", cls: p.brand === view.id ? "you" : "" })) }));
+      V.pg = pgr; V.none = !list.length;
+      V.noneText = "No answer in view showed a map." + (MEAS.local ? " Map listings were chosen at setup: the engines showed none for these prompts." : "");
+      const myPins = pins.filter((x) => x.pl.brand === view.id);
+      R.kpis = [
+        kp("Answers with a map", f0(byAns.size), "of " + f0(n) + " answers", null, "Answers that showed map pins."),
+        kp("Pin share", pins.length ? fp(pct(myPins.length, pins.length)) : "—", f0(myPins.length) + " of " + f0(pins.length) + " pins", null, "Pins that are the brand’s, of every pin shown."),
+        kp("Avg pin position", f1(avg(myPins.map((x) => x.pl.pos))), "1 = first pin", null, "Where its pins sat in the list."),
+      ];
+    }
+    R.vis = V;
+  } else R.vis = { tabs: [], scope: [], carousels: [], imgs: [], maps: [], pg: PG };
 
   /* ---- the answers to one prompt ---- */
   R.dr = { open: S.drawer != null && !!PROMPTS[S.drawer], close: () => set({ drawer: null }) };

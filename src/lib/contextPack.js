@@ -41,7 +41,7 @@ export const TASKS = {
 };
 
 const FORMAT = "Answer in the language of my question. Use headings and short lists. Quote numbers exactly as given above and don't invent any; say clearly when something isn't in the data.";
-const ABOUT = "This data comes from CitoSkeleton, a browser extension that records what AI assistants (ChatGPT, Gemini, Perplexity, Grok) answered on my computer: the prompt, which brands each answer named and in what order, which sites it searched, read and cited, product cards, the engines' own web searches, and ChatGPT's ads. It does not capture clicks, traffic, impressions, search volume or rankings.";
+const ABOUT = "This data comes from CitoSkeleton, a browser extension that records what AI assistants (ChatGPT, Gemini, Perplexity, Grok, Google AI Mode, Google AI Overviews) answered on my computer: the prompt, which brands each answer named and in what order, which sites it searched, read and cited, product cards, the engines' own web searches, and ChatGPT's ads. It does not capture clicks, traffic, impressions, search volume or rankings.";
 
 const table = (head, rows) => (rows.length ? [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.map((c) => String(c ?? "—").replace(/\|/g, "/").replace(/\n/g, " ")).join(" | ")} |`)].join("\n") : "");
 const pct = (x) => (x == null ? "—" : `${x}%`);

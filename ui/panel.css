@@ -7757,3 +7757,26 @@ details.loader-more > summary { cursor: pointer; color: var(--fg-secondary); min
 /* 1.1.5: the missing-answers note closes with x. */
 .cp-missing-x { border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; opacity: .7; }
 .cp-missing-x:hover { opacity: 1; background: rgba(0, 0, 0, .06); }
+
+/* Beta (1.1.9): Ask is still being built. One small pill, the accent's
+   quiet tint, in the tab, on Ask's own page and in the welcome guide. */
+.beta-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  vertical-align: middle;
+  color: var(--accent, #4f46e5);
+  background: var(--accent-subtle, #eef2ff);
+  border: 1px solid color-mix(in srgb, var(--accent, #4f46e5) 25%, transparent);
+}
+.nav-tab .beta-tag { margin-left: -2px; }
+body.popup .nav-tab .beta-tag { display: none; }
+h1 .beta-tag, h2 .beta-tag { font-size: 10.5px; height: 18px; position: relative; top: -2px; }
+.ask-beta-note { margin: 6px 0 0; font-size: 12px; color: var(--fg-muted); }

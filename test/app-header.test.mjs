@@ -80,7 +80,8 @@ try {
       page: box("#headerPage"),
       tabWidths: tabs.map((t) => Math.round(t.getBoundingClientRect().width)),
       tabIcons: tabs.filter((t) => { const s = t.querySelector("svg"); return s && getComputedStyle(s).display !== "none"; }).length,
-      labels: tabs.map((t) => t.textContent.trim()),
+      // The Ask tab carries a Beta tag (1.1.9): the label is the name itself.
+      labels: tabs.map((t) => (t.querySelector("span:not(.beta-tag)") || t).textContent.trim()),
       openLabel: document.querySelector("#openTab .popout-label") ? getComputedStyle(document.querySelector("#openTab .popout-label")).display : "",
       openAria: document.getElementById("openTab")?.getAttribute("aria-label") || "",
       pageText: document.getElementById("headerPage")?.textContent || "",

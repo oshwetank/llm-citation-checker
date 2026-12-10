@@ -1,6 +1,6 @@
 # CitoSkeleton privacy policy
 
-_Last updated: 8 December 2026 · applies to version 1.1.8_
+_Last updated: 8 December 2026 · applies to version 1.1.9_
 
 CitoSkeleton is a browser extension that shows how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews) answer questions: the searches they run, the pages they read and cite, and the brands they name. This policy says what it handles, where that goes, and what you control.
 

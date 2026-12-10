@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="campaignDash.css" />
     <link rel="stylesheet" href="layout.css" />
     <link rel="stylesheet" href="tooltip.css" />
+    <link rel="stylesheet" href="campaign119.css" />
     <!-- Sets the theme (Studio or Classic, light or dark) on <html> before the
          first paint. panel.js is a module and runs after the body, so leaving
          it to panel.js flashed the light Studio page on every open for anyone
@@ -39,8 +40,8 @@
             </button>
             <div class="brand-text">
               <button type="button" class="brand-title" id="brandTitle">CitoSkeleton</button>
-              <span class="version-badge">v1.1.8</span>
-              <span class="brand-sub">ChatGPT, Gemini, Perplexity, Grok &amp; AI Mode</span>
+              <span class="version-badge">v1.1.9</span>
+              <span class="brand-sub">ChatGPT, Gemini, Perplexity, Grok, AI Mode &amp; AI Overviews</span>
             </div>
             <!-- Pause capture (0.66.0), in the popup and the tab. -->
             <button id="capToggle" class="cap-toggle" type="button" role="switch" aria-checked="true" title="Capturing your engine chats. Click to pause.">
@@ -78,6 +79,8 @@
           <button class="nav-tab tab" data-tab="ask">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
             <span>Ask</span>
+            <!-- Beta (1.1.9, owner: Ask "is still not completely made"). -->
+            <span class="beta-tag" title="Ask is still being built. Check its answers against your data.">Beta</span>
           </button>
           <button class="nav-tab tab" data-tab="about">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>

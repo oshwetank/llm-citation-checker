@@ -1277,7 +1277,7 @@
  "{brand} (you)": "{brand} (आप)",
  "(latest)": "(सबसे नया)",
  "Ask an AI something": "किसी AI से कुछ पूछें",
- "Open ChatGPT, Gemini, Perplexity or Grok in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.": "किसी टैब में ChatGPT, Gemini, Perplexity या Grok खोलें और वह पूछें जो आपके ग्राहक पूछेंगे। उत्तर आते ही CitoSkeleton उसे पढ़ लेता है।",
+ "Open ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.": "किसी टैब में ChatGPT, Gemini, Perplexity, Grok, Google AI Mode या Google AI Overviews खोलें और वह पूछें जो आपके ग्राहक पूछेंगे। उत्तर आते ही CitoSkeleton उसे पढ़ लेता है।",
  "Read the answer in Analyze": "विश्लेषण में उत्तर पढ़ें",
  "See which brands it mentioned, in what order, and which sites it cited or only read.": "देखें कि इसने किन ब्रांड का नाम लिया, किस क्रम में, और किन साइटों को उद्धृत किया या केवल पढ़ा।",
  "Create a campaign": "एक कैम्पेन बनाएँ",
@@ -1314,7 +1314,7 @@
  "Your data": "आपका डेटा",
  "Everything you captured with the earlier version is still here.": "पिछले संस्करण से आपने जो भी कैप्चर किया, वह सब यहीं है।",
  "How does CitoSkeleton get the answers?": "CitoSkeleton उत्तर कैसे पाता है?",
- "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity or Grok, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions.": "यह वह उत्तर पढ़ता है जो आपके ब्राउज़र को ChatGPT, Gemini, Perplexity या Grok से पहले ही मिल चुका है, उसी टैब में जहाँ आपने पूछा। यह अपनी ओर से कोई अनुरोध नहीं भेजता और किसी खाते की ज़रूरत नहीं। साइन इन हो या नहीं, दोनों में काम करता है; निजी विंडो में केवल तब जब आप chrome://extensions में अनुमति दें।",
+ "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions.": "यह वह उत्तर पढ़ता है जो आपके ब्राउज़र को ChatGPT, Gemini, Perplexity, Grok, Google AI Mode या Google AI Overviews से पहले ही मिल चुका है, उसी टैब में जहाँ आपने पूछा। यह अपनी ओर से कोई अनुरोध नहीं भेजता और किसी खाते की ज़रूरत नहीं। साइन इन हो या नहीं, दोनों में काम करता है; निजी विंडो में केवल तब जब आप chrome://extensions में अनुमति दें।",
  "An answer wasn't captured. What do I do?": "कोई उत्तर कैप्चर नहीं हुआ। मैं क्या करूँ?",
  "Refresh the engine's tab and ask again. Check capture isn't paused: the toolbar icon says \"off\" when it is. About → Diagnostics → Capture check shows each engine's state. If it still fails, press 💬 in Analyze to save a report you can send.": "इंजन का टैब रीफ़्रेश करें और फिर से पूछें। देखें कि कैप्चर रुका हुआ न हो: रुका होने पर टूलबार आइकन \"off\" दिखाता है। परिचय → डायग्नोस्टिक्स → कैप्चर जाँच हर इंजन की स्थिति दिखाती है। फिर भी न हो तो विश्लेषण में 💬 दबाकर एक रिपोर्ट सहेजें जिसे आप भेज सकते हैं।",
  "What's the difference between cited and read?": "उद्धृत और पढ़े गए में क्या अंतर है?",
@@ -1364,7 +1364,7 @@
  "You asked an AI:": "आपने एक AI से पूछा:",
  "# sites cited": "# साइटें उद्धृत",
  "See how AI talks about your brand": "देखें कि AI आपके ब्रांड के बारे में क्या कहता है",
- "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity and Grok give you, right in your browser, and shows which brands they name and which sites they trust.": "CitoSkeleton वे उत्तर पढ़ता है जो ChatGPT, Gemini, Perplexity और Grok आपको देते हैं, आपके ही ब्राउज़र में, और दिखाता है कि वे किन ब्रांड का नाम लेते हैं और किन साइटों पर भरोसा करते हैं।",
+ "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews give you, right in your browser, and shows which brands they name and which sites they trust.": "CitoSkeleton वे उत्तर पढ़ता है जो ChatGPT, Gemini, Perplexity, Grok, Google AI Mode और Google AI Overviews आपको देते हैं, आपके ही ब्राउज़र में, और दिखाता है कि वे किन ब्रांड का नाम लेते हैं और किन साइटों पर भरोसा करते हैं।",
  "← Back": "← पीछे",
  "One answer, taken apart": "एक उत्तर, खोलकर",
  "Pictures & places": "तस्वीरें और जगहें",
@@ -1448,5 +1448,8 @@
  "Every domain, with its pages": "हर साइट, अपने पेजों के साथ",
  "Domains cited in each run": "हर रन में उद्धृत साइटें",
  "Domains named": "नामित साइटें",
- "An AI answer goes in; the brands it mentioned and the domains it cited come out": "एक AI उत्तर अंदर जाता है; उसके नामित ब्रांड और उद्धृत साइटें बाहर आती हैं"
+ "An AI answer goes in; the brands it mentioned and the domains it cited come out": "एक AI उत्तर अंदर जाता है; उसके नामित ब्रांड और उद्धृत साइटें बाहर आती हैं",
+ "Beta": "बीटा",
+ "Ask is still being built. Check its answers against your data.": "Ask अभी बन रहा है। इसके जवाब अपने डेटा से मिलाकर देखें।",
+ "Ask is in beta: it is still being built, so some questions get partial answers. Check what matters against your Dashboard and campaigns.": "Ask बीटा में है: यह अभी बन रहा है, इसलिए कुछ सवालों के जवाब अधूरे मिलते हैं। ज़रूरी बातें अपने डैशबोर्ड और कैंपेन में जाँचें।"
 }

@@ -12,7 +12,7 @@
 
 /** The four tabs, one job each — the Overview's "How it works". */
 export const ABOUT_STEPS = [
-  { n: 1, title: "Ask as usual", text: "Type a prompt in an open ChatGPT, Gemini, Perplexity or Grok tab. CitoSkeleton reads the answer your browser already received. It never sends a request of its own.", where: "Any engine tab", tab: null },
+  { n: 1, title: "Ask as usual", text: "Type a prompt in an open ChatGPT, Gemini, Perplexity, Grok or Google AI Mode tab, or search on Google for an AI Overview. CitoSkeleton reads the answer your browser already received. It never sends a request of its own.", where: "Any engine tab", tab: null },
   { n: 2, title: "Read one answer", text: "The searches the engine ran, the sources it cited and the ones it only read, plus products, places and brand mentions. Several engines on the same prompt can be compared side by side.", where: "Analyze", tab: "analyze" },
   { n: 3, title: "Find it again", text: "Every prompt you've asked, on every engine, grouped by day. Search your prompts, the answers and what the engines searched for.", where: "Dashboard", tab: "dashboard" },
   { n: 4, title: "Track a brand", text: "Run a fixed set of prompts and get visibility, Share of Voice, average position and every competitor, measured the same way every run.", where: "Campaigns", tab: "loader" },
@@ -20,6 +20,8 @@ export const ABOUT_STEPS = [
 
 /** What's new — the redesign, newest first. */
 export const ABOUT_NEWS = [
+  { head: "Google AI Overviews, named everywhere.", body: "AI Overviews is listed with the other engines across the app. A results page where Google shows no overview is saved as \"no overview\", never as the ads or product carousels on the page." },
+  { head: "Ask is in beta.", body: "Ask is still being built, so it carries a Beta mark. Check what matters against your Dashboard and campaigns." },
   { head: "A simpler CitoSkeleton.", body: "A campaign's sections (Overview, Brands, Sources…) are listed down the side of its results, left or right as you pick in Settings; About is four pages, Settings shows three things with the rest folded away and saves as you go, and a short welcome shows what to do first." },
   { head: "The built-in AI in one button.", body: "Ask and every number work with no download. One button sets up the AI for replies in plain words and search by meaning, and says plainly what went wrong if a download can't finish." },
   { head: "Google AI Mode, always on.", body: "No switch and no permission to give: ask in AI Mode and the answer is saved, like the other four engines." },
@@ -177,7 +179,7 @@ export function browserSupport(env = {}) {
   const ua = String(env.ua || "");
   const name = /Firefox\//.test(ua) ? "Firefox" : /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Safari\//.test(ua) && !/Chrome\//.test(ua) ? "Safari" : /Chrome\//.test(ua) ? "Chrome" : "This browser";
   const rows = [
-    { id: "capture", label: "Capturing ChatGPT, Gemini, Perplexity and Grok", on: true },
+    { id: "capture", label: "Capturing ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews", on: true },
     { id: "pages", label: "Reading the cited pages", on: true, note: env.offscreen ? "" : "in the background page" },
     { id: "ai", label: "Built-in AI", on: true, note: env.webgpu ? "on the graphics chip" : "on the processor (Light size suggested)" },
     { id: "nano", label: "Gemini Nano", on: !!env.nano, note: env.nano ? "" : "Chrome only" },

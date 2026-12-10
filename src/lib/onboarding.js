@@ -28,7 +28,7 @@
 /* ---------- Get started ---------- */
 
 export const CHECKLIST_STEPS = [
-  { id: "capture", label: "Ask an AI something", hint: "Open ChatGPT, Gemini, Perplexity or Grok in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.", go: "engine" },
+  { id: "capture", label: "Ask an AI something", hint: "Open ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.", go: "engine" },
   { id: "analyze", label: "Read the answer in Analyze", hint: "See which brands it mentioned, in what order, and which sites it cited or only read.", go: "analyze" },
   { id: "campaign", label: "Create a campaign", hint: "Your brand, a few competitors, the engines, and the questions that matter to you.", go: "loader" },
   { id: "run", label: "Run it", hint: "CitoSkeleton asks every question on every engine, at a human pace, in your own browser.", go: "loader" },
@@ -157,7 +157,7 @@ export function cameFromBeforeRedesign(previous) {
 
 /** Help (ui/help.html): questions people ask, and short answers. */
 export const HELP = [
-  { q: "How does CitoSkeleton get the answers?", a: "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity or Grok, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions." },
+  { q: "How does CitoSkeleton get the answers?", a: "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions." },
   { q: "An answer wasn't captured. What do I do?", a: "Refresh the engine's tab and ask again. Check capture isn't paused: the toolbar icon says \"off\" when it is. About → Diagnostics → Capture check shows each engine's state. If it still fails, press 💬 in Analyze to save a report you can send." },
   { q: "What's the difference between cited and read?", a: "Read: the engine opened the page while answering. Cited: it credited the page in the answer it wrote. A page read but not cited informed the answer without getting the credit." },
   { q: "What do Share of voice, Visibility and Position mean?", a: "Visibility: how many answers name a brand at all. Share of voice: a brand's part of all brand mentions. Position: how early it's mentioned, against the other brands you track. About → Metric glossary explains every number, and hovering a label explains it in place." },
