@@ -6,6 +6,7 @@
  * were in no source list. Made-up answers and sites.
  */
 import { answerLinks, addAnswerLinks, linksFromHtml, withoutLocation } from "../src/lib/answerLinks.js";
+import { makeSource } from "../src/schema.js";
 
 let failures = 0;
 const check = (label, cond, detail) => {
@@ -58,6 +59,13 @@ console.log("\nLinks in an answer's HTML (AI Mode)");
   check("withoutLocation leaves other links alone", withoutLocation("https://a.example/x?q=1") === "https://a.example/x?q=1");
   const rec = { sources: [] };
   check("HTML links are added as cited sources", addAnswerLinks(rec, l) === 2 && rec.sources.every((s) => s.outcome === "cited"));
+}
+
+{
+  console.log("\nevery saved source link (1.2.0)");
+  check("an engine source link loses the town and postcode", makeSource({ url: "https://shop.example/p?id=3&city=Town&pin=110001" }).url === "https://shop.example/p?id=3");
+  check("a link with no location is kept as it was", makeSource({ url: "https://a.example/x?q=1#top" }).url === "https://a.example/x?q=1#top");
+  check("a non-web link is still refused", makeSource({ url: "javascript:alert(1)" }).url === null);
 }
 
 if (failures) { console.log(`\n${failures} failed`); process.exit(1); }

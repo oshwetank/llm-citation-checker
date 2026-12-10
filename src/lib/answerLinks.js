@@ -17,7 +17,8 @@
 //
 // Pure: no DOM, no chrome.*. Called by background.js deriveAndStore after the
 // brand sorting, so brand counts don't change with it.
-import { makeSource } from "../schema.js";
+import { makeSource, withoutLocation } from "../schema.js";
+export { withoutLocation }; // its home is schema.js (1.2.0: every source link)
 import { isPublicHttpUrl } from "./safeUrl.js";
 
 const ENGINE_OWN = /(^|\.)(google\.[a-z.]+|gstatic\.com|googleusercontent\.com|googleapis\.com|chatgpt\.com|openai\.com|oaiusercontent\.com|perplexity\.ai|pplx\.ai|grok\.com|x\.ai|bing\.com|mapbox\.com|openstreetmap\.org)$/i;
@@ -41,19 +42,6 @@ export function answerLinks(answerText) {
     out.push({ url, host, text });
   }
   return out;
-}
-
-// Google adds the reader's town and postcode to some shop links
-// ("?source=fbads&city=<town>&pin=<postcode>", AI Mode, 10 Dec 2026). They
-// are the user's location, not part of the page: dropped before saving.
-const LOCATION_PARAMS = /^(city|pin|pincode|zip|zipcode|postcode|postal_code|lat|lng|lon|latitude|longitude)$/i;
-export function withoutLocation(url) {
-  try {
-    const u = new URL(url);
-    let changed = false;
-    for (const k of [...u.searchParams.keys()]) if (LOCATION_PARAMS.test(k)) { u.searchParams.delete(k); changed = true; }
-    return changed ? u.toString() : url;
-  } catch (_) { return url; }
 }
 
 const A_TAG = /<a\b[^>]*\bhref="(https?:\/\/[^"]+)"[^>]*>([\s\S]{0,20000}?)<\/a>/g; // a data island can sit inside the link

@@ -90,6 +90,11 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-11 · 1.2.0 (in progress) · agent session (town and postcode dropped from every saved source link)
+- The 10 Dec fix dropped the reader's location parameters (city, pin, zip, postcode, lat/lng …) only from links the answer writes. Google also puts them on source links from its data islands. `withoutLocation` now lives in `src/schema.js`, and `makeSource` applies it to every source link from every engine. `answerLinks.js` re-exports it. Old answers keep their links until they are reprocessed.
+- Files: `src/schema.js`, `src/lib/answerLinks.js`, `test/answer-links-sources.test.mjs` (+3 checks).
+- Tested: `answer-links-sources` passes. Every unit test in `tests.yml` passes except `email-templates`, which fails on line endings on this Windows checkout.
+
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (Intent layers page)
 - Asked by the owner: a multi-layer intent analysis for SEO and GEO people ("non-linear… in layers… like a web"). The owner asked for this page directly, so no mockup came first. It is a new page and changes no other page.
 - **What each answer is for:** new `src/lib/answerIntent.js` gives each answer one of 16 types: definition, explainer, how-to, recipe, places, ideas, comparison, best-of, is it worth it, price, local, navigational, troubleshooting, news, task and health/money/law. It reads the prompt's words and the answer's shape (steps, quantities, prices, cards, a map, the kinds of site cited). Below its confidence line the type is "Mixed". It came from the query-intent lab, kept outside this repository, where 236 answers on 5 engines were labelled.
