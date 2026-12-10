@@ -90,6 +90,13 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-11 · no version · agent session (GitHub launch assets)
+- Added launch assets on branch feat/launch-assets, no extension code changed: README top rewritten (value proposition, key terms, features, who it is for, quick start, screenshots, privacy from store/PRIVACY.md, FAQ; the detailed sections are kept below "Technical reference"), docs/LAUNCH.md (About text, 20 topics, social preview steps, launch post, Product Hunt copy), docs/media/ (nine 1280x800 screenshots, a 58 s tour as MP4 and GIF, three logo proposals as SVG, 128/48/16 PNG and 1280x640 banners).
+- All media use made-up data (fictional brands and sites) seeded into a clean temporary Chromium profile through the same IndexedDB stores the tests use; no real run, client, account or email appears. Screenshots were looked at before use.
+- The logo files are proposals only: icons/ and the interface are unchanged.
+- Tested: screenshots and video recorded from the unpacked extension (1.1.9) with Playwright; MP4 is H.264 made with ffmpeg-static installed outside the repo. Not tested: unit tests, store build. No license file exists, so the README has no license badge.
+- Left open: Chrome Web Store link is a placeholder in the README; the owner picks a logo; the tour does not show the Dashboard "Get started" card hidden.
+
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (sources checked against each engine's own source list)
 - Asked by the owner: open each engine's own source list (the "…"/"⋮" menu → View sources, AI Mode's "Show all") and compare it with what the extension captured, for every engine. Done on the 10 Dec stability run (40 answers) and on 6 new Google searches.
 - **ChatGPT:** View sources matched the capture on all 10 answers, except links the answer writes itself ("**[Tool](https://tool.example/)**"), which were in no source list. The extra captured sites were searched-not-cited pages, already marked "read" (outcome `fetched`). Right as it was.
