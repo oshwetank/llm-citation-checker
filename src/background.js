@@ -4750,7 +4750,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const brands = effectiveTrackedBrands(profile, all);
           const prompts = (await db.getAll("trackedPrompts")).filter((p) => p.profileId === msg.profileId)
             .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-          const data = dashRecords(all, { brands, prompts, runs: runs.filter((r) => !live.has(r.id)), engines: profile.engines || [] });
+          const data = dashRecords(all, { brands, prompts, runs: runs.filter((r) => !live.has(r.id)), engines: profile.engines || [], measure: profile.measure || null });
           // Brands the answers mention that aren't on the list, offered on the
           // Competitive set page (1.0.8: the classic board's Brands tab had them).
           const listed = new Set([profile.brand && profile.brand.name, ...(profile.competitors || []).map((c) => c && c.name)].filter(Boolean).map((n) => String(n).toLowerCase()));

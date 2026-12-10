@@ -1277,7 +1277,7 @@
  "{brand} (you)": "{brand} (أنت)",
  "(latest)": "(الأحدث)",
  "Ask an AI something": "اسأل ذكاءً اصطناعيًا شيئًا",
- "Open ChatGPT, Gemini, Perplexity or Grok in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.": "افتح ChatGPT أو Gemini أو Perplexity أو Grok في علامة تبويب واسأل ما قد يسأله عملاؤك. يقرأ CitoSkeleton الإجابة فور وصولها.",
+ "Open ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews in a tab and ask what your customers would ask. CitoSkeleton reads the answer as it arrives.": "افتح ChatGPT أو Gemini أو Perplexity، Grok، Google AI Mode أو Google AI Overviews في علامة تبويب واسأل ما قد يسأله عملاؤك. يقرأ CitoSkeleton الإجابة فور وصولها.",
  "Read the answer in Analyze": "اقرأ الإجابة في التحليل",
  "See which brands it mentioned, in what order, and which sites it cited or only read.": "اعرف العلامات التجارية التي ذكرتها وبأي ترتيب، والمواقع التي استشهدت بها أو قرأتها فقط.",
  "Create a campaign": "أنشئ حملة",
@@ -1314,7 +1314,7 @@
  "Your data": "بياناتك",
  "Everything you captured with the earlier version is still here.": "كل ما التقطته بالإصدار السابق ما زال هنا.",
  "How does CitoSkeleton get the answers?": "كيف يحصل CitoSkeleton على الإجابات؟",
- "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity or Grok, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions.": "يقرأ الإجابة التي استقبلها متصفحك من ChatGPT أو Gemini أو Perplexity أو Grok، في علامة التبويب التي سألت فيها. لا يرسل أي طلب من تلقاء نفسه ولا يحتاج إلى حساب. يعمل مع تسجيل الدخول وبدونه، وفي النافذة الخاصة فقط إذا سمحت بذلك في chrome://extensions.",
+ "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions.": "يقرأ الإجابة التي استقبلها متصفحك من ChatGPT أو Gemini أو Perplexity، Grok، Google AI Mode أو Google AI Overviews، في علامة التبويب التي سألت فيها. لا يرسل أي طلب من تلقاء نفسه ولا يحتاج إلى حساب. يعمل مع تسجيل الدخول وبدونه، وفي النافذة الخاصة فقط إذا سمحت بذلك في chrome://extensions.",
  "An answer wasn't captured. What do I do?": "لم تُلتقط إجابة. ماذا أفعل؟",
  "Refresh the engine's tab and ask again. Check capture isn't paused: the toolbar icon says \"off\" when it is. About → Diagnostics → Capture check shows each engine's state. If it still fails, press 💬 in Analyze to save a report you can send.": "أعد تحميل علامة تبويب المحرك واسأل مجددًا. تأكد أن الالتقاط غير متوقف: تعرض أيقونة الشريط \"off\" حين يكون متوقفًا. حول ← التشخيص ← فحص الالتقاط يعرض حالة كل محرك. إن استمر الفشل، اضغط 💬 في التحليل لحفظ تقرير يمكنك إرساله.",
  "What's the difference between cited and read?": "ما الفرق بين المُستشهد بها والمقروءة؟",
@@ -1364,7 +1364,7 @@
  "You asked an AI:": "سألت ذكاءً اصطناعيًا:",
  "# sites cited": "استُشهد بـ# مواقع",
  "See how AI talks about your brand": "اعرف كيف يتحدث الذكاء الاصطناعي عن علامتك التجارية",
- "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity and Grok give you, right in your browser, and shows which brands they name and which sites they trust.": "يقرأ CitoSkeleton الإجابات التي يقدمها لك ChatGPT و Gemini و Perplexity و Grok، في متصفحك مباشرة، ويعرض العلامات التجارية التي تذكرها والمواقع التي تثق بها.",
+ "CitoSkeleton reads the answers ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews give you, right in your browser, and shows which brands they name and which sites they trust.": "يقرأ CitoSkeleton الإجابات التي يقدمها لك ChatGPT و Gemini و Perplexity، Grok، Google AI Mode و Google AI Overviews، في متصفحك مباشرة، ويعرض العلامات التجارية التي تذكرها والمواقع التي تثق بها.",
  "← Back": "→ رجوع",
  "One answer, taken apart": "إجابة واحدة، مفككة",
  "Pictures & places": "الصور والأماكن",
@@ -1448,5 +1448,8 @@
  "Every domain, with its pages": "كل موقع، مع صفحاته",
  "Domains cited in each run": "المواقع المُستشهد بها في كل تشغيل",
  "Domains named": "المواقع المذكورة",
- "An AI answer goes in; the brands it mentioned and the domains it cited come out": "تدخل إجابة ذكاء اصطناعي؛ وتخرج العلامات التجارية التي ذكرتها والمواقع التي استشهدت بها"
+ "An AI answer goes in; the brands it mentioned and the domains it cited come out": "تدخل إجابة ذكاء اصطناعي؛ وتخرج العلامات التجارية التي ذكرتها والمواقع التي استشهدت بها",
+ "Beta": "تجريبي",
+ "Ask is still being built. Check its answers against your data.": "لا تزال ميزة Ask قيد الإنشاء. تحقّق من إجاباتها مقابل بياناتك.",
+ "Ask is in beta: it is still being built, so some questions get partial answers. Check what matters against your Dashboard and campaigns.": "ميزة Ask تجريبية: لا تزال قيد الإنشاء، لذا تحصل بعض الأسئلة على إجابات جزئية. تحقّق مما يهمّك في لوحة المعلومات وحملاتك."
 }

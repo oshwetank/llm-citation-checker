@@ -29,10 +29,16 @@
   // The overview's own words. Read without styles: in a tab not yet painted
   // innerText is their CSS. Google paints an empty shell first.
   const AIO_NOT_AVAILABLE_RE = /(An AI Overview is not available for this search|Can.t generate an AI overview[^\n.]*)/i;
+  // 1.1.9 (owner: with no overview, "paid campaigns, carousels" were
+  // saved): only the box's answer part (data-subtree="aimc") is the overview.
+  // A box without one is Google's shell, or ads and product carousels in the
+  // same container, and was read whole. Ads never count, inside or out.
+  const AIO_ADS = "#tads,#tadsb,#bottomads,[data-text-ad],[aria-label='Ads'],[aria-label='Sponsored']";
   function aioOwnText(box, q) {
-    if (!box) return "";
-    const c = (box.querySelector('[data-subtree="aimc"]') || box).cloneNode(true);
-    c.querySelectorAll("style,script,svg,button").forEach((n) => n.remove());
+    const part = box && !box.closest(AIO_ADS) && box.querySelector('[data-subtree="aimc"]');
+    if (!part) return "";
+    const c = part.cloneNode(true);
+    c.querySelectorAll(`style,script,svg,button,${AIO_ADS}`).forEach((n) => n.remove());
     let t = c.textContent || "";
     if (q) t = t.split(q).join("");
     return t.replace(/AI Overview|AI Mode reply for|Show more/g, "").trim();
@@ -1168,8 +1174,11 @@
             return;
           }
           const results = document.querySelector("#search, #rso, #botstuff");
-          if (box && ticks > 75) { stopLoop(); giveUp("the AI Overview never finished loading"); return; }
-          if ((!box || refused) && results && ticks > 30 && (document.readyState === "complete" || ticks > 60)) {
+          // A box with no answer part after 30 s is no overview (1.1.9):
+          // only one whose answer is still coming is "never finished".
+          const answering = box && !!box.querySelector('[data-subtree="aimc"]');
+          if (answering && ticks > 75) { stopLoop(); giveUp("the AI Overview never finished loading"); return; }
+          if ((!box || refused || (!answering && ticks > 75)) && results && ticks > 30 && (document.readyState === "complete" || ticks > 60)) {
             const notice = (refused && refused[0]) || (document.body.innerText.match(/(An AI Overview is not available for this search|Can.t generate an AI overview[^\n]*)/i) || [])[0] || "";
             const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
             T("aio", notice ? "unavailable" : "none");
@@ -2898,7 +2907,9 @@
         return;
       }
       const results = document.querySelector("#search, #rso, #botstuff");
-      if ((!box || refused) && results && ticks > 30 && (document.readyState === "complete" || ticks > 60)) {
+      // A box with no answer part, after 30 s: Google showed no overview (1.1.9).
+      const shellOnly = box && !box.querySelector('[data-subtree="aimc"]') && ticks > 75;
+      if ((!box || refused || shellOnly) && results && ticks > 30 && (document.readyState === "complete" || ticks > 60)) {
         const notice = refused || ((document.body && document.body.innerText) || "").match(/(An AI Overview is not available for this search|Can.t generate an AI overview[^\n]*)/i);
         const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
         send(`<html><head><title>${esc(q)} - Google Search</title></head><body data-cito-aio="none" data-cito-origin="own">${esc(notice ? notice[0] : "")}</body></html>`);

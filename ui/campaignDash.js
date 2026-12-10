@@ -114,7 +114,7 @@ function draw() {
   const focusAt = active ? [...host.querySelectorAll(FOCUSABLE)].indexOf(active) : -1;
   let vals;
   try {
-    vals = dashModel(data, S, { set, toast: (m) => D.toast(m, "info"), openCapture: (id) => D.openCapture(id), addCompetitors: (names) => D.addCompetitors && D.addCompetitors(names), retryMissing: D.retryMissing ? () => D.retryMissing() : null });
+    vals = dashModel(data, S, { set, toast: (m) => D.toast(m, "info"), openCapture: (id) => D.openCapture(id), addCompetitors: (names) => D.addCompetitors && D.addCompetitors(names), retryMissing: D.retryMissing ? () => D.retryMissing() : null, runAgain: D.runAgain ? () => D.runAgain() : null });
   } catch (e) {
     // A page that can't be worked out goes back to the overview rather than leaving the tab blank.
     console.error("campaign dashboard:", e);
