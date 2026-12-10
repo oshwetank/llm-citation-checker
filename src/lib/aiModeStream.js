@@ -329,6 +329,33 @@ export function promptOf(url, html) {
   return "";
 }
 
+/* The places on an AI Mode answer's map (1.1.9). "24 hour pharmacy in Pune"
+ * showed six rated pharmacies with Call / Directions, and the record had no
+ * places, so the answer never read as local (intent lab, 9 Dec 2026: 0 of 6
+ * Google local answers). Each place's data island names it beside its
+ * Knowledge Graph id ([&quot;Wellness Forever …&quot;,&quot;/g/11c…&quot;),
+ * and its Directions link that follows holds the address. Only a name with a
+ * Directions link is a place on the map: an entity named in the text has no
+ * such link. */
+export function placesIn(html) {
+  const h = String(html || "");
+  const named = [...h.matchAll(/\|\[&quot;([^&]{2,120}?)&quot;,&quot;\/g\/[\w-]+&quot;/g)];
+  const out = [];
+  for (let i = 0; i < named.length; i++) {
+    const name = decodeEntities(named[i][1].replace(/\\u0026/g, "&")).replace(/\s+/g, " ").trim();
+    if (!name || out.some((p) => p.name.toLowerCase() === name.toLowerCase())) continue;
+    // This place's card runs until the next different place is named.
+    let end = h.length;
+    for (let j = i + 1; j < named.length; j++) if (named[j][1] !== named[i][1]) { end = named[j].index; break; }
+    const dir = h.slice(named[i].index, end).match(/href="(https:\/\/www\.google\.com\/maps\/dir\/\/([^"\/]+)[^"]*)"/);
+    if (!dir) continue;
+    let address = null;
+    try { address = decodeURIComponent(dir[2].replace(/\+/g, " ")).replace(/\s+/g, " ").trim() || null; } catch (_) { /* keep null */ }
+    out.push({ name, address, mapsUrl: decodeEntities(dir[1]) });
+  }
+  return out;
+}
+
 /** Everything in one answer payload. */
 export function readAiMode(raw, url = "") {
   const html = String(raw || "");
@@ -342,5 +369,6 @@ export function readAiMode(raw, url = "") {
   const tags = {};
   for (const i of list) tags[i.tag] = (tags[i.tag] || 0) + 1;
   const merchants = merchantsIn(html);
-  return { prompt, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
+  const places = placesIn(html);
+  return { prompt, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, places, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
 }

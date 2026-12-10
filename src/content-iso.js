@@ -899,6 +899,11 @@
         // minutes). Unmatched, every prompt in those 19 minutes was typed,
         // never sent, and counted failed.
         /quick check to keep \w+ reliable/i,
+        // Gemini's daily cap, shown in the composer (intent lab, 9 Dec 2026):
+        // "Limit reached · Resets at 13:42" with Upgrade / See usage. Matched
+        // only with its reset time, so a chat titled "limit reached" in the
+        // sidebar can't pause a run.
+        /\blimit reached\b[\s·•.,:;|–—-]{0,8}resets?\s+(?:at|in|on|tomorrow)\b/i,
         /try again in \d+ ?(?:seconds?|minutes?|mins?|hours?)\b/i,
       ];
 
@@ -2492,6 +2497,30 @@
       c.querySelectorAll('[data-conversation-role], [data-markdown-copy="exclude"], [data-user-message-sent-time], button, svg, style, script, textarea').forEach((n) => n.remove());
       return c;
     };
+    // The words of the answer only (10 Dec 2026, reported): the source pill
+    // at the end of a paragraph ("About Amazon India+1", "Press Center": a
+    // popover with a badge and the site's icon) and the cards of sources
+    // under the answer ("www.wired.comWhat's the Best Kindle…") are labels
+    // of sources, not words of the answer. Copied as text, the site names in
+    // them were counted as brands the answer mentioned. The cards stay in
+    // the copy's links; only its text leaves them out.
+    const answerOnly = (el) => {
+      const c = clean(el);
+      const t = c === el ? el.cloneNode(true) : c;
+      t.querySelectorAll('[data-testid="webpage-citation-pill"], [data-d-component="popover-trigger"]').forEach((n) => {
+        if (n.getAttribute("data-testid") === "webpage-citation-pill" || n.querySelector('[data-d-component="badge"], [data-d-component="favicon"]')) n.remove();
+      });
+      t.querySelectorAll("li").forEach((li) => {
+        const links = li.querySelectorAll("a[href]");
+        if (links.length !== 1) return;
+        let host = "";
+        try { host = new URL(links[0].href).hostname; } catch (_) { return; }
+        const label = (links[0].textContent || "").trim();
+        if (label && label === (li.textContent || "").trim() && (label.startsWith(host) || label.startsWith(host.replace(/^www\./, "")))) li.remove();
+      });
+      t.querySelectorAll("ul, ol").forEach((l) => { if (!l.querySelector("li")) l.remove(); });
+      return t;
+    };
     const textOf = (el) => {
       if (!el) return "";
       const c = clean(el);
@@ -2670,7 +2699,7 @@
         storedSince(w.askedAt).then((stored) => { w.asking = false; if (stored) { note("the stream's own copy was stored"); finish(w); } else w.storedChecked = w.doneAt; });
         return;
       }
-      const answer = domToMarkdown(clean(bot)).trim() || text;
+      const answer = domToMarkdown(answerOnly(bot)).trim() || text;
       const sig = `${prompt}::${answer.length}::${answer.slice(-120)}`;
       if (sig === lastSig) { note("same answer as before, not copied again"); return finish(w); }
       lastSig = sig;
@@ -2746,6 +2775,16 @@
     let watch = null, lastSig = "";
     const all = (sel) => document.querySelectorAll(sel);
     const lastOf = (sel) => { const a = all(sel); return a.length ? a[a.length - 1] : null; };
+    // The answer without its source chips (10 Dec 2026, reported): a chip at
+    // the end of a paragraph ("OrbitRemit Blog + 1", "Equentis") is the name
+    // of a source, not words of the answer; read as text, its name was
+    // counted as a brand the answer mentioned. Gemini's own Copy leaves out
+    // what is marked hide-from-message-action, which these chips are.
+    const geminiWords = (body) => {
+      const c = body.cloneNode(true);
+      c.querySelectorAll("sources-carousel-inline, source-inline-chip, source-footnote, sources-list, .hide-from-message-action, button").forEach((n) => n.remove());
+      return c;
+    };
     const promptOf = (u) => geminiQuestionText(u);
     const finish = (w) => { if (w.stop) { w.stop(); w.stop = null; } if (watch === w) watch = null; };
     /* Where the page copy got to, for the capture report (1.0.2), the way
@@ -2790,7 +2829,7 @@
         storedSince(w.askedAt).then((stored) => { w.asking = false; if (stored) { note("the stream's own copy was stored"); finish(w); } else w.storedChecked = w.doneAt; });
         return;
       }
-      const markdown = domToMarkdown(body).trim() || text;
+      const markdown = domToMarkdown(geminiWords(body)).trim() || text;
       const sig = `${prompt}::${markdown.length}::${markdown.slice(-120)}`;
       if (sig === lastSig) { note("same answer as before, not copied again"); return finish(w); }
       lastSig = sig;

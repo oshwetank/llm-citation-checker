@@ -351,6 +351,17 @@ function extractFanout(nodes, diag) {
     }
   }
 
+  // The searches behind the answer's pictures (1.1.9): each image carries the
+  // query that found it ("image_search_query": "scrubbing cast iron skillet
+  // with stiff dish brush"). ChatGPT sends no web queries on many answers
+  // (intent lab, 9 Dec 2026: 0 of 19 how-to and definition answers), but
+  // these were there and never read.
+  for (const node of nodes) {
+    collectObjects(node, (o) => typeof o.image_search_query === "string" && o.image_search_query.trim()).forEach((o) =>
+      out.image.push({ query: o.image_search_query.trim() })
+    );
+  }
+
   for (const k of Object.keys(out)) {
     const seen = new Set();
     out[k] = out[k].filter((q) => (seen.has(q.query) ? false : seen.add(q.query)));

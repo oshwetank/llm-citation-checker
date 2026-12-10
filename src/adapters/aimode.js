@@ -72,6 +72,8 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
     if (count) brandMentions.push({ brand: b, count, firstIndex: low.indexOf(b.toLowerCase()), via: "product-card" });
   }
   const noAiAnswer = !text && sources.length > 0;
+  // The map's places (1.1.9; lib/aiModeStream.js placesIn).
+  const places = (r.places || []).map((p) => ({ name: p.name, address: p.address || null, mapsUrl: p.mapsUrl || null }));
   return makeRecord({
     captureId,
     platform: "aimode",
@@ -81,9 +83,14 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
     userPrompt: r.prompt,
     answerText: marked,
     answerChars: text.length,
-    searched: sources.length > 0,
+    // Product cards and map places come from Google's search as much as
+    // links do (1.1.9): "umbrella price" showed prices from eleven shops and
+    // no link, and was labelled "From memory" (intent lab, 9 Dec 2026).
+    searched: sources.length > 0 || products.length > 0 || places.length > 0,
     sources,
     products,
+    places,
+    carousels: { products: products.length > 0, images: false, news: false, map: places.length > 0 },
     images: r.products.filter((p) => p.image).map((p) => ({ url: p.image, title: p.name, price: p.price || null })),
     fanout: { search: [], shopping: [], image: [] },
     brandMentions,

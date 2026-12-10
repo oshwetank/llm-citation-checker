@@ -20,7 +20,7 @@ import { runPhase, canRun } from "./lib/runPhase.js";
 import {
   turnBudgetMs, legEta, runTookMs, INTER_PROMPT_MIN_MS, INTER_PROMPT_MAX_MS, nextGapMs,
   CONCURRENT_TABS_PER_ENGINE, tabsForEngine, LEG_START_STAGGER_MS, shardPrompts,
-  parseCooldownFromNotice, formatCooldown, needsFreshTab, tabRecycleEvery,
+  parseCooldownFromNotice, formatCooldown, needsFreshTab, tabRecycleEvery, turnInFlight,
 } from "./lib/pacing.js";
 import { createErrorLog } from "./lib/errorlog.js";
 import { compareRuns } from "./lib/runCompare.js";
@@ -45,7 +45,7 @@ import { appendRing, cleanEntry } from "./lib/netlog.js";
 import { offersFrom, attachOffers, productUpdateFrom, productPanelFrom, formChoicesFrom, cardIndexFor } from "./lib/offers.js";
 import { searchAnswers } from "./lib/answerSearch.js";
 import { indexFor } from "./lib/passages.js";
-import { answerKey, sameAnswer, mergeAnswers, SAME_ANSWER_WINDOW_MS, SAME_REPLY_WINDOW_MS } from "./lib/sameAnswer.js";
+import { answerKey, sameAnswer, mergeAnswers, secondAskOf, SAME_ANSWER_WINDOW_MS, SAME_REPLY_WINDOW_MS } from "./lib/sameAnswer.js";
 import { campaignBoard, brandDetail } from "./lib/campaignBoard.js";
 import { campaignView } from "./lib/campaignView.js";
 import { dashRecords, dashSearch } from "./lib/campaignDash.js";
@@ -719,6 +719,26 @@ async function storeCapture(payload, meta) {
 
   if (record) record = await settleSameAnswer(record);
 
+  // The engine asked this campaign question a second time in this run, in a
+  // conversation of its own (see secondAskOf). The first answer is the one
+  // the run counted; this one would count the question twice. In the settle
+  // chain, so two answers landing together can't each find the other.
+  if (record && record.captureId === captureId && record.geo && record.geo.runId) {
+    const check = settleChain.then(async () => {
+      const near = await db.getByTimeRange("derived", (record.capturedAt || 0) - SAME_ANSWER_WINDOW_MS, (record.capturedAt || 0) + 1000);
+      return secondAskOf(record, near);
+    });
+    settleChain = check.catch(() => {});
+    const first = await check.catch(() => null);
+    if (first) {
+      await dropCapture(captureId);
+      logEvent(`capture:second-ask:${record.platform}`, "capture", "the engine answered this question twice in one run; the first answer is kept", {
+        platform: record.platform, runId: (meta && meta.runId) || null, keptCaptureId: first.captureId,
+      });
+      return { captureId: first.captureId, record: first, isNew: false };
+    }
+  }
+
   // Not awaited (0.79.0): with a full store it scans every capture, and a
   // campaign turn waited on it before it could move on. It never removes the
   // capture just stored.
@@ -1240,9 +1260,14 @@ function settleSameAnswer(record) {
 }
 async function settleSameAnswerNow(record) {
   const key = answerKey(record);
-  if (!key || !record.capturedAt) return record;
+  // No key is no reason to stop (1.1.9): AI Mode and AI Overviews records
+  // never have one (no conversation, and /search is no conversation path), so
+  // sameAnswer's own rule for them (one question, one minute) never ran, and a
+  // question Google answered twice in one turn was stored twice (intent lab,
+  // 9 Dec 2026). sameAnswer() still joins nothing on a missing key alone.
+  if (!record.capturedAt || (!key && !String(record.userPrompt || "").trim())) return record;
   // A reply id joins copies however far apart (lib/sameAnswer.js).
-  const span = /\|(?:reply|turn):/.test(key) ? SAME_REPLY_WINDOW_MS : SAME_ANSWER_WINDOW_MS;
+  const span = key && /\|(?:reply|turn):/.test(key) ? SAME_REPLY_WINDOW_MS : SAME_ANSWER_WINDOW_MS;
   const near = await db.getByTimeRange("derived", record.capturedAt - span, record.capturedAt + span);
   const same = near.filter((r) => r.captureId !== record.captureId && sameAnswer(r, record));
   if (!same.length) return record;
@@ -1786,7 +1811,11 @@ async function heartbeatTick() {
   // worker) — the same recovery the watchdog itself would have done.
   for (const [plat, pd] of Object.entries(loader.platforms)) {
     for (const leg of pd.legs || []) {
-      if (leg.idx >= leg.prompts.length || !leg.startedAt || leg.watchdog || leg.paused) continue;
+      // Between turns (the pacing gap) nothing is in flight, and startedAt is
+      // still the LAST turn's start. Careful pace waits 60-120 s on Google, so
+      // this failed the next question as "watchdog lost" before it was asked
+      // (intent lab, 9 Dec 2026: 5 of 30 Google turns). See turnInFlight.
+      if (leg.idx >= leg.prompts.length || !turnInFlight(leg) || leg.watchdog || leg.paused) continue;
       const over = Date.now() - leg.startedAt - turnBudgetMs(leg);
       // Far over: the computer slept, or the browser was gone; ask again.
       if (over >= SLEEP_GAP_MS) retryTurn(plat, leg, "the computer slept during this turn");
@@ -2450,6 +2479,9 @@ async function resumeFromSnapshot(snap) {
         continue;
       }
 
+      // The worker stopped between turns, in the pacing gap: the next
+      // question was never asked, so it is asked now rather than failed.
+      if (!turnInFlight(leg)) { loaderRunLeg(plat, leg); continue; }
       const elapsed = Date.now() - (leg.startedAt || 0);
       const budget = turnBudgetMs(leg);
       if (elapsed >= budget) {

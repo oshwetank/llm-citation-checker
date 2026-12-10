@@ -302,6 +302,10 @@ export function parseCooldownFromNotice(text, now = new Date()) {
     if (mins > 0 && mins <= 360) return mins * 60 * 1000;
   }
 
+  // Perplexity's free plan: "Your free searches will reset in a few hours."
+  // Not 30 minutes (intent lab, 9 Dec 2026): three hours, then it tries again.
+  if (/reset\s+in\s+a\s+few\s+hours/i.test(str)) return 3 * 3600 * 1000;
+
   // Pattern: "in X hour(s)"
   const hrMatch = str.match(/(?:in|wait|after)\s+(\d+(?:\.\d+)?)\s*(?:h|hr|hour)/i);
   if (hrMatch) {
@@ -309,8 +313,11 @@ export function parseCooldownFromNotice(text, now = new Date()) {
     if (hrs > 0 && hrs <= 12) return Math.round(hrs * 3600 * 1000);
   }
 
-  // Pattern: "after 4:30 PM" / "after 16:30"
-  const timeMatch = str.match(/after\s+(\d{1,2}):(\d{2})(?:\s*(am|pm))?/i);
+  // Pattern: "after 4:30 PM" / "after 16:30", and the clock time a limit
+  // resets at: Gemini's "Limit reached · Resets at 13:42" and AI Mode's "Your
+  // usage limit resets at 6:20 pm IST" (intent lab, 9 Dec 2026). Both waited
+  // the default 30 minutes and met the limit again.
+  const timeMatch = str.match(/(?:after|resets?\s+at)\s+(\d{1,2}):(\d{2})(?:\s*(am|pm))?/i);
   if (timeMatch) {
     let hrs = parseInt(timeMatch[1], 10);
     const mins = parseInt(timeMatch[2], 10);
@@ -342,4 +349,15 @@ export function formatCooldown(ms) {
   if (hours > 0) return `${hours}h ${minutes}m`;
   if (minutes > 0) return `${minutes}m ${seconds}s`;
   return `${seconds}s`;
+}
+
+/**
+ * Whether a leg has a question out right now. Between turns (the pacing gap
+ * before the next question) it has none, though `startedAt` still holds the
+ * last turn's start: the heartbeat and a restarted worker must not time that
+ * out. Careful pace waits 60-120 s between Google questions, and the heartbeat
+ * failed the next question as "watchdog lost" before it was asked (1.1.9).
+ */
+export function turnInFlight(leg) {
+  return !!leg && !!leg.startedAt && Number.isInteger(leg.idx) && leg.inFlightIdx === leg.idx;
 }
