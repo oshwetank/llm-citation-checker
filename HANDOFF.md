@@ -90,6 +90,14 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-11 · 1.2.0 (in progress) · agent session (Chrome Web Store listing kit)
+- store/LISTING.md rewritten for 1.2.0 (it described 1.0.0): description with Intent layers and Ask, every permission in manifest.json justified (including the optional webRequest and <all_urls>, incognito spanning), host permission text, remote code, data-usage ticks (Web history now recommended Yes: the user's own Google search words are kept locally), certifications, distribution, trader note, reviewer test steps checked against the code (one sample answer loads on first panel open; no sample campaign).
+- store/IMAGE-PROMPTS.md (new): brand brief and prompts for the small promo tile, marquee, five framed screenshots, GitHub, LinkedIn/X and Product Hunt images, with a background-only route so the real screenshots are never redrawn.
+- store/screenshots/: the seven old 1.0.0 screenshots (real brand names) replaced by eleven 1280×800 screens of 1.2.0 with made-up brands (Stridewell, Kestrel Run…), taken with Playwright from the unpacked extension; the Sample banner and Get started card were hidden for the shots only. store/brand/citoskeleton-logo-1024.png added.
+- Files: `store/LISTING.md`, `store/IMAGE-PROMPTS.md`, `store/screenshots/*`, `store/brand/citoskeleton-logo-1024.png`, `HANDOFF.md`.
+- Tested: screenshots viewed one by one; permissions compared with manifest.json; button names in the reviewer steps found in ui/panel.js. Not tested: anything submitted to the store.
+- Left open: no public privacy-policy page yet (oshwetank.com/tools/citoskeleton/privacy and citoskeleton-api.vercel.app/privacy both 404); the Intent layers screen is not in the set because the demo data puts every answer under one type; the tour video still shows the old logo.
+
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (logo without a box in the panel)
 - The panel header and the About page drew the logo inside a white bordered tile (`.brand-icon`, `.ab-logo`). The owner wants the logo as its own shape, never in a box, so the tile, border, shadow and padding are gone; the header logo fills its button. Hover now fades the logo slightly (it used to colour the tile's border); the keyboard focus ring is kept.
 - Files: `ui/panel.css`, `ui/panel.html`, `HANDOFF.md`.
