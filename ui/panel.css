@@ -800,9 +800,7 @@ body::before {
   pointer-events: none;
   z-index: 0;
 }
-/* The icon is drawn on an opaque white square, which showed as a pale box on
-   the dark page. Inverted, the square is dark and the mark light. */
-:root[data-theme="dark"] body::before { filter: invert(1); }
+/* 1.2.0: no invert in dark mode. The logo is now a transparent colour mark (it was navy on a white square), so it reads on both themes as it is. */
 
 .brand-icon {
   width: 32px;

@@ -36,8 +36,8 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.2.0 (in progress on `fix/lab-capture-problems`, local commits only, not pushed): Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. Owner still to pick a logo (A/B/C in `docs/media/brand`). 1.1.9 and earlier: see the change log |
-| Branch | `fix/lab-capture-problems` (1.2.0, not pushed). Check `git log origin/master` before building; PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
+| Version | 1.2.0 (in progress on `fix/lab-capture-problems`, pushed, PR #50 open): Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. New logo from the owner in `icons/` (16, 32, 48, 128). 1.1.9 and earlier: see the change log |
+| Branch | `fix/lab-capture-problems` (1.2.0, PR #50). Check `git log origin/master` before building; PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
 | Unit tests | 148 of 149 pass on 1.2.0 (11 Dec 2026); `email-templates` fails on Windows line endings only and passes in CI |
 | Browser tests | 84 of 87 pass on 1.2.0 (11 Dec 2026); the three below fail on this machine on master too |
@@ -89,6 +89,14 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-11 · 1.2.0 (in progress) · agent session (new logo from the owner)
+- icons/icon16, icon48, icon128 replaced and icon32 added (manifest `icons` gains "32", used by the toolbar on high-density screens). Made from the owner's 2000×2000 artwork: white background removed by a flood fill from the edges, the white fringe at the edge un-mixed into transparency, only the logo shape kept (a separate mark in the artwork's corner and stray specks dropped), cropped square so the shape fills 88% at 128 and the whole square at 16, resized in halving steps.
+- Why: the old icon filled about 40% of its square with sub-pixel lines on a white tile and was nearly invisible on a dark toolbar (owner's screenshot).
+- ui/panel.css: the logo watermark (body::before) is no longer inverted in dark mode. The invert was there for the old white square; on the new colour mark it would have turned the blue orange.
+- Files: `icons/icon16.png`, `icons/icon32.png` (new), `icons/icon48.png`, `icons/icon128.png`, `manifest.json`, `ui/panel.css`, `HANDOFF.md`.
+- Tested: the PNGs viewed at real size on white, Chrome dark and a dark teal toolbar, and magnified; build-store, firefox-build, build-id, security-hardening, onboarding, privacy-wording, handoff-check pass. `about` (no Playwright in this folder) and `upgrade-capture` fail here with or without this change. Not tested: the extension loaded with the new icon in a real toolbar.
+- Left open: docs/media/brand proposals A/B/C, the README screenshots and server/public/email/logo.png still show the old logo.
 
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (README reference sections and this file's Current state brought up to date)
 - README, below "Technical reference": fan-out wording now covers all six engines (Gemini hides searches except in Thinking mode; AI Mode and AI Overviews don't publish them); AI Overviews are read on your own Google searches too, not only campaign runs; install step and Privacy name www.google.com; test count 236 files (was 55); project layout lists the aimode, aio and pageCopy adapters and the Ask tab (Compare is no longer a tab); "Not built yet" no longer lists AI Mode, trend charts or per-prompt drill-down (all built: AI Mode adapter, Over time, Run vs run), only sentiment; "(0.72.0)" dropped from the Other browsers heading. Version-history entries left as they are (history).
@@ -358,6 +366,7 @@ Newest first. Format:
 
 | Date | Decision |
 |---|---|
+| 2026-12-11 | New logo: the owner supplied a blue-to-violet lens with a white tree (2000×2000 artwork). Their own art replaces both the old navy icon and proposals A/B/C; rejected along the way: thin navy line, the indigo tile, the corner handle line |
 | 2026-12-08 | Colours stay as they are. Rejected the one-colour-system prototype ("I really don't like the new design"). Analyze is not to change. The campaign page takes Analyze's colourful look, with gradients |
 | 2026-12-08 | Campaign page as mocked up: slim campaign bar with a Campaign details side panel, one filter row, a first-run snapshot layout that turns into the tracking layout from the second run, and a Cards, images & maps page |
 | 2026-12-08 | PRs #35 and #29 closed, not merged |
