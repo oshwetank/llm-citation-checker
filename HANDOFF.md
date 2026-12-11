@@ -90,6 +90,12 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-11 · 1.2.0 (in progress) · agent session (logo without a box in the panel)
+- The panel header and the About page drew the logo inside a white bordered tile (`.brand-icon`, `.ab-logo`). The owner wants the logo as its own shape, never in a box, so the tile, border, shadow and padding are gone; the header logo fills its button. Hover now fades the logo slightly (it used to colour the tile's border); the keyboard focus ring is kept.
+- Files: `ui/panel.css`, `ui/panel.html`, `HANDOFF.md`.
+- Tested: the header rendered from ui/panel.html in light and dark (bare logo, no tile). Not tested: the About page logo on screen, the popup in a real toolbar.
+- Left open: as in the entry below (README screenshots, email logo, brand proposals still show the old logo).
+
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (new logo from the owner)
 - icons/icon16, icon48, icon128 replaced and icon32 added (manifest `icons` gains "32", used by the toolbar on high-density screens). Made from the owner's 2000×2000 artwork: white background removed by a flood fill from the edges, the white fringe at the edge un-mixed into transparency, only the logo shape kept (a separate mark in the artwork's corner and stray specks dropped), cropped square so the shape fills 88% at 128 and the whole square at 16, resized in halving steps.
 - Why: the old icon filled about 40% of its square with sub-pixel lines on a white tile and was nearly invisible on a dark toolbar (owner's screenshot).
@@ -366,6 +372,7 @@ Newest first. Format:
 
 | Date | Decision |
 |---|---|
+| 2026-12-11 | The logo is always its own shape, never inside a box, tile, white square, border or badge (like ChatGPT's). Applies to icons, the panel, store art, emails and mockups |
 | 2026-12-11 | New logo: the owner supplied a blue-to-violet lens with a white tree (2000×2000 artwork). Their own art replaces both the old navy icon and proposals A/B/C; rejected along the way: thin navy line, the indigo tile, the corner handle line |
 | 2026-12-08 | Colours stay as they are. Rejected the one-colour-system prototype ("I really don't like the new design"). Analyze is not to change. The campaign page takes Analyze's colourful look, with gradients |
 | 2026-12-08 | Campaign page as mocked up: slim campaign bar with a Campaign details side panel, one filter row, a first-run snapshot layout that turns into the tracking layout from the second run, and a Cards, images & maps page |
