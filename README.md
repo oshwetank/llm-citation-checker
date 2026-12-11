@@ -786,8 +786,10 @@ a brand's Visibility — and the numbers would stop being reproducible.
 
 ## What it extracts
 
-- **Fan-out queries** — the sub-searches the model issues before answering. ChatGPT
-  exposes these; Gemini does not (a platform limitation, not a gap in the adapter).
+- **Fan-out queries** — the sub-searches the model issues before answering. ChatGPT,
+  Perplexity and Grok expose these. Gemini hides them in standard chat (they are recovered
+  when Thinking mode shows them), and Google AI Mode and AI Overviews don't publish them
+  (a platform limitation, not a gap in the adapter).
 - **Sources**, split into `cited` / `fetched` / `mentioned`. The gap between what a model
   *read* and what it *credited* is usually where the optimisation opportunity is.
 - **Brand mentions** — automatic and industry-agnostic. No word list to maintain; it works
@@ -830,17 +832,17 @@ visible gap — so the UI reports it as "not measured" and says why.
 | **Perplexity** | Fan-out, query plan, sources, brands, answer text (network + DOM-harvest capture) |
 | **Grok** | Fan-out, sources, brands, answer text (network + DOM-harvest capture) |
 | **Google AI Mode** | Sources, brands, product cards, answer text (google.com/search with AI Mode; its searches aren't published) |
-| **Google AI Overviews** (beta) | Sources, brands, product cards, places, answer text: the overview box above an ordinary results page, read on campaign runs only (its searches aren't published; "no overview" when Google shows none) |
+| **Google AI Overviews** (beta) | Sources, brands, product cards, places, answer text: the overview box above an ordinary results page, read on campaign runs and on your own google.com searches (its searches aren't published; "no overview" when Google shows none) |
 
 ## Install (unpacked)
 
 1. Go to `chrome://extensions`
 2. Enable **Developer mode** (top right)
 3. **Load unpacked** → select this folder
-4. Pin it, then open ChatGPT, Gemini, Perplexity or Grok in a **new** tab — the network patch has to install
+4. Pin it, then open ChatGPT, Gemini, Perplexity, Grok or a Google search in a **new** tab — the network patch has to install
    before the page loads — and run a prompt.
 
-### Other browsers (0.72.0)
+### Other browsers
 
 | Browser | How | What differs |
 |---|---|---|
@@ -1056,13 +1058,13 @@ higher bar than a normal feature:
 for t in test/*.test.mjs; do node "$t"; done
 ```
 
-55 test files, 1,500+ assertions, all fixture-backed by real captured payloads. A CI job
+236 test files, most of them fixture-backed by real captured payloads. A CI job
 (`every test file is wired into CI`) fails the build if a test file exists but isn't wired
 into the suite, so this can't quietly drift. Representative suites:
 
 | Suite | Covers |
 |---|---|
-| `adapter.test.mjs` | All four adapters against real capture fixtures |
+| `adapter.test.mjs` | The engine adapters against real capture fixtures |
 | `brand-context.test.mjs` | Brand detection that survives the answer's layout changing (table columns, prose, headings, bullet lists) |
 | `behaviour.test.mjs` | Regressions that once broke silently — answer-text persistence, marker parsing, export rendering |
 | `brands.test.mjs` | Industry-agnostic brand detection across many verticals |
@@ -1078,7 +1080,7 @@ so a parser fix means a new store submission, and your history has to survive th
 
 ```
 manifest.json           MV3 manifest — chatgpt.com, chat.openai.com, gemini.google.com,
-                        perplexity.ai, grok.com/x.com
+                        perplexity.ai, grok.com/x.com, www.google.com
 src/
   content-main.js       MAIN world: patches fetch + XHR, tees the response (no parsing)
   content-iso.js        ISOLATED world: relays raw captures, drives campaign runs
@@ -1091,6 +1093,9 @@ src/
     gemini.js           batchexecute / StreamGenerate
     perplexity.js       network + DOM-harvest capture, citation markers
     grok.js             network + DOM-harvest capture, <grok:render> tags
+    aimode.js           Google AI Mode (data islands + streamed answer)
+    aio.js              Google AI Overviews (the overview box on a results page)
+    pageCopy.js         answers copied off the engine's page when the network misses
   lib/
     geo.js              campaign shapes + the metrics engine
     brands.js           industry-agnostic brand/entity detection (Tier C, always on)
@@ -1123,9 +1128,9 @@ src/
     deep.js             deep-walk / shape-search utilities
     sources.js, text-sanitize.js   shared source/text helpers
 ui/
-  panel.html/.css/.js   Analyze · Dashboard · Campaigns · Compare · About
+  panel.html/.css/.js   Analyze · Dashboard · Campaigns · Ask · About
   export.html/.js       the print-to-PDF page
-test/                   55 suites + real capture fixtures
+test/                   236 suites + real capture fixtures
 ```
 
 ## Privacy
@@ -1133,7 +1138,8 @@ test/                   55 suites + real capture fixtures
 Everything stays in your browser's IndexedDB. The extension makes no network requests of its
 own, except, if you turn on Read the cited pages, to the pages an answer cited (without your
 cookies; that setting asks for access to all sites, and nothing is sent anywhere else). It
-asks for host access to the supported engines only (ChatGPT, Gemini, Perplexity and Grok).
+asks for host access to the supported engines only (ChatGPT, Gemini, Perplexity, Grok, and
+www.google.com for AI Mode and AI Overviews).
 The built-in AI (Settings → Built-in AI, off until you click Download) fetches the model's
 files once from huggingface.co into the browser's cache and runs them on this computer; the
 answers it reads are never sent anywhere, and after the download it works offline.
@@ -1148,6 +1154,4 @@ the Dashboard at any time.
 
 ## Not built yet
 
-Google AI Mode (the other real fan-out surface) ·
-sentiment · trend charts (the series is computed and tested, just not drawn) · per-prompt
-drill-down showing which prompts a brand is losing on.
+Sentiment (see Campaign metrics for why it is left out on purpose).

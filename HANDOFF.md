@@ -36,12 +36,12 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.1.9 (in progress on `claude/blissful-fermat-55pbzz`): AI Overview junk fix, Ask Beta mark, AI Overviews named everywhere, and the campaign page of the owner's mockups (one-line bar, Campaign details panel, filter chips, first-run and tracking overviews, Cards, images & maps). 1.1.8: 1.1.7 (the campaign bar menus and earlier UI fixes, merged as PR #48) plus true wording about the email address and Google searches, in the app, the privacy policy and the store listing. Zip: `citoskeleton-1.1.8-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app` so the email form works. The owner also has the 1.1.6 zip |
-| Branch | `claude/blissful-fermat-55pbzz` (1.1.9). `master` is 1.1.8 (PR #47 merged). PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
+| Version | 1.2.0 (in progress on `fix/lab-capture-problems`, local commits only, not pushed): Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. Owner still to pick a logo (A/B/C in `docs/media/brand`). 1.1.9 and earlier: see the change log |
+| Branch | `fix/lab-capture-problems` (1.2.0, not pushed). Check `git log origin/master` before building; PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
-| Unit tests | 146 files without a browser pass on 1.1.8 (8 Dec 2026, every `test/*.test.mjs` that doesn't launch Chromium), `handoff-check` and `privacy-wording` included |
-| Browser tests | 81 files. CI before the squash: two failed, `full-audit` and `prompt-submit`, both expecting behaviour 1.1 changes on purpose. Updated; both pass locally. The rest passed. The next run passed every test it reached and was cut off by the 45-minute limit (now 75) |
-| Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there). Both pass in CI |
+| Unit tests | 148 of 149 pass on 1.2.0 (11 Dec 2026); `email-templates` fails on Windows line endings only and passes in CI |
+| Browser tests | 84 of 87 pass on 1.2.0 (11 Dec 2026); the three below fail on this machine on master too |
+| Fails on the owner's PC only | `builtin-ai` (expects no graphics chip), `upgrade-capture` (can't unpack an old version there), `prompt-submit` (slow machine). They pass in CI |
 | Not committed on purpose | `src/lib/cloudConfig.js`: the owner's own server settings. Never commit it. The store zip never takes it from disk (1.1.5) |
 
 ## Start here
@@ -89,6 +89,13 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-11 · 1.2.0 (in progress) · agent session (README reference sections and this file's Current state brought up to date)
+- README, below "Technical reference": fan-out wording now covers all six engines (Gemini hides searches except in Thinking mode; AI Mode and AI Overviews don't publish them); AI Overviews are read on your own Google searches too, not only campaign runs; install step and Privacy name www.google.com; test count 236 files (was 55); project layout lists the aimode, aio and pageCopy adapters and the Ask tab (Compare is no longer a tab); "Not built yet" no longer lists AI Mode, trend charts or per-prompt drill-down (all built: AI Mode adapter, Over time, Run vs run), only sentiment; "(0.72.0)" dropped from the Other browsers heading. Version-history entries left as they are (history).
+- This file: Current state's Version, Branch, Unit tests, Browser tests and "owner's PC only" rows still described 1.1.9; corrected to 1.2.0 with the numbers from the 1.2.0 run earlier today.
+- Files: `README.md`, `HANDOFF.md`.
+- Tested: facts checked against `manifest.json` (host permissions), `ls test/*.test.mjs` (236), `src/adapters/`, `ui/panel.html` tabs, `src/lib/geo.js` (MAX_PROFILES 3), `src/adapters/gemini.js` and `aimode.js` fan-out notes. Docs only; tests not re-run.
+- Left open: the Other browsers table was not re-checked against current Firefox/Safari builds.
 
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (final live check: a ChatGPT answer whose stream had no sources)
 - Live check with the 1.2.0 code (lab browser, Careful pace, 3 prompts × ChatGPT and Gemini). 6 of 6 answered; no limit, no captcha. Each answer was then compared with the engine's own View sources.
