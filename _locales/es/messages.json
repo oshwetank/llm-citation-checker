@@ -3,7 +3,7 @@
     "message": "CitoSkeleton"
   },
   "appDesc": {
-    "message": "Mira qué buscan, leen y citan ChatGPT, Gemini, Perplexity y Grok, y qué marcas nombran. Todo local, sin cuenta.",
+    "message": "Mira las búsquedas, fuentes y marcas detrás de las respuestas de IA, y sigue la visibilidad de tu marca. Todo local, sin cuenta.",
     "description": "The extension's description in the Chrome Web Store, at most 132 characters."
   }
 }

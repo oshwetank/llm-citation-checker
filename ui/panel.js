@@ -40,8 +40,17 @@ import { extractBrandAspects } from "../src/lib/aspects.js";
 import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
 import { readRecordsLocal } from "../src/lib/recordLight.js";
 import { pageKindOf } from "../src/lib/pageKind.js";
-import { renderCampaignView, CV_SECTIONS, sectionCounts, resetCampaignViewState } from "./campaignView.js";
-import { renderCampaignDash, resetCampaignDash, openDashPage, forgetCampaignDashRequest, rememberDash } from "./campaignDash.js";
+/* Loaded on first use, not at popup open (speed fixes, 19 Dec 2026): the
+   campaign board (ui/campaignView.js) and the campaign dashboard
+   (ui/campaignDash.js with its 185 KB template) came to ~440 KB that every
+   popup open parsed and ran, though most opens never show a campaign. Each
+   loader keeps its promise so the module loads once; the reset calls only
+   matter once a module has drawn something, so they skip a module that
+   hasn't loaded yet. */
+let cviewMod = null, cviewLoad = null;
+const loadCampaignView = () => cviewLoad || (cviewLoad = import("./campaignView.js").then((m) => (cviewMod = m)));
+let cdashMod = null, cdashLoad = null;
+const loadCampaignDash = () => cdashLoad || (cdashLoad = import("./campaignDash.js").then((m) => (cdashMod = m)));
 import { initDisplaySettings } from "./displaySettings.js";
 import { initAiSettings } from "./aiSettings.js";
 import { renderAsk } from "./askView.js";
@@ -51,7 +60,6 @@ import { analyzeFanout, FANOUT_BENCHMARK, titleMatchesQueries } from "../src/lib
 import { sanitizeText, trimLabel } from "../src/lib/text-sanitize.js";
 import { pipelineOf, typeLabel, supplierOf, retrievalMix } from "../src/lib/retrieval.js";
 import { formatCooldown, formatDuration, runTookMs } from "../src/lib/pacing.js";
-import { checkEmail } from "../src/lib/emailCheck.js";
 import { bufToB64, b64ToBuf } from "../src/lib/campaignBundle.js";
 import { BUILD } from "../src/lib/build.js";
 import { netlogReportLines } from "../src/lib/netlog.js";
@@ -7195,8 +7203,8 @@ function renderCampaignResults(profile) {
   if (cbProfileId !== profile.id) {
     cbProfileId = profile.id; cbRun = null; cbViewAs = null; cbTags = []; cbFocus = "mentions";
     cbPromptFilter = "all"; cbOpenPrompts = new Set(); cbDetail = null;
-    resetCampaignViewState();
-    resetCampaignDash();
+    if (cviewMod) cviewMod.resetCampaignViewState();
+    if (cdashMod) cdashMod.resetCampaignDash();
   }
   const box = el("section", { className: "campaign-results", id: "campaignResults", "aria-labelledby": "campaignResultsH" });
   box.append(el("div", { className: "card" }, el("div", { className: "card-header" }, el("h3", { id: "campaignResultsH" }, "Results")), el("div", { className: "muted small" }, "Loading results…")));
@@ -7239,6 +7247,7 @@ async function renderCampaignDashView(box, profile) {
   const host = el("div", { className: "cdash-wrap" });
   box.textContent = "";
   box.append(host);
+  const { renderCampaignDash, rememberDash } = await loadCampaignDash();
   const r = await renderCampaignDash(host, profile, {
     send, toast: showToast,
     // A prompt or page opens Analyze: the dashboard's place is written down first (page, switch, filters, open rows, popup, pager, scroll).
@@ -7465,6 +7474,7 @@ async function renderCampaignBoard(box, profile) {
     label: `Run ${runsAscAll.findIndex((y) => y.id === x.id) + 1} · ${new Date(x.startedAt).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })}${(x.engines || []).length ? ` · ${x.engines.map(atEngineLabel).join(", ")}` : ""}`,
   }));
   if ((r.runs || []).some((x) => x.hasAnswers)) gsMark("results"); // Get started (1.0.0)
+  const { renderCampaignView } = await loadCampaignView();
   renderCampaignView(box, r.view, {
     el, engineIcon: engineIconEl, openCapture, realOwn: r.ownBrand,
     // At the foot of the sections menu, so the board starts right under the header.
@@ -9260,7 +9270,7 @@ function openCampaignDetails(profile, { edit, exp, shareBtn, del } = {}) {
     el("div", { className: "cpd-head" }, el("h3", { id: "cpdH" }, profile.name || "Campaign"), el("button", { className: "cpd-x", type: "button", "aria-label": "Close campaign details" }, "×")),
     sec("Last run",
       el("p", { className: "cpd-p" }, profile.lastRunAt ? new Date(profile.lastRunAt).toLocaleString(dateLocale(), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Not run yet"),
-      runsLink && runsLink.textContent ? el("button", { className: "linkbtn", type: "button", onclick: () => { close(); openDashPage("runs"); } }, runsLink.textContent) : null,
+      runsLink && runsLink.textContent ? el("button", { className: "linkbtn", type: "button", onclick: () => { close(); loadCampaignDash().then((m) => m.openDashPage("runs")); } }, runsLink.textContent) : null,
       missingNote && !missingNote.hidden ? el("p", { className: "cpd-warn" }, missingNote.querySelector("b")?.textContent || "Some answers are missing from the last run.") : null),
     sec("Set up",
       line("Brand", [brand.name, brand.url ? String(brand.url).replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : ""].filter(Boolean).join(" · ")),
@@ -9302,7 +9312,7 @@ function renderCampaignHead(profile) {
   // How the last run went, one click from the top: opens Runs & setup changes (1.0.8, approved mockup).
   const lastRunLink = el("button", { type: "button", className: "linkbtn cp-runs-link", id: "cpRunsLink" });
   const lastRunBit = el("span", { className: "cp-meta-item cp-meta-runs", hidden: true }, lastRunLink);
-  lastRunLink.onclick = () => openDashPage("runs");
+  lastRunLink.onclick = () => loadCampaignDash().then((m) => m.openDashPage("runs"));
   if (profile.lastRunAt && !inPopup()) send({ type: "geo-run-list", profileId: profile.id }).then((r) => {
     const last = r && r.ok ? (r.runs || [])[0] : null;
     if (!last || last.status === "running") return;
@@ -10541,7 +10551,7 @@ function renderLoaderStatus(s) {
   if (!s.running) {
     // A dashboard request sent while the run was going must not be reused
     // for the finished run's page (ISM-03).
-    if (loaderWasRunning) forgetCampaignDashRequest();
+    if (loaderWasRunning && cdashMod) cdashMod.forgetCampaignDashRequest();
     if (loaderWasRunning) {
       // Only shown when THIS popup instance actually watched the run go
       // running -> finished live — a nice-to-have flourish, not the primary
@@ -11293,7 +11303,7 @@ function renderAboutOverview() {
   list.append(ai);
   start.append(list);
   box.append(start);
-  mountAiSetup(ai.querySelector("#abAiSetup"), { compact: true, details: false });
+  mountAiSetup(ai.querySelector("#abAiSetup"), { compact: true, details: false, lead: false });
 
   const steps = el("ol", { className: "ab-how" });
   ABOUT_STEPS.forEach((x) => {
@@ -12104,6 +12114,8 @@ async function renderEmailSetting() {
 }
 $("#setEmailSave")?.addEventListener("click", async () => {
   const msg = $("#setEmailMsg");
+  // emailCheck pulls in a 150 KB list of throwaway-mail domains: loaded on Save, not at popup open.
+  const { checkEmail } = await import("../src/lib/emailCheck.js");
   const r = checkEmail($("#setEmail").value);
   if (!r.ok) { msg.textContent = r.message; msg.className = "ab-email-msg bad"; return; }
   const btn = $("#setEmailSave");

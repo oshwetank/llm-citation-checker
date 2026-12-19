@@ -2,9 +2,9 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.2.0
+Current version: 1.2.1
 
-Last updated: 11 December 2026
+Last updated: 19 December 2026
 
 ## How to update this file
 
@@ -36,8 +36,8 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.2.0 (in progress on `fix/lab-capture-problems`, pushed, PR #50 open): Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. New logo from the owner in `icons/` (16, 32, 48, 128). 1.1.9 and earlier: see the change log |
-| Branch | `fix/lab-capture-problems` (1.2.0, PR #50). Check `git log origin/master` before building; PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
+| Version | 1.2.1 (in progress on `fix/lab-capture-problems`, pushed, PR #50 open): Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. New logo from the owner in `icons/` (16, 32, 48, 128). 1.1.9 and earlier: see the change log |
+| Branch | `fix/lab-capture-problems` (1.2.1, PR #50). Check `git log origin/master` before building; PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
 | Unit tests | 148 of 149 pass on 1.2.0 (11 Dec 2026); `email-templates` fails on Windows line endings only and passes in CI |
 | Browser tests | 84 of 87 pass on 1.2.0 (11 Dec 2026); the three below fail on this machine on master too |
@@ -89,6 +89,35 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-19 · 1.2.1 · agent session (popup speed; version 1.2.1)
+- Version 1.2.1 (manifest.json, src/lib/build.js, ui/panel.html badge): the owner already had a 1.2.0 zip (the store-rejection fix below), and this zip adds the UI audit and speed fixes. Committed together with the store-rejection fix, as the owner asked (19 Dec 2026). store/PRIVACY.md now says it applies to 1.2.1 (`privacy-wording` checks it against the manifest); its text is unchanged. The website copy at oshwetank.com/tools/citoskeleton/privacy still says v1.2.0.
+- Measured the toolbar popup (540×600) with Chrome's coverage and tracing tools: 2,428 KB of script in 76 files ran on every open, though only 23% of panel.js ran. `ui/campaignDash.js` with its 185 KB template, `ui/dcRender.js`, `ui/campaignView.js` (and `src/lib/logos.js` under it) and `src/lib/emailCheck.js` with its 150 KB domain list were loaded although an open rarely shows a campaign or saves an email.
+- `ui/panel.js` now imports those on first use (`loadCampaignDash()`, `loadCampaignView()`, and `import()` in the email Save). Each loader caches its promise, and the reset calls skip a module that hasn't loaded yet (nothing to reset). After: 1,814 KB in 67 files on open (−614 KB, −9 files).
+- Time: at 4× CPU slowdown the open's long tasks were about the same before and after (about 300–480 ms in two tasks across runs, noisy). A trace shows most of the open is style recalculation and layout (4,043 CSS rules, 9% of panel.css used on open), not script. The next real gain is trimming CSS, which needs evidence per rule; not done.
+- `transition: all` replaced in the 13 rules of `ui/panel.css` that used it, each with only the properties its states change (durations and easings kept). The AI download bar's fill now scales (`transform: scaleX`) instead of changing width (`ui/modelSwitches.js`, `ui/aiSettings.js`, `ui/panel.css`). Left as is: the hover-expanding side rails (Analyze `.at-rail`, dashboard `.cd-sidein`) still animate width; changing that means redrawing them as overlays, a visual change for a mockup first.
+- Test: `test/popup-speed.test.mjs` (browser job), with no `transition: all` in ui/*.css, none of those modules parsed on popup open, and the bar animates transform. Old code: 9 failures; new code: all pass.
+
+### 2026-12-19 · 1.2.1 · agent session (UI/UX audit)
+- Audited every tab (Analyze, Dashboard, Campaigns, Ask, About) as the 540px popup (light and dark) and the full tab at 768 and 1280px: full-page screenshots plus a DOM check (overflow, targets, names, focus, line length, motion), on the sample answers in `test/fixtures/` (gemini-hotels, chatgpt-genui-*).
+- Fixed, each with a check in `test/ui-audit-fixes.test.mjs` that fails on the old code (8 failed before, all pass after):
+  - Analyze → Brands mentioned: the "×1" count wrapped to two lines beside a long name (`.at-glance-n` no wrap).
+  - Places on the map: the 54px column broke "Mentioned" mid-word; headers now wrap between words and the column is 72px.
+  - About: a closed fold kept the card's 18px gap under its title (Chrome keeps the hidden content's slot in a flex `<details>`).
+  - The built-in AI note: About printed "Optional: the built-in AI" as heading and again as bold lead (`lead: false` drops it); Ask's lead left "Everything works without it" pointing at nothing (now "without the built-in AI").
+  - Ask: focusing the message box only changed a 1px border colour; it now adds a 3px ring and keeps the box's shadow.
+  - The Analyze footnote is capped at 75ch.
+- Files: `ui/layout.css` (one block at the end), `ui/modelSwitches.js`, `ui/panel.js` (one argument), `test/ui-audit-fixes.test.mjs` (wired into the browser job), README.
+- Tested: `ui-audit-fixes` (old code 8 failures, new code all pass); results of about, analyze-layout, analyze-tab, answer-extras-ui, ask-ui, builtin-ai, i18n-ui, laya-ui, screens-ui and theme-style are in the PR. Not run: the rest of the browser suite.
+- Not changed, flagged for the owner (AGENTS rule 8, a mockup first): Campaigns with no campaign shows the same two actions twice (top card "+ New campaign / Import…" and "Create your first campaign / Import a shared campaign…"); Ask in the popup lets the suggested questions scroll under the message box with no fade; Dashboard's type chips run off the popup's edge with no scroll hint. The audit's 25×18 reading of the Capturing switch did not reproduce on a clean load, so nothing was changed for it.
+
+### 2026-12-11 · 1.2.0 · agent session (store rejection: keyword spam)
+- The Chrome Web Store rejected 1.2.0 for keyword spam (violation "Yellow Argon"), quoting the engine list "ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews" and "…Grok, AI Mode and AI Overviews". The list appeared in the summary, the description (three times) and the single-purpose text.
+- Summary (`appDesc`) in all six locales now names no engine. The store description names each engine once, in the first paragraph; the side-by-side line, the Google privacy line, the audience line (GEO/AEO expansions) and the trademark line no longer repeat names. Single-purpose text without the list. The privacy bullet says it reads the AI answer on the user's own web searches (the `privacy-wording` check failed on the listing before this change). Privacy policy URL filled in (https://www.oshwetank.com/tools/citoskeleton/privacy, live).
+- Version stayed 1.2.0 for that zip (the rejected package was never published); the next zip, with the UI and speed fixes, is 1.2.1.
+- Files: `_locales/*/messages.json`, `store/LISTING.md`, `HANDOFF.md`
+- Tested: `i18n`, `privacy-wording` (37/37), `build-store`, `handoff-check` pass. Not tested: browser tests, store review itself.
+- Left open: the in-app text (welcome, About, panel) still lists the engines; that is not store metadata.
 
 ### 2026-12-11 · 1.2.0 (in progress) · agent session (Chrome Web Store listing kit)
 - store/LISTING.md rewritten for 1.2.0 (it described 1.0.0): description with Intent layers and Ask, every permission in manifest.json justified (including the optional webRequest and <all_urls>, incognito spanning), host permission text, remote code, data-usage ticks (Web history now recommended Yes: the user's own Google search words are kept locally), certifications, distribution, trader note, reviewer test steps checked against the code (one sample answer loads on first panel open; no sample campaign).

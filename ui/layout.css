@@ -1176,3 +1176,26 @@ body :is(b, strong) { font-weight: var(--fw-strong); }
 :root[data-theme="dark"] .btn.primary:not(:disabled) { background: #4f5bd5; background-image: linear-gradient(135deg, #4f5bd5 0%, #3b47b0 100%); color: #fff; }
 /* One column up to 1250px: a half-width card cut its own columns off at 1024. */
 .cdash .cd-g2 > .cd-card { min-width: 0; overflow-x: auto; }
+
+/* ── UI audit fixes (19 Dec 2026) ───────────────────────────────────────
+ * Found by screenshots of every tab (popup 540px, full tab 768/1280px,
+ * light and dark) and a DOM audit; test/ui-audit-fixes.test.mjs checks each.
+ */
+/* Analyze → At a glance → Brands mentioned: the count wrapped to "×" over
+ * "1" beside a long brand name. The name takes the squeeze, never the count. */
+.at-glance-n { white-space: nowrap; flex-shrink: 0; }
+/* Places on the map: the 54px column broke its header mid-word
+ * ("Mentione / d in the text"). Headers wrap between words only, and the
+ * column is wide enough for "Mentioned". */
+.at-tr.at-th > * { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.at-place-table .at-tr { grid-template-columns: 30px minmax(110px, 1.4fr) 92px minmax(70px, 1fr) minmax(110px, 1fr) 72px 84px; }
+/* About → How it works / What's new / What works in Chrome: a closed
+ * <details> laid out as flex keeps its hidden content's slot, so the card's
+ * 18px gap sat under the title and the closed card looked half empty. */
+.ab-fold:not([open]) { gap: 0; }
+/* Ask's message box only changed a 1px border colour on focus, too faint to
+ * find from the keyboard (WCAG 2.4.7 / 2.4.11). */
+.ask-chat .ask-form:focus-within { box-shadow: 0 0 0 3px var(--accent-subtle), 0 -4px 16px rgba(0, 0, 0, 0.04); }
+/* The Analyze footnote ran 110–130 characters a line at full-tab width;
+ * long lines are slow to read (aim 45–75). */
+.ap-muted.at-foot { max-inline-size: 75ch; }

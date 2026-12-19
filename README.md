@@ -2,7 +2,7 @@
 
 **CitoSkeleton is a local-first Chrome extension that records what AI answer engines search, read, cite and name when they answer a prompt, then measures how visible your brand is in those answers over time.**
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-4f46e5)
+![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-4f46e5)
 ![Chrome Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-1a73e8)
 ![Local-first](https://img.shields.io/badge/data-local--first-0f766e)
 ![No account, no analytics](https://img.shields.io/badge/account-none-64748b)
@@ -79,7 +79,7 @@ Chrome, Edge, Brave, Opera, Vivaldi and Arc load the folder unpacked. Firefox 12
 
 ## Privacy
 
-Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version 1.2.0).
+Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version 1.2.1).
 
 - **Captured data stays on your computer.** Answers, sources, searches, brands and campaigns are kept in your browser's own storage (IndexedDB and extension storage). They are not uploaded. Uninstalling deletes them, and About → Data & tools exports or deletes them at any time.
 - **No account, no tracking, no analytics, nothing sold.**
@@ -126,12 +126,16 @@ The sections below are the detailed reference: the two modes, what is extracted,
 
 _Formerly listed on the Chrome Web Store as "LLM Citation & Fan-Out Checker."_
 
-> **v1.2.0** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
+> **v1.2.1** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
 > [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [RESEARCH.md](RESEARCH.md)
 > for the original feasibility research. Taking over development? Start with
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.2.1** (19 December 2026): **A quicker popup and tidier screens.**
+>   - Screens: brand counts no longer wrap onto two lines, the places table header no longer splits a word, closed sections on About sit evenly, the built-in AI note no longer repeats its heading or says "without it" about nothing, and Ask's message box shows a focus ring.
+>   - Speed: the toolbar popup opens with about 600 KB less script. The campaign board, the campaign dashboard and the throwaway-mail list load the first time they are used, and animations no longer touch layout properties.
+>   - Store: the extension's short summary no longer lists the AI engines it reads (the store asked for that).
 > - **1.2.0** (11 December 2026): **Intent layers, Ask as a chat that reads your data, and sources checked against each engine's own list.**
 >   - Campaigns: a new "Intent layers" page reads every answer by what it is for (best-of, price, local, how-to and 12 more types), then layer by layer: who is named, which kinds of site are cited, what the engines show, the buying words in their own searches, your site read → cited, and which domains go with which brands. It also lists prompts that different engines answered as different types.
 >   - Ask: compares one engine with another, says what the data shows about why a site gets cited (and that it can't say why the engine chose it), lists measured gaps, and offers follow-up questions. A question about a site or topic no longer asks which campaign.

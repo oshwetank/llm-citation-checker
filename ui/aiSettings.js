@@ -131,7 +131,7 @@ export function initAiSettings(slot) {
     if (s.downloading) {
       const pct = s.progress && s.progress.pct != null ? Math.max(0, Math.min(100, s.progress.pct)) : null;
       more.append(h("div", { className: "ai-progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct == null ? null : String(Math.round(pct)), "aria-label": "Download progress" },
-        h("i", { style: `width:${pct == null ? 5 : pct}%` }),
+        h("i", { style: `transform:scaleX(${(pct == null ? 5 : pct) / 100})` }),
         h("span", {}, s.progress && s.progress.total ? `${gb(s.progress.loaded)} of ${gb(s.progress.total)}` : "Starting…")));
     }
     if (s.error && !s.downloading) more.append(h("p", { className: "ai-err", role: "alert" }, `The last download failed: ${s.error}. Check the connection, or that huggingface.co isn't blocked here, and try again.`));

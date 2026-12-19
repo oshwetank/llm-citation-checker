@@ -20,9 +20,9 @@ CitoSkeleton
 (Read from `_locales/en/messages.json`. 12 characters; the store allows 75.)
 
 ### Summary
-Already in the package (`appDesc`, 125 of 132 characters):
+Already in the package (`appDesc`, 117 of 132 characters). It names no engine: the 1.2.0 submission was rejected for keyword spam (11 Dec 2026, "Yellow Argon") over the repeated list of engine names.
 
-> See what ChatGPT, Gemini, Perplexity, Grok and Google AI search and cite, and which brands they name. Local-only, no account.
+> See the searches, sources and brands behind AI answers, and track your brand's AI visibility. Local-only, no account.
 
 ### Description
 
@@ -30,13 +30,13 @@ Paste everything between the two lines. Plain text: the store does not render Ma
 
 ---
 
-CitoSkeleton shows you what happens behind an AI answer. When ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews answer a question, CitoSkeleton records the searches the engine ran, the pages it read, the pages it cited, and the brands it named, in the order it named them.
+CitoSkeleton shows you what happens behind an AI answer. It works with ChatGPT, Gemini, Perplexity and Grok, and with the AI answers in Google Search. When one of them answers a question, CitoSkeleton records the searches the engine ran, the pages it read, the pages it cited, and the brands it named, in the order it named them.
 
 It works inside your own browser, on the answers your browser already receives. There is no account to create, and everything it captures stays on your computer.
 
 WHO IT IS FOR
 • Marketers and brand teams who want to know whether AI assistants recommend them, and who they recommend instead
-• SEO, GEO and AEO specialists (generative engine optimization, answer engine optimization) who need evidence of which sites AI engines trust
+• SEO specialists who need evidence of which sites AI engines trust
 • Agencies that report AI visibility to clients
 • Content teams deciding what to write so it gets cited
 
@@ -47,7 +47,7 @@ Ask a question on any supported engine as you normally would. Open CitoSkeleton 
 • Cited pages versus pages the engine only read: the gap between what an AI read and what it credited
 • The engine's hidden searches (query fan-out) behind the answer, where the engine exposes them
 • Products, prices, places and pictures shown in the answer
-• Side by side: the same prompt across ChatGPT, Gemini, Perplexity, Grok, AI Mode and AI Overviews
+• Side by side: the same prompt across every engine you use
 
 TRACK YOUR BRAND WITH CAMPAIGNS
 Set your brand, your competitors, the engines and a list of prompts once. CitoSkeleton asks every prompt on every engine in tabs in your own browser, at a human pace, and builds a dashboard:
@@ -70,20 +70,20 @@ Excel workbooks, CSV, PDF reports of one answer or a whole campaign, and a campa
 PRIVACY
 • No account, no tracking, no analytics
 • Captured answers and campaigns stay in your browser's storage on your computer
-• On Google, it reads only the AI answers (AI Mode, and the AI Overview at the top of a results page), never ordinary results, and never in private windows
+• On Google Search, it reads only the AI answers, including the one at the top of your own web searches, and keeps it on your computer. Never ordinary results, and never in private windows
 • The only thing that ever reaches CitoSkeleton's server is an email address, and only if you choose to give one for update news. You can remove it at any time.
-Full privacy policy: [PRIVACY POLICY URL]
+Full privacy policy: https://www.oshwetank.com/tools/citoskeleton/privacy
 
 GOOD TO KNOW
 • Campaigns type prompts into the AI sites for you, using your own signed-in accounts. Keep runs to a sensible size: each engine's own terms of use apply to your account.
 • Brand detection is tuned for English. The interface is also available in Spanish, Portuguese (Brazil), French, Hindi and Arabic (beta).
 • New to it? A short guide opens on install, and About → Help & FAQ answers the common questions.
 
-CitoSkeleton is an independent tool. It is not affiliated with or endorsed by OpenAI, Google, Perplexity or xAI. ChatGPT, Gemini, Perplexity and Grok are trademarks of their owners.
+CitoSkeleton is an independent tool, not affiliated with or endorsed by any AI company. Product names belong to their owners.
 
 ---
 
-(About 2,900 characters; the store allows 16,000. Replace `[PRIVACY POLICY URL]` before pasting.)
+(About 2,900 characters; the store allows 16,000.)
 
 ### Category
 **Productivity → Tools.** (Developer Tools is the alternative; people looking for SEO and GEO tools usually browse Productivity.)
@@ -128,7 +128,7 @@ The brands, domains and prompts in every screenshot are made up (Stridewell, Kes
 
 ### Single purpose description
 
-> CitoSkeleton shows how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews) answer questions: the searches they run, the pages they read and cite, and the brands they name, and tracks a brand's visibility in those answers over time.
+> CitoSkeleton shows how AI answer engines answer questions: the searches they run, the pages they read and cite, and the brands they name, and tracks a brand's visibility in those answers over time.
 
 ### Permission justifications
 

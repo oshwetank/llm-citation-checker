@@ -517,7 +517,9 @@ body { font-feature-settings: "ss03" 1, "ss05" 1, "tnum" 1; }
   border-bottom: 1.5px dashed var(--accent);
   padding: 1px 2px;
   border-radius: 3px;
-  transition: all 0.2s ease;
+  transition-property: background-color; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.2s;
+  transition-timing-function: ease;
 }
 .claim-span:hover, .claim-span.active {
   background: var(--accent-subtle);
@@ -896,7 +898,9 @@ body.popup .nav-tabs {
   padding: 0 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-property: background-color, color, box-shadow, transform, filter; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.25s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
 }
 
@@ -1150,7 +1154,9 @@ body.tab .app-content {
   border-radius: 10px;
   padding: 12px 14px;
   text-align: start;
-  transition: all 0.2s ease;
+  transition-property: border-color, box-shadow, transform; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.2s;
+  transition-timing-function: ease;
   position: relative;
   overflow: hidden;
 }
@@ -1384,7 +1390,9 @@ td.num, th.num {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition-property: background-color, border-color, color, box-shadow, opacity; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.15s;
+  transition-timing-function: ease;
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
@@ -1452,7 +1460,9 @@ td.num, th.num {
   font-size: 11px;
   font-weight: 500;
   padding: 3px 8px;
-  transition: all 0.15s ease;
+  transition-property: background-color, border-color, color; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.15s;
+  transition-timing-function: ease;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -1871,7 +1881,9 @@ html {
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 0 8px rgba(37, 99, 235, 0.1);
   opacity: 0;
   visibility: hidden;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-property: opacity, transform, visibility; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.3s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   z-index: 9999;
 }
 .app-toast.show {
@@ -2013,7 +2025,9 @@ html {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border-radius: 0 8px 8px 0;
-  transition: all 0.2s ease;
+  transition-property: background-color, color; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.2s;
+  transition-timing-function: ease;
 }
 
 .brand-quote:hover {
@@ -2038,7 +2052,9 @@ html {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 12px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-property: background-color, border-color, box-shadow; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.2s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 .src-item:hover {
   border-color: var(--border-hover);
@@ -2138,7 +2154,9 @@ html {
 
 .summary-row {
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition-property: background-color, color; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.15s;
+  transition-timing-function: ease;
 }
 .summary-row:hover td {
   color: var(--accent);
@@ -2181,7 +2199,9 @@ html {
   padding: 3px 10px;
   border-radius: 9999px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition-property: background-color, border-color, color; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.15s;
+  transition-timing-function: ease;
 }
 .filter-pill:hover {
   border-color: var(--accent);
@@ -2752,7 +2772,9 @@ body.popup .drill-table th:first-child { min-width: 180px; }
   border: 1px solid var(--border);
   background: var(--surface-raised);
   color: var(--fg-secondary);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-property: background-color, border-color, color, box-shadow; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.2s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 .geo-chip:hover { border-color: var(--border-hover); background: rgba(255, 255, 255, 0.85); }
 .geo-chip.active {
@@ -3082,7 +3104,9 @@ tr.clickable-row.own-brand:hover td { background: rgba(0, 122, 255, 0.14); }
   background: var(--bg-subtle);
   cursor: pointer;
   text-align: center;
-  transition: all 0.15s ease;
+  transition-property: background-color, border-color, color, box-shadow, opacity; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.15s;
+  transition-timing-function: ease;
 }
 .llm-pill:hover { border-color: var(--border-hover); background: var(--card-hover); }
 /* .llm-icon now wraps an inline SVG brand mark rather than an emoji glyph,
@@ -3409,7 +3433,9 @@ body.popup .app-content {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-property: background-color, border-color, color, box-shadow; /* not all (speed fixes, 19 Dec 2026): only what its states change */
+  transition-duration: 0.18s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: var(--glass-highlight);
 }
 .popout-btn:hover {
@@ -7101,7 +7127,10 @@ body.popup .cv-tab { height: 30px; padding: 0 9px; font-size: 12px; }
 .ai-warn { color: var(--danger, #b45309); font-weight: 600; }
 .ai-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .ai-progress { position: relative; height: 22px; margin: 4px 0 12px; border-radius: 999px; background: var(--border); overflow: hidden; }
-.ai-progress i { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--accent); transition: width 0.3s ease; }
+/* The fill is scaled, not resized (speed fixes, 19 Dec 2026): a transform
+   runs on the compositor, a width change re-lays-out the bar each step. */
+.ai-progress i { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transition: transform 0.3s ease-out; }
+[dir="rtl"] .ai-progress i { transform-origin: 100% 50%; }
 .ai-progress span { position: relative; display: block; text-align: center; font-size: 11.5px; line-height: 22px; color: var(--fg-primary); mix-blend-mode: normal; }
 .ai-err { margin: 0 0 10px; font-size: 12.5px; color: var(--danger, #b91c1c); }
 

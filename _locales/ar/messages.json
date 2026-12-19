@@ -3,7 +3,7 @@
     "message": "CitoSkeleton"
   },
   "appDesc": {
-    "message": "اعرف ما يبحث عنه ChatGPT وGemini وPerplexity وGrok وما يقرؤه ويستشهد به، والعلامات التي يذكرها. محلي بالكامل، بلا حساب.",
+    "message": "اعرف عمليات البحث والمصادر والعلامات وراء إجابات الذكاء الاصطناعي، وتابع ظهور علامتك. محلي بالكامل، بلا حساب.",
     "description": "The extension's description in the Chrome Web Store, at most 132 characters."
   }
 }
