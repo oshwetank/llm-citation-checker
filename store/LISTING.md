@@ -1,8 +1,8 @@
-# Chrome Web Store listing — CitoSkeleton 1.2.0
+# Chrome Web Store listing — CitoSkeleton 1.2.1
 
 Everything the Chrome Web Store developer dashboard asks for, in the order the dashboard asks for it, ready to paste. Checked against `manifest.json`, `_locales/en/messages.json`, `store/PRIVACY.md` and the code on 11 December 2026.
 
-- **Upload:** `dist/citoskeleton-1.2.0-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app node scripts/build-store.mjs`. Never a zip of the whole repository.
+- **Upload:** `dist/citoskeleton-1.2.1-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app node scripts/build-store.mjs`. Never a zip of the whole repository.
 - **Images:** real screenshots in `store/screenshots/` (1280×800, made-up brands only) and the full-size logo in `store/brand/`. Prompts to make the promo tiles and framed screenshots are in `store/IMAGE-PROMPTS.md`.
 - **Must do before submitting:** put the privacy policy on a public web page (see "Privacy policy URL" below). The GitHub repository is private, so a GitHub link to `store/PRIVACY.md` will not open for reviewers.
 
@@ -10,7 +10,7 @@ Everything the Chrome Web Store developer dashboard asks for, in the order the d
 
 ## 1. Package tab
 
-Upload the zip. The dashboard reads the name, version (1.2.0), summary and icons from it.
+Upload the zip. The dashboard reads the name, version (1.2.1), summary and icons from it.
 
 ## 2. Store listing tab
 
