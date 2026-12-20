@@ -1,8 +1,8 @@
-# Chrome Web Store listing — CitoSkeleton 1.2.1
+# Chrome Web Store listing — CitoSkeleton 1.3.0
 
 Everything the Chrome Web Store developer dashboard asks for, in the order the dashboard asks for it, ready to paste. Checked against `manifest.json`, `_locales/en/messages.json`, `store/PRIVACY.md` and the code on 11 December 2026.
 
-- **Upload:** `dist/citoskeleton-1.2.1-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app node scripts/build-store.mjs`. Never a zip of the whole repository.
+- **Upload:** `dist/citoskeleton-1.3.0-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app node scripts/build-store.mjs`. Never a zip of the whole repository.
 - **Images:** real screenshots in `store/screenshots/` (1280×800, made-up brands only) and the full-size logo in `store/brand/`. Prompts to make the promo tiles and framed screenshots are in `store/IMAGE-PROMPTS.md`.
 - **Must do before submitting:** put the privacy policy on a public web page (see "Privacy policy URL" below). The GitHub repository is private, so a GitHub link to `store/PRIVACY.md` will not open for reviewers.
 
@@ -10,7 +10,7 @@ Everything the Chrome Web Store developer dashboard asks for, in the order the d
 
 ## 1. Package tab
 
-Upload the zip. The dashboard reads the name, version (1.2.1), summary and icons from it.
+Upload the zip. The dashboard reads the name, version (1.3.0), summary and icons from it.
 
 ## 2. Store listing tab
 
@@ -146,7 +146,7 @@ The dashboard shows one box per permission in the manifest. Paste the right-hand
 | `scripting` | Types the "Continue in…" message the user chose into that AI site's chat box. If the user turns on "Read the cited pages" and grants site access, it also reads the text of a page an answer cited. |
 | `offscreen` | Turns a cited page's HTML into text, and runs the optional on-device AI model, outside the service worker. |
 | `languageModel` | Uses Chrome's built-in on-device AI (Gemini Nano), where the device has it, for the optional Ask features, instead of downloading a model. Nothing is sent to a server. |
-| `favicon` | Shows site icons on the campaign dashboard from Chrome's own favicon cache, with no network request. |
+| `favicon` | When the user turns site icons off (Settings → Display), shows site icons on the campaign board from Chrome's own favicon cache instead, with no network request. |
 | Optional `webRequest` | Requested only if the user turns on Debug capture. Records the method, masked path, status and error of ChatGPT's own requests (`chatgpt.com/backend-api/*`) into a local debug log so a capture problem can be diagnosed. Never blocks or changes a request; the log stays on the computer. Off by default. |
 | Optional host access to all sites (`<all_urls>`) | Requested only if the user turns on "Read the cited pages": fetches the text of the pages an AI answer cited, without the user's cookies, to see which brands those pages name. Skips addresses on the user's own computer or network. Off by default. |
 | `incognito: "spanning"` | Lets a campaign run signed out in a private window when the user chooses "Run signed out" and allows the extension in incognito. Capture of the user's own Google searches is off in private windows. |

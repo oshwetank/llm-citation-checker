@@ -183,8 +183,9 @@ try {
     await page.setViewportSize({ width: 540, height: 600 });
     await page.goto(`chrome-extension://${extId}/ui/panel.html`);
     await page.waitForTimeout(800);
-    // 0.84.0: Ask is in the popup too, where new users are.
-    check("has the Ask tab", await page.evaluate(() => { const b = document.querySelector('[data-tab="ask"]'); return !!b && getComputedStyle(b).display !== "none"; }));
+    // 1.3.0 (owner, approved popup header): Ask's tab is hidden in the popup,
+    // which was cramped; Ask opens from the full tab. If reached, it still fits.
+    check("hides the Ask tab", await page.evaluate(() => { const b = document.querySelector('[data-tab="ask"]'); return !!b && getComputedStyle(b).display === "none"; }));
     await page.evaluate(() => document.querySelector('[data-tab="ask"]').click());
     await page.waitForSelector("#askInput, .ask-input", { timeout: 8000 }).catch(() => {});
     check("and its chat fits: the box to type in is on screen", await page.evaluate(() => { const i = document.querySelector("#askInput, .ask-chat .ask-input"); if (!i) return false; const r = i.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 && r.width > 200; }));

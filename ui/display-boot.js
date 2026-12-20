@@ -13,6 +13,13 @@
 // the Settings page says so next to the picker.
 // The side a campaign's sections are listed on in the full tab (1.0.6): left
 // (default) or right, before the first paint, so they don't swap sides.
+// Site and brand icons (1.2.1): off only if the person turned them off in
+// Settings → Display, before the first paint so no icon shows and goes.
+(function () {
+  var off = false;
+  try { off = localStorage.getItem("cito-site-icons") === "off"; } catch (_) { /* on */ }
+  if (typeof document !== "undefined" && off) document.documentElement.setAttribute("data-icons", "off");
+})();
 (function () {
   var side = "left";
   try { side = localStorage.getItem("cito-nav-side") === "right" ? "right" : "left"; } catch (_) { /* left */ }

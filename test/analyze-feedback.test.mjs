@@ -1,5 +1,5 @@
 /*
- * analyze-feedback.test.mjs — the 💬 in the Analyze bar, driven in a real
+ * analyze-feedback.test.mjs — the report flag (once 💬) in the Analyze bar, driven in a real
  * browser with the extension loaded.
  *
  * This is a feature whose whole point is that someone ELSE, on their own
@@ -130,6 +130,7 @@ try {
         ariaLabel: btn.getAttribute("aria-label") || "",
         opacity: parseFloat(cs.opacity),
         text: btn.textContent.trim(),
+        flag: !!btn.querySelector("svg.glyph path"),
       };
     });
     check("the Analyze bar and the icon both exist", !info.missing, info.missing && `missing: ${info.missing}`);
@@ -139,7 +140,8 @@ try {
       check("it sits against the bar's right edge", info.gapToRightEdge <= 20, `${info.gapToRightEdge}px from the edge`);
       check("it is small — an icon, not a button with a label",
         info.width <= 34 && info.height <= 34, `${info.width}x${info.height}`);
-      check("it still carries a real icon glyph", info.text.length > 0, JSON.stringify(info.text));
+      // 1.3.0, asked: a flag, not a speech bubble (💬 read as "chat").
+      check("it carries a drawn flag icon, not the 💬 emoji", info.flag && !info.text.includes("💬"), JSON.stringify(info.text));
       // Unlabelled controls are unusable without these.
       check("it has a title for hover", /report/i.test(info.title), info.title);
       check("it has an aria-label for screen readers", /report/i.test(info.ariaLabel), info.ariaLabel);

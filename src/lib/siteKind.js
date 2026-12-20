@@ -89,7 +89,7 @@ export function normDomain(d) {
 
 // The registrable part, minus the public suffix: "boat-lifestyle.com" ->
 // "boatlifestyle", "sony.co.in" -> "sony", "in.jbl.com" -> "jbl".
-function siteSlug(domain) {
+export function siteSlug(domain) {
   const parts = normDomain(domain).split(".").filter(Boolean);
   if (parts.length <= 1) return (parts[0] || "").replace(/[^a-z0-9]/g, "");
   const twoPartSuffix = /^(co|com|net|org|gov|ac|edu|ne|or|go|gob|gouv|govt)$/.test(parts[parts.length - 2]) && parts.length >= 3;

@@ -168,7 +168,7 @@ export function readAio(raw, url = "") {
     sources.push({ url: l.url, title: l.title || null, snippet: null, site: null });
   }
   return {
-    present: true, unavailable: false, prompt, answerText, refine, sources, pills: isl.pills, products: isl.products, places,
+    present: true, unavailable: false, prompt, answerText, refine, sources, pills: isl.pills, products: isl.products, places, brandSites: isl.brandSites || [],
     merchants: merchantsIn(block), islandCount: list.length, islandErrors: errors, transport: asyncCall ? "folsrch" : "document",
   };
 }

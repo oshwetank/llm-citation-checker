@@ -33,7 +33,7 @@ async function main() {
     h("section", { className: "hp-card" }, h("h2", {}, "Get started"), h("ol", { className: "hp-steps" }, ...CHECKLIST_STEPS.map((s) => h("li", {}, h("b", {}, s.label), " ", h("span", {}, s.hint))))),
     h("section", { className: "hp-card" }, h("h2", {}, "Questions"),
       ...HELP.map((x, i) => h("details", { className: "hp-q", ...(i === 0 ? { open: "" } : {}) }, h("summary", {}, x.q), x.a ? h("p", {}, x.a) : changedList()))),
-    h("p", { className: "hp-foot" }, "Something else? Press 💬 in Analyze, or About → Diagnostics.")
+    h("p", { className: "hp-foot" }, "Something else? Press ⚑ in Analyze, or About → Diagnostics.")
   );
 }
 main();

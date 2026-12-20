@@ -10,6 +10,7 @@
  * filter in one section redraws only that section.
  */
 import { brandSlug, siteSlug, markSvg } from "../src/lib/logos.js";
+import { iconsOn, iconSrc, NO_ICON_WIDTH } from "../src/lib/siteIcons.js";
 import { fmt, tr } from "./i18n.js";
 import { campaignAdvice, margin, sureness } from "../src/lib/onboarding.js";
 
@@ -70,6 +71,16 @@ function siteMark(domain, size = "") {
   const slug = siteSlug(domain);
   const box = h("span", { className: `cv-lg ${size}`, title: domain, innerHTML: markSvg({ slug, text: domain }, 32) });
   if (slug) return box;
+  // The site's icon from Google's icon service, as the engines show it
+  // (1.2.1, src/lib/siteIcons.js), unless icons are off in Settings → Display;
+  // then Chrome's own favicon cache, which only knows sites you have visited.
+  const web = iconsOn(globalThis.localStorage) ? iconSrc(domain, 32) : null;
+  if (web) {
+    const img = h("img", { alt: "", width: 32, height: 32, decoding: "async", loading: "lazy", referrerPolicy: "no-referrer" });
+    img.onload = () => { if (img.naturalWidth > NO_ICON_WIDTH) { box.classList.add("fav"); box.replaceChildren(img); } };
+    img.src = web;
+    return box;
+  }
   const u = faviconUrl(domain);
   if (!u) return box;
   const img = h("img", { alt: "", width: 32, height: 32, decoding: "async" });

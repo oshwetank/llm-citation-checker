@@ -158,7 +158,7 @@ export function cameFromBeforeRedesign(previous) {
 /** Help (ui/help.html): questions people ask, and short answers. */
 export const HELP = [
   { q: "How does CitoSkeleton get the answers?", a: "It reads the answer your browser already received from ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews, in the tab where you asked. It sends no request of its own and needs no account. Signed in or signed out both work; in a private window only if you allow it in chrome://extensions." },
-  { q: "An answer wasn't captured. What do I do?", a: "Refresh the engine's tab and ask again. Check capture isn't paused: the toolbar icon says \"off\" when it is. About → Diagnostics → Capture check shows each engine's state. If it still fails, press 💬 in Analyze to save a report you can send." },
+  { q: "An answer wasn't captured. What do I do?", a: "Refresh the engine's tab and ask again. Check capture isn't paused: the toolbar icon says \"off\" when it is. About → Diagnostics → Capture check shows each engine's state. If it still fails, press ⚑ in Analyze to save a report you can send." },
   { q: "What's the difference between cited and read?", a: "Read: the engine opened the page while answering. Cited: it credited the page in the answer it wrote. A page read but not cited informed the answer without getting the credit." },
   { q: "What do Share of voice, Visibility and Position mean?", a: "Visibility: how many answers name a brand at all. Share of voice: a brand's part of all brand mentions. Position: how early it's mentioned, against the other brands you track. About → Metric glossary explains every number, and hovering a label explains it in place." },
   { q: "Why do my numbers change between runs?", a: "AI engines don't give the same answer twice. One answer is an example, not a measurement: the more prompts and runs a number rests on, the more it means. Each campaign says how many answers its numbers rest on and how far they could move by chance." },
@@ -167,5 +167,5 @@ export const HELP = [
   { q: "What does the built-in AI do? Is anything sent?", a: "It labels answers and answers your questions in Ask, on this computer. Turning it on downloads the model once from Hugging Face; after that nothing you capture is sent anywhere." },
   { q: "Can I share a campaign with a colleague?", a: "Campaigns → ⋯ → Share campaign… saves it as one .cito file. They open it with Campaigns → Import… and can run it on their own computer, with the same answers and numbers." },
   { q: "I used the earlier version. Where did things go?", a: "" },
-  { q: "How do I report a problem?", a: "Press 💬 on the answer in Analyze: it saves a .zip with what's needed to look into it, and shows you what's in it first. About → Diagnostics → Export .zip covers a whole campaign." },
+  { q: "How do I report a problem?", a: "Press ⚑ on the answer in Analyze: it saves a .zip with what's needed to look into it, and shows you what's in it first. About → Diagnostics → Export .zip covers a whole campaign." },
 ];

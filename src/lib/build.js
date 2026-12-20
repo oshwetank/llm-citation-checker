@@ -17,4 +17,4 @@
  * and says so loudly when they differ. test/build-id.test.mjs keeps it equal
  * to manifest.json's version.
  */
-export const BUILD = "1.2.1";
+export const BUILD = "1.3.0";

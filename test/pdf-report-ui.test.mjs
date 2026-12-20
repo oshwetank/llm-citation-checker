@@ -228,9 +228,9 @@ try {
   console.log("\nAnalyze's Save as PDF");
   const capId = await page.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ type: "get-records" }, (x) => r(((x && x.records) || []).find((y) => y.platform === "chatgpt" && y.geo)?.captureId))));
   await page.goto(`chrome-extension://${extId}/ui/panel.html?mode=tab&capture=${encodeURIComponent(capId)}`);
-  const hasBtn = await page.waitForFunction(() => [...document.querySelectorAll(".at-btn")].some((b) => b.textContent === "Save as PDF"), null, { timeout: 15000 }).then(() => true, () => false);
+  const hasBtn = await page.waitForFunction(() => [...document.querySelectorAll(".at-btn")].some((b) => b.textContent === "PDF"), null, { timeout: 15000 }).then(() => true, () => false);
   check("Analyze has Save as PDF", hasBtn);
-  const [ans] = await Promise.all([context.waitForEvent("page"), page.evaluate(() => [...document.querySelectorAll(".at-btn")].find((b) => b.textContent === "Save as PDF").click())]);
+  const [ans] = await Promise.all([context.waitForEvent("page"), page.evaluate(() => [...document.querySelectorAll(".at-btn")].find((b) => b.textContent === "PDF").click())]);
   await ans.waitForFunction(() => document.body.dataset.ready === "1", null, { timeout: 30000 });
   await ans.waitForTimeout(600);
   r = await inspect(ans);

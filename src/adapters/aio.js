@@ -117,6 +117,7 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
       islandErrors: r.islandErrors,
       citeMarks: (marked.match(/\[\[cite:/g) || []).length || undefined,
       merchants: r.merchants.length ? r.merchants : undefined,
+      brandSites: (r.brandSites || []).length ? r.brandSites : undefined,
       fanoutNote: "fanout: AI Overviews don't show the searches they run.",
     },
   });

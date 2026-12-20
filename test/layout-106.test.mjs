@@ -147,8 +147,9 @@ try {
     await pop.setViewportSize({ width: 520, height: 600 });
     await pop.goto(`chrome-extension://${extId}/ui/panel.html`);
     await pop.waitForTimeout(1000);
-    const tops = await pop.evaluate(() => [...document.querySelectorAll(".nav-tab")].map((b) => Math.round(b.getBoundingClientRect().top)));
-    check("the pages sit side by side", tops.length === 5 && new Set(tops).size === 1, JSON.stringify(tops));
+    // 1.3.0: the popup hides Ask (it opens from the full tab), so four shown pages.
+    const tops = await pop.evaluate(() => [...document.querySelectorAll(".nav-tab")].filter((b) => b.getBoundingClientRect().width > 0).map((b) => Math.round(b.getBoundingClientRect().top)));
+    check("the pages sit side by side", tops.length === 4 && new Set(tops).size === 1, JSON.stringify(tops));
     await pop.close();
   }
   check("no page errors", errors.length === 0, JSON.stringify(errors.slice(0, 3)));

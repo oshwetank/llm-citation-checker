@@ -2,7 +2,7 @@
 
 **CitoSkeleton is a local-first Chrome extension that records what AI answer engines search, read, cite and name when they answer a prompt, then measures how visible your brand is in those answers over time.**
 
-![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-4f46e5)
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-4f46e5)
 ![Chrome Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-1a73e8)
 ![Local-first](https://img.shields.io/badge/data-local--first-0f766e)
 ![No account, no analytics](https://img.shields.io/badge/account-none-64748b)
@@ -79,7 +79,7 @@ Chrome, Edge, Brave, Opera, Vivaldi and Arc load the folder unpacked. Firefox 12
 
 ## Privacy
 
-Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version 1.2.1).
+Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version 1.3.0).
 
 - **Captured data stays on your computer.** Answers, sources, searches, brands and campaigns are kept in your browser's own storage (IndexedDB and extension storage). They are not uploaded. Uninstalling deletes them, and About → Data & tools exports or deletes them at any time.
 - **No account, no tracking, no analytics, nothing sold.**
@@ -126,12 +126,18 @@ The sections below are the detailed reference: the two modes, what is extracted,
 
 _Formerly listed on the Chrome Web Store as "LLM Citation & Fan-Out Checker."_
 
-> **v1.2.1** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
+> **v1.3.0** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
 > [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [RESEARCH.md](RESEARCH.md)
 > for the original feasibility research. Taking over development? Start with
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.3.0** (20 December 2026): **A calmer look: run progress you can follow, prompts first, and site icons.**
+>   - Campaign runs: one line of focus. The head says how many answers of how many and when it should finish; a line split by tag shows how far each tag has got; the prompt being asked sits in the middle with each engine's state, the finished ones above and the next ones below; the full list, by tag, is folded away.
+>   - Dashboard: each row is the prompt, then one quiet line (the sites cited, whether it names your brand); the checkbox and remove button appear on hover. A summary above the prompts (numbers with the change from the period before, sites and brands, engines, kinds of answer), each one a filter; Today / 7 days / 30 days / All beside the search.
+>   - Capturing moved to a status bar at the bottom: green "Capturing" with Pause, amber "Paused" with Resume, and the credit at its right. The popup header is the logo, four pages and the pop-out.
+>   - Icons: cited sites and named brands show their site's icon, from the same Google icon service the AI pages use. Settings → Display turns icons off (letters only, no requests).
+>   - Look and feel: a colour and spacing scale built on the golden ratio; Export, PDF, Raw data and Remove have icons; the full tab greets you with the logo after 6+ hours away; the Dashboard's numbers count up once per session, removed rows close with an Undo countdown; six corner sizes and even gaps.
 > - **1.2.1** (19 December 2026): **A quicker popup and tidier screens.**
 >   - Screens: brand counts no longer wrap onto two lines, the places table header no longer splits a word, closed sections on About sit evenly, the built-in AI note no longer repeats its heading or says "without it" about nothing, and Ask's message box shows a focus ring.
 >   - Speed: the toolbar popup opens with about 600 KB less script. The campaign board, the campaign dashboard and the throwaway-mail list load the first time they are used, and animations no longer touch layout properties.

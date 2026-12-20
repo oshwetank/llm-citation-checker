@@ -28,6 +28,9 @@
          page's CSP refuses inline script. -->
     <script src="theme-boot.js"></script>
     <script src="display-boot.js"></script>
+    <!-- The brand moment after a long break (1.3.0); after display-boot.js,
+         which sets data-motion. -->
+    <script src="intro-boot.js"></script>
   </head>
   <body>
     <div class="app-wrapper">
@@ -40,20 +43,15 @@
             </button>
             <div class="brand-text">
               <button type="button" class="brand-title" id="brandTitle">CitoSkeleton</button>
-              <span class="version-badge">v1.2.1</span>
               <span class="brand-sub">ChatGPT, Gemini, Perplexity, Grok, AI Mode &amp; AI Overviews</span>
             </div>
-            <!-- Pause capture (0.66.0), in the popup and the tab. -->
-            <button id="capToggle" class="cap-toggle" type="button" role="switch" aria-checked="true" title="Capturing your engine chats. Click to pause.">
-              <span class="cap-dot" aria-hidden="true"></span><span class="cap-label">Capturing</span>
-            </button>
             <!-- A model downloading (0.84.0): seen from every page, opens Ask. -->
             <button id="modelDl" class="model-dl" type="button" hidden title="An AI model is downloading. Open Ask to see it, or to cancel."><span class="model-dl-ring" aria-hidden="true"></span><span class="model-dl-pct">0%</span></button>
           </div>
           <!-- Pop-out to the full tab: a square icon in the popup's one-row bar
                (0.55.0), hidden in the tab itself. Tab wiring keys off
                [data-tab], which this deliberately does not have. -->
-          <div class="header-actions" style="display: flex; align-items: center; gap: 6px;">
+          <div class="header-actions" style="display: flex; align-items: center; gap: 8px;">
             <button id="openTab" class="popout-btn" title="Open CitoSkeleton in a full browser tab" aria-label="Open in a full tab">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
               <span class="popout-label">Full tab</span>
@@ -312,7 +310,7 @@
                     <div class="ab-row">
                       <label class="ab-row-text" for="setPages">
                         <b>Read the cited pages</b>
-                        <span>After each answer, read the pages it cited, on this computer, to see which brands each page really names. This is the only time the extension makes requests of its own, and only to those pages. Chrome asks you to allow site access the first time.</span>
+                        <span>After each answer, read the pages it cited, on this computer, to see which brands each page really names. It asks only for those pages. Chrome asks you to allow site access the first time.</span>
                         <span class="ab-row-note" id="setPagesNote" hidden></span>
                       </label>
                       <label class="ab-switch">
@@ -471,8 +469,15 @@
 
       </main>
 
-      <footer class="credit-footer">
-        Made by <a href="https://oshwetank.com" target="_blank" rel="noreferrer">Shwetank</a> for all
+      <!-- Status bar (1.3.0, owner picked option C): capture on the left, said
+           as a word with what a click does beside it, as recording tools do;
+           the credit on the right. It replaced the 50px credit footer and took
+           the capture switch out of the crowded header. -->
+      <footer class="credit-footer app-status" id="appStatus">
+        <button id="capToggle" class="sb-cap" type="button" role="switch" aria-checked="true" aria-label="Capture your engine chats" title="Capturing your engine chats. Click to pause.">
+          <span class="cap-dot" aria-hidden="true"></span><span class="cap-label">Capturing</span><span class="sb-act" aria-hidden="true" data-act="Pause"><svg class="cap-ico-pause" width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="cap-ico-play" width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5l12 7-12 7z"/></svg></span>
+        </button>
+        <a class="sb-credit" href="https://oshwetank.com" target="_blank" rel="noreferrer">Made by <b>Shwetank</b></a>
       </footer>
     </div>
 

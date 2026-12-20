@@ -38,7 +38,7 @@ export function islands(html) {
 
 /** Sources, inline pills and product cards from the islands. */
 export function readIslands(list) {
-  const sources = new Map(), pills = new Set(), products = new Map();
+  const sources = new Map(), pills = new Set(), products = new Map(), brandSites = new Map();
   // Chips: chip uuid -> its pages in order. An entry is ["<uuid>", card] with
   // the card [title, snippet, favicon, siteROOT, [site], PAGE url, null, 0,
   // "<card no>", …] (the page URL is at 5, the site root at 3), or a repeat
@@ -53,6 +53,14 @@ export function readIslands(list) {
     if (typeof a[0] === "string" && a.length >= 6 && typeof a[2] === "string" && /favicon/i.test(a[2]) && Array.isArray(a[4])) {
       const url = a.slice(5).find(isExternal) || (isExternal(a[3]) ? a[3] : null);
       if (url) { const u = clean(url); if (!sources.has(u)) sources.set(u, { url: u, title: a[0], snippet: typeof a[1] === "string" ? a[1] : null, site: (a[4] && a[4][0]) || null }); }
+    }
+    // A site chip beside a name (1.2.1): [pageTitle, "", "hubspot.com",
+    // faviconUrl, "", "<uuid>", …]. Google links the name it follows to that
+    // site ("HubSpot" → hubspot.com, "WRITER" → writer.com), so it tells which
+    // site is the brand's own. Seen in AI Mode and AI Overviews, 20 Dec 2026.
+    if (typeof a[0] === "string" && a[1] === "" && typeof a[2] === "string" && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(a[2]) && typeof a[3] === "string" && /favicon/i.test(a[3]) && typeof a[5] === "string" && UUID.test(a[5])) {
+      const d = a[2].toLowerCase();
+      if (!brandSites.has(d)) brandSites.set(d, { domain: d, title: a[0] });
     }
     // An inline citation chip entry.
     if (typeof a[0] === "string" && UUID.test(a[0]) && Array.isArray(a[1]) && typeof a[1][0] === "string") {
@@ -87,7 +95,7 @@ export function readIslands(list) {
     if (!chipPages.has(r.id)) chipPages.set(r.id, []);
     if (!chipPages.get(r.id).includes(u)) chipPages.get(r.id).push(u);
   }
-  return { sources: [...sources.values()], pills: [...pills], products: [...products.values()], chips: chipPages };
+  return { sources: [...sources.values()], pills: [...pills], products: [...products.values()], chips: chipPages, brandSites: [...brandSites.values()] };
 }
 
 /**

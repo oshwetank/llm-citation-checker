@@ -108,6 +108,8 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
       islandTags: r.islandTags,
       refine: r.refine.length ? r.refine : undefined,
       merchants: r.merchants.length ? r.merchants : undefined,
+      // Names Google linked to their own site (1.2.1): the brand icons use them.
+      brandSites: (r.brandSites || []).length ? r.brandSites : undefined,
       noAiAnswer: noAiAnswer || undefined,
       ...(limit ? { gatewayError: limit } : {}),
       fanoutNote: AIMODE_FANOUT_NOTE,
