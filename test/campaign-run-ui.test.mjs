@@ -221,7 +221,7 @@ try {
     await pop.goto(`chrome-extension://${extId}/ui/panel.html`);
     await pop.waitForTimeout(800);
     await pop.click('[data-tab="loader"]');
-    const hist = await waitFor(() => pop.evaluate(() => [...document.querySelectorAll("#loader .loader-history-row")].map((r) => r.innerText.replace(/\s+/g, " "))), 8000);
+    const hist = await waitFor(() => pop.evaluate(() => { const rows = [...document.querySelectorAll("#loader .loader-history-row")].map((r) => r.innerText.replace(/\s+/g, " ")); return rows.length ? rows : null; }), 8000); // null while it loads: an empty list counted as ready
     await pop.close();
     check("a run that captured nothing still shows in the run history", hist && hist.length === 1 && /Stopped/.test(hist[0]) && /0\/\d+ captured/.test(hist[0]), JSON.stringify(hist));
   }

@@ -80,7 +80,13 @@ try {
   {
     const tab = await context.newPage();
     await tab.goto(PAGE_URL);
-    await tab.waitForTimeout(6000); // the reader's own timers fire at 1.5 s and 3 s
+    // The install's reload is for tabs without this version's scripts. It hit
+    // tabs opened just after the install too, and cut their load off.
+    await tab.evaluate(() => { window.__notReloaded = true; });
+    const fired = await sw.evaluate(() => { if (typeof chrome.runtime.onInstalled.dispatch !== "function") return false; chrome.runtime.onInstalled.dispatch({ reason: "install" }); return true; });
+    await tab.waitForTimeout(2500);
+    check("a tab that already has the scripts isn't reloaded by the install", fired && await tab.evaluate(() => window.__notReloaded === true));
+    await tab.waitForTimeout(3500); // the reader's own timers fire at 1.5 s and 3 s
     await tab.close();
     const recs = await grokRecords();
     check("no capture when nothing was sent from the page", recs.length === 0, JSON.stringify(recs.map((r) => r.userPrompt)));
@@ -105,6 +111,27 @@ try {
     await msg({ type: "reprocess-all" });
     const recs = await grokRecords();
     check("still one answer with the real prompt", recs.length === 1 && recs[0].userPrompt === PROMPT, JSON.stringify(recs.map((r) => r.userPrompt)));
+  }
+
+  // A test browser can't restart an unpacked extension, so the tab is made to
+  // answer as one with an older version's scripts does: Chrome finds no receiver.
+  console.log("\nA tab left from before an update is still reloaded");
+  {
+    const tab = await context.newPage();
+    await tab.goto(PAGE_URL);
+    await tab.evaluate(() => { window.__notReloaded = true; });
+    await sw.evaluate(() => {
+      const real = chrome.tabs.sendMessage;
+      chrome.tabs.sendMessage = () => Promise.reject(new Error("Could not establish connection. Receiving end does not exist."));
+      chrome.runtime.onInstalled.dispatch({ reason: "install" });
+      setTimeout(() => { chrome.tabs.sendMessage = real; }, 3000);
+    });
+    let gone = false;
+    for (let i = 0; i < 20 && !gone; i++) {
+      await tab.waitForTimeout(500);
+      gone = await tab.evaluate(() => window.__notReloaded !== true).catch(() => false);
+    }
+    check("its old scripts can't answer, so it gets the new ones", gone);
   }
 } catch (e) {
   failures++;

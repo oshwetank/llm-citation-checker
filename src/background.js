@@ -464,6 +464,14 @@ async function addGoogleEnginesOnce() {
   await chrome.storage.local.set({ [GOOGLE_ENGINES_KEY]: Date.now() });
 }
 
+// Does this tab already run this version's page scripts? A tab opened after
+// the install does, and reloading it cut off the page the person had just
+// opened. Scripts left by an older version can't answer, nor can no scripts.
+async function tabHasLiveScripts(tabId) {
+  const answer = chrome.tabs.sendMessage(tabId, { type: "loader-probe" }).then((r) => !!(r && r.ok), () => false);
+  return Promise.race([answer, new Promise((r) => setTimeout(() => r(false), 1500))]);
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
   if (details && details.reason === "update") repairOnce().catch((e) => logErr("repair", e));
   if (details && details.reason === "update") addGoogleEnginesOnce().catch((e) => logErr("addGoogleEngines", e));
@@ -491,11 +499,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   }).catch(() => {}).finally(() => chrome.tabs.query({ url: AI_TAB_MATCHES }, (tabs) => {
     for (const t of tabs || []) {
       if (runTabs.has(t.id)) continue;
-      try {
-        chrome.tabs.reload(t.id);
-      } catch (_) {
-        /* tab may be discarded/closed */
-      }
+      tabHasLiveScripts(t.id).then((live) => (live ? null : chrome.tabs.reload(t.id))).catch(() => { /* tab may be discarded/closed */ });
     }
   }));
   ensureHeartbeatAlarm();

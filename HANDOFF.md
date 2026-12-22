@@ -91,6 +91,12 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-22 · no version (not in a zip) · agent session (two timing failures in CI)
+- CI's browser job failed two files on `3b729ff` that passed locally. Neither came from that change; both were races a slow machine loses, reproduced here by delaying the step in question.
+- `campaign-run-ui` "still shows in the run history — []": the test's wait took an empty list for an answer, so it never waited for the history to load. Test fixed.
+- `page-copy` `net::ERR_ABORTED`: on install the extension reloads open engine tabs, and that can hit a tab opened just after the install while it loads (same error when forced here). It is a fault for people too: the page they just opened is cut off. `onInstalled` now asks the tab first (`tabHasLiveScripts`, the existing `loader-probe`) and reloads only tabs whose scripts don't answer within 1.5 s.
+- Tests, in `page-copy`: a tab with live scripts isn't reloaded (fails on the old code); one that doesn't answer still is (fails if the reload is removed). Not tested: a real update from the store; a test browser can't restart an unpacked extension, so "doesn't answer" is simulated.
+
 ### 2026-12-22 · no version (not in a zip) · agent session (the brand brief, rebuilt; no new screens)
 - Asked: the owner turned down the data-check screen mocked up the same day ("it will complicate the entire campaign section … make them skip the tool"). `runCheck.js` stays in the diagnostics export only; don't build a screen for it. Instead: make the brief itself understand the brand properly, and settle how what it learns is deleted and reused, with no added UI.
 - **The replies were kept as answers.** The brief ran as an ordinary run, so its reply (a list of every rival) stayed in the store and counted in History and the Dashboard for good. Now `takeBriefReply` reads it into session storage and deletes the capture; `clearBriefRun` removes the run row at the end, however it ends; any later copy is recognised by its question (`isBriefPrompt`) and dropped. No "run complete" notice. Closing the dialog stops the question.
@@ -100,7 +106,7 @@ Newest first. Format:
 - **Look-alikes** (`brand.not`): a longer name that holds the brand's but is someone else's, only when two engines agree, is blanked before counting (`withoutLookalikes`; used by `namesBrand`, `cardOfBrand`, `brandHits`, `brandPresence`).
 - **Kept and reused** (`brandBriefs` in extension storage: facts and ticks, by website): the brand's next campaign, or a second look, opens at the review without asking; "Ask again" asks. Gone after 90 days, with the last campaign of that brand (trash counts as a campaign), or with "clear all". A name taken out in setup isn't ticked again.
 - `autoCompetitorsFrom`: a tracked brand's other names, its other spacing and its product lines are no longer suggested as rivals.
-- Tests: `brand-brief` (unit, 5 made-up industries), `brand-brief-ui`, new `brand-brief-run` (browser: a stub ChatGPT is really asked; the store must be empty after). All 155 unit tests pass. The three brief tests pass here; the other browser tests were still running when this was committed, see the PR.
+- Tests: `brand-brief` (unit, 5 made-up industries), `brand-brief-ui`, new `brand-brief-run` (browser: a stub ChatGPT is really asked; the store must be empty after). All 155 unit tests pass. All 95 browser tests pass locally.
 - Not tested: a live brief on signed-in engines, so neither the temporary chat address on the real site nor the quality of real replies is confirmed.
 
 ### 2026-12-22 · no version (not in a zip) · agent session (data that agrees with itself)
