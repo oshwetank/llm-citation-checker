@@ -10,6 +10,8 @@
  * worker has none. Measured on live payloads (live-harness audit/aimode,
  * 24 Nov 2026); the tests use synthetic payloads of the same shape.
  */
+import { linksFromHtml } from "./answerLinks.js";
+
 // Named entities Google writes (1.0.8: "YouTube&middot;Create a Pro Website" reached an answer).
 const ENT = { "&quot;": '"', "&#39;": "'", "&apos;": "'", "&lt;": "<", "&gt;": ">", "&amp;": "&", "&nbsp;": " ",
   "&middot;": "·", "&bull;": "•", "&ndash;": "–", "&mdash;": "—", "&hellip;": "…",
@@ -36,7 +38,7 @@ export function islands(html) {
 
 /** Sources, inline pills and product cards from the islands. */
 export function readIslands(list) {
-  const sources = new Map(), pills = new Set(), products = new Map();
+  const sources = new Map(), pills = new Set(), products = new Map(), brandSites = new Map();
   // Chips: chip uuid -> its pages in order. An entry is ["<uuid>", card] with
   // the card [title, snippet, favicon, siteROOT, [site], PAGE url, null, 0,
   // "<card no>", …] (the page URL is at 5, the site root at 3), or a repeat
@@ -51,6 +53,14 @@ export function readIslands(list) {
     if (typeof a[0] === "string" && a.length >= 6 && typeof a[2] === "string" && /favicon/i.test(a[2]) && Array.isArray(a[4])) {
       const url = a.slice(5).find(isExternal) || (isExternal(a[3]) ? a[3] : null);
       if (url) { const u = clean(url); if (!sources.has(u)) sources.set(u, { url: u, title: a[0], snippet: typeof a[1] === "string" ? a[1] : null, site: (a[4] && a[4][0]) || null }); }
+    }
+    // A site chip beside a name (1.2.1): [pageTitle, "", "hubspot.com",
+    // faviconUrl, "", "<uuid>", …]. Google links the name it follows to that
+    // site ("HubSpot" → hubspot.com, "WRITER" → writer.com), so it tells which
+    // site is the brand's own. Seen in AI Mode and AI Overviews, 20 Dec 2026.
+    if (typeof a[0] === "string" && a[1] === "" && typeof a[2] === "string" && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(a[2]) && typeof a[3] === "string" && /favicon/i.test(a[3]) && typeof a[5] === "string" && UUID.test(a[5])) {
+      const d = a[2].toLowerCase();
+      if (!brandSites.has(d)) brandSites.set(d, { domain: d, title: a[0] });
     }
     // An inline citation chip entry.
     if (typeof a[0] === "string" && UUID.test(a[0]) && Array.isArray(a[1]) && typeof a[1][0] === "string") {
@@ -85,7 +95,7 @@ export function readIslands(list) {
     if (!chipPages.has(r.id)) chipPages.set(r.id, []);
     if (!chipPages.get(r.id).includes(u)) chipPages.get(r.id).push(u);
   }
-  return { sources: [...sources.values()], pills: [...pills], products: [...products.values()], chips: chipPages };
+  return { sources: [...sources.values()], pills: [...pills], products: [...products.values()], chips: chipPages, brandSites: [...brandSites.values()] };
 }
 
 /**
@@ -329,6 +339,33 @@ export function promptOf(url, html) {
   return "";
 }
 
+/* The places on an AI Mode answer's map (1.1.9). "24 hour pharmacy in Pune"
+ * showed six rated pharmacies with Call / Directions, and the record had no
+ * places, so the answer never read as local (intent lab, 9 Dec 2026: 0 of 6
+ * Google local answers). Each place's data island names it beside its
+ * Knowledge Graph id ([&quot;Wellness Forever …&quot;,&quot;/g/11c…&quot;),
+ * and its Directions link that follows holds the address. Only a name with a
+ * Directions link is a place on the map: an entity named in the text has no
+ * such link. */
+export function placesIn(html) {
+  const h = String(html || "");
+  const named = [...h.matchAll(/\|\[&quot;([^&]{2,120}?)&quot;,&quot;\/g\/[\w-]+&quot;/g)];
+  const out = [];
+  for (let i = 0; i < named.length; i++) {
+    const name = decodeEntities(named[i][1].replace(/\\u0026/g, "&")).replace(/\s+/g, " ").trim();
+    if (!name || out.some((p) => p.name.toLowerCase() === name.toLowerCase())) continue;
+    // This place's card runs until the next different place is named.
+    let end = h.length;
+    for (let j = i + 1; j < named.length; j++) if (named[j][1] !== named[i][1]) { end = named[j].index; break; }
+    const dir = h.slice(named[i].index, end).match(/href="(https:\/\/www\.google\.com\/maps\/dir\/\/([^"\/]+)[^"]*)"/);
+    if (!dir) continue;
+    let address = null;
+    try { address = decodeURIComponent(dir[2].replace(/\+/g, " ")).replace(/\s+/g, " ").trim() || null; } catch (_) { /* keep null */ }
+    out.push({ name, address, mapsUrl: decodeEntities(dir[1]) });
+  }
+  return out;
+}
+
 /** Everything in one answer payload. */
 export function readAiMode(raw, url = "") {
   const html = String(raw || "");
@@ -342,5 +379,14 @@ export function readAiMode(raw, url = "") {
   const tags = {};
   for (const i of list) tags[i.tag] = (tags[i.tag] || 0) + 1;
   const merchants = merchantsIn(html);
-  return { prompt, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
+  const places = placesIn(html);
+  // Links the answer itself makes (1.2.0): between the prompt heading and the
+  // feedback block, as answerOf reads the words.
+  let region = String(html);
+  const head = region.search(/<h3[^>]*data-ignore-copy/);
+  if (head >= 0) region = region.slice(head);
+  const fbAt = region.search(/<[^>]+data-snt[^>]*>/);
+  if (fbAt > 0) region = region.slice(0, fbAt);
+  const answerLinks = linksFromHtml(region);
+  return { prompt, answerLinks, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, places, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
 }

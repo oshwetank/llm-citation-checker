@@ -19,7 +19,7 @@ import { rulePlan, resolveScope, validPlan, isFollowUp } from "./askPlan.js";
 import { modelFill } from "./askModelPlan.js";
 import { execute, scopeRecords } from "./askExecute.js";
 import { indexFor } from "./passages.js";
-import { scopeOf, templateReply, coverageNotes } from "./askReply.js";
+import { scopeOf, templateReply, coverageNotes, followUps } from "./askReply.js";
 
 export const WRITER = [
   "You are Ask, inside CitoSkeleton, a tool that records what AI engines answered and which brands and sites they named and cited.",
@@ -121,7 +121,7 @@ export async function askPlanned({ question, data, generate: rawGenerate = null,
   }
   if (!answer) answer = "I couldn't work that out from your captures.";
   return {
-    ...base, answer, by, scope, notes: allNotes, refs: exec.refs,
+    ...base, answer, by, scope, notes: [...allNotes, ...exec.parts.flatMap((x) => x.notes || [])], refs: exec.refs, followUps: followUps(plan, exec),
     steps: [{ tool: `plan:${exec.intent}`, ok: true }],
     lookups: [JSON.stringify(exec.result).slice(0, 4000)],
     ...checkNumbers(answer, [exec.result]),

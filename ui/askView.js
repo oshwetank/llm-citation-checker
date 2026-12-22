@@ -96,7 +96,11 @@ export async function renderAsk(root, hooks = {}) {
     // What the answer is about, as chips that can be changed (1.0.5): a
     // change runs the same question on the new scope, with no model asked.
     if (m.scope && m.plan) box.append(scopeChips(m));
-    box.append(h("div", { className: "ask-text", dir: "auto" }, ...mdNodes(m.content)));
+    const body = h("div", { className: "ask-text", dir: "auto" }, ...mdNodes(m.content));
+    // The first line is the direct answer (Ask v2): set apart from the facts under it.
+    const first = body.firstElementChild;
+    if (first && first.tagName === "P") first.classList.add("ask-lead");
+    box.append(body);
     // Asked back (1.0.5): the question could mean several campaigns.
     if (m.askBack && m.plan) {
       const row = h("div", { className: "ask-choices", role: "group", "aria-label": tr("Choose one") });
@@ -126,6 +130,12 @@ export async function renderAsk(root, hooks = {}) {
         refs.append(a);
       });
       box.append(refs);
+    }
+    // Questions worth asking next, under the newest reply only (Ask v2).
+    if (m.followUps && m.followUps.length && m === msgs[msgs.length - 1]) {
+      const row = h("div", { className: "ask-follows", role: "group", "aria-label": tr("Ask next") });
+      m.followUps.forEach((q) => { const b = h("button", { type: "button", className: "ask-follow" }, q); b.onclick = () => { if (btn.disabled) return; input.value = q; go(); }; row.append(b); });
+      box.append(row);
     }
     // Take this reply, what it looked up and the question to another AI.
     if ((m.lookups || m.steps) && m === msgs[msgs.length - 1]) {
@@ -185,7 +195,7 @@ export async function renderAsk(root, hooks = {}) {
     typing.hidden = true;
     status.textContent = r && r.ok ? (r.ms ? `${(r.ms / 1000).toFixed(1)} s` : "") : "";
     msgs.push(r && r.ok
-      ? { role: "assistant", content: r.answer, steps: r.steps, refs: r.refs, unverified: r.unverified || [], lookups: r.lookups || [], plan: r.plan || null, scope: r.scope || null, askBack: r.askBack || null, notes: r.notes || [], question: q, at: Date.now() }
+      ? { role: "assistant", content: r.answer, steps: r.steps, refs: r.refs, unverified: r.unverified || [], lookups: r.lookups || [], plan: r.plan || null, scope: r.scope || null, askBack: r.askBack || null, notes: r.notes || [], followUps: r.followUps || [], question: q, at: Date.now() }
       : { role: "assistant", content: `${tr("That didn't work")}: ${(r && r.error) || "no reply"}`, at: Date.now() });
     await save(msgs);
     redraw();
@@ -217,7 +227,7 @@ export async function renderAsk(root, hooks = {}) {
       if (!opts) {
         // Tags, prompts, signed in: a chip to take off.
         const b = h("button", { type: "button", className: "ask-scope-chip", title: tr("Remove") }, c.label, h("span", { "aria-hidden": "true" }, " ×"));
-        b.onclick = () => rerun(m, { ...m.plan, scope: { ...m.plan.scope, [c.kind]: c.kind === "signedIn" ? null : [] } });
+        b.onclick = () => rerun(m, c.kind === "focus" ? { ...m.plan, focus: [] } : { ...m.plan, scope: { ...m.plan.scope, [c.kind]: c.kind === "signedIn" ? null : [] } });
         row.append(b);
         continue;
       }
@@ -242,6 +252,8 @@ export async function renderAsk(root, hooks = {}) {
   clear.onclick = async () => { msgs = []; await save(msgs); redraw(); input.focus(); };
   // The question being typed, with the campaign's data, to another AI.
   const ho = handoffButton({ id: "askHandoff", getParts: campaignPack, question: () => input.value, file: "citoskeleton-campaign.md" });
+  // One composer: the box with Ask inside it on the right, and under it one
+  // row of small secondary controls (status, Continue in…, New chat).
   wrap.append(log, h("div", { className: "ask-form" }, h("div", { className: "ask-row" }, input, btn), h("div", { className: "ask-foot" }, status, ho, clear)));
   redraw();
 }
@@ -283,7 +295,24 @@ export function mdNodes(text) {
     return frag;
   };
   let list = null;
-  for (const raw of String(text || "").split(/\r?\n/)) {
+  const lines = String(text || "").split(/\r?\n/);
+  const cells = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    // A pipe table: a header row, a --- row, then rows (Ask v2).
+    if (/^\s*\|.*\|\s*$/.test(raw) && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i + 1] || "")) {
+      list = null;
+      const table = document.createElement("table"); table.className = "ask-table";
+      const thead = table.createTHead().insertRow();
+      for (const c of cells(raw)) { const th = document.createElement("th"); th.append(inline(c)); thead.append(th); }
+      const tbody = table.createTBody();
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { const tr_ = tbody.insertRow(); for (const c of cells(lines[i])) { const td = tr_.insertCell(); td.append(inline(c)); } i++; }
+      i--;
+      const scroller = document.createElement("div"); scroller.className = "ask-table-wrap"; scroller.append(table);
+      out.push(scroller);
+      continue;
+    }
     const line = raw.trimEnd();
     const li = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
     if (li) {

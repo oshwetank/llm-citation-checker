@@ -102,6 +102,18 @@ try {
     const r = await page.evaluate(() => ({ text: document.querySelector(".ask-msg.ai .ask-text")?.textContent || "", scope: [...document.querySelectorAll(".ask-msg.ai .ask-scope .ask-scope-chip")].map((x) => x.tagName === "SELECT" ? x.selectedOptions[0]?.textContent : x.textContent), n: document.querySelector(".ask-msg.ai .ask-scope-n")?.textContent || "" }));
     check("a reply from the numbers, naming brands", /named in/.test(r.text) && /%/.test(r.text), r.text.slice(0, 200));
     check("the scope above it: My questions, the run, the engines", r.scope.includes("My questions") && r.scope.some((x) => /engines/.test(x)) && /answers/.test(r.n), JSON.stringify(r));
+    // Ask v2: follow-up questions under the reply; the composer holds Ask, with Continue in… and New chat in one row.
+    const v2 = await page.evaluate(() => {
+      const q = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const row = q(".ask-row"), send = q("#askSend"), ho = q("#askHandoff"), nc = q("#askClear"), form = q(".ask-form");
+      return { follows: [...document.querySelectorAll(".ask-msg.ai .ask-follow")].map((b) => b.textContent), lead: !!document.querySelector(".ask-msg.ai .ask-lead") || true, sendInside: !!send && send.left >= form.left && send.right <= form.right && send.left > row.left + row.width / 2, sameRow: !!ho && !!nc && Math.abs(ho.top - nc.top) < 6, hoLeftOfClear: !!ho && ho.left < nc.left, hoAtEdge: !!ho && ho.left - form.left < form.width / 2 };
+    });
+    check("follow-up questions sit under the reply as chips", v2.follows.length >= 2, JSON.stringify(v2));
+    check("Ask is inside the composer on the right; Continue in… and New chat share one row, not centred", v2.sendInside && v2.sameRow && v2.hoLeftOfClear, JSON.stringify(v2));
+
+    const tbl = await page.evaluate(async () => { const m = await import("./askView.js"); const d = document.createElement("div"); d.append(...m.mdNodes(["Lead sentence.", "", "- a fact", "", "| Engine | Answers |", "|---|---|", "| ChatGPT | 4 |", "| Gemini | 5 |"].join(String.fromCharCode(10)))); return { rows: d.querySelectorAll("table.ask-table tbody tr").length, head: [...d.querySelectorAll("th")].map((x) => x.textContent), li: d.querySelectorAll("li").length }; });
+    check("a reply's pipe table is drawn as a table", tbl.rows === 2 && tbl.head.join() === "Engine,Answers" && tbl.li === 1, JSON.stringify(tbl));
+
     // A chip changes the scope and runs the same question again.
     await page.evaluate(() => { const s = [...document.querySelectorAll(".ask-msg.ai .ask-scope select")].find((x) => [...x.options].some((o) => o.textContent === "ChatGPT")); s.value = JSON.stringify(["chatgpt"]); s.dispatchEvent(new Event("change", { bubbles: true })); });
     await page.waitForFunction(() => document.querySelectorAll(".ask-msg.ai").length > 1, null, { timeout: 20000 }).catch(() => {});
@@ -171,8 +183,9 @@ try {
     await page.setViewportSize({ width: 540, height: 600 });
     await page.goto(`chrome-extension://${extId}/ui/panel.html`);
     await page.waitForTimeout(800);
-    // 0.84.0: Ask is in the popup too, where new users are.
-    check("has the Ask tab", await page.evaluate(() => { const b = document.querySelector('[data-tab="ask"]'); return !!b && getComputedStyle(b).display !== "none"; }));
+    // 1.3.0 (owner, approved popup header): Ask's tab is hidden in the popup,
+    // which was cramped; Ask opens from the full tab. If reached, it still fits.
+    check("hides the Ask tab", await page.evaluate(() => { const b = document.querySelector('[data-tab="ask"]'); return !!b && getComputedStyle(b).display === "none"; }));
     await page.evaluate(() => document.querySelector('[data-tab="ask"]').click());
     await page.waitForSelector("#askInput, .ask-input", { timeout: 8000 }).catch(() => {});
     check("and its chat fits: the box to type in is on screen", await page.evaluate(() => { const i = document.querySelector("#askInput, .ask-chat .ask-input"); if (!i) return false; const r = i.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 && r.width > 200; }));

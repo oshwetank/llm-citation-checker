@@ -40,18 +40,28 @@ import { extractBrandAspects } from "../src/lib/aspects.js";
 import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
 import { readRecordsLocal } from "../src/lib/recordLight.js";
 import { pageKindOf } from "../src/lib/pageKind.js";
-import { renderCampaignView, CV_SECTIONS, sectionCounts, resetCampaignViewState } from "./campaignView.js";
-import { renderCampaignDash, resetCampaignDash, openDashPage, forgetCampaignDashRequest, rememberDash } from "./campaignDash.js";
+/* Loaded on first use, not at popup open (speed fixes, 19 Dec 2026): the
+   campaign board (ui/campaignView.js) and the campaign dashboard
+   (ui/campaignDash.js with its 185 KB template) came to ~440 KB that every
+   popup open parsed and ran, though most opens never show a campaign. Each
+   loader keeps its promise so the module loads once; the reset calls only
+   matter once a module has drawn something, so they skip a module that
+   hasn't loaded yet. */
+let cviewMod = null, cviewLoad = null;
+const loadCampaignView = () => cviewLoad || (cviewLoad = import("./campaignView.js").then((m) => (cviewMod = m)));
+let cdashMod = null, cdashLoad = null;
+const loadCampaignDash = () => cdashLoad || (cdashLoad = import("./campaignDash.js").then((m) => (cdashMod = m)));
 import { initDisplaySettings } from "./displaySettings.js";
 import { initAiSettings } from "./aiSettings.js";
 import { renderAsk } from "./askView.js";
 import { mountAiSetup } from "./modelSwitches.js";
+import { siteIcon, brandIcon, brandIconFrom } from "./siteIcon.js";
+import { dashSummary, PERIOD_SPAN } from "../src/lib/dashSummary.js";
 import { aggregateSources } from "../src/lib/sources.js";
 import { analyzeFanout, FANOUT_BENCHMARK, titleMatchesQueries } from "../src/lib/fanout.js";
 import { sanitizeText, trimLabel } from "../src/lib/text-sanitize.js";
 import { pipelineOf, typeLabel, supplierOf, retrievalMix } from "../src/lib/retrieval.js";
 import { formatCooldown, formatDuration, runTookMs } from "../src/lib/pacing.js";
-import { checkEmail } from "../src/lib/emailCheck.js";
 import { bufToB64, b64ToBuf } from "../src/lib/campaignBundle.js";
 import { BUILD } from "../src/lib/build.js";
 import { netlogReportLines } from "../src/lib/netlog.js";
@@ -244,6 +254,9 @@ window.addEventListener("resize", applyMode);
   // "v0.26" while the manifest said 0.27.0.
   const v = chrome.runtime.getManifest().version;
   document.querySelectorAll(".version-badge").forEach((el) => { el.textContent = `v${v}`; });
+  // The header's badge went in 1.3.0: the version is in About and here.
+  const logo = document.getElementById("brandIcon");
+  if (logo) logo.setAttribute("data-tip", `CitoSkeleton v${v}. Opens the web page in a new tab.`);
 })();
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -747,6 +760,7 @@ function mountShareIcon() {
     file: () => { const s = SHARE_BY_TAB[activeTabName()]; return (s && s.file) || "citoskeleton.md"; },
   });
   ho.id = "appShareWrap";
+  // First of the tools (1.3.0: the capture status moved to the status bar).
   bar.prepend(ho);
   syncShareIcon();
 }
@@ -777,6 +791,9 @@ function showTab(name) {
   const panel = document.getElementById(name);
   if (panel) {
     panel.classList.add("active");
+    // The Dashboard is drawn before it's opened: its once-a-session count-up
+    // starts when it first comes on screen (1.3.0).
+    if (name === "dashboard") { const box = document.getElementById("dbSummary"); if (box && dbAnimOnce()) { box.classList.add("db-anim"); dbCountUp(box); } }
     // One entrance animation per page opened (0.78.0; nothing when Motion is off).
     panel.classList.remove("panel-enter");
     void panel.offsetWidth;
@@ -1833,7 +1850,7 @@ function renderAnalyzePopup(rec, root) {
       const rowEl = el("div", { className: `ap-tr${r.isYou ? " mine" : ""}${r.shownOnly ? " shown-only" : ""}`, role: "row", title: `${r.backing.label}${r.backing.readOnly ? ` · also in ${r.backing.readOnly} page(s) read but not cited` : ""}` },
         el("span", { role: "cell", className: `ap-rank${r.position === 1 ? " first" : ""}` }, r.position ? String(r.position) : "–"),
         el("span", { role: "cell", className: "ap-brand-cell" },
-          el("span", { className: "ap-brand-name" }, r.name + (r.isYou ? " · you" : "")),
+          el("span", { className: "ap-brand-name" }, brandIcon(r.name, rec), r.name + (r.isYou ? " · you" : "")),
           sub ? el("span", { className: "ap-brand-sub" }, sub) : null),
         el("span", { role: "cell", className: "num" }, r.shownOnly ? "card only" : `×${r.count}`),
         brands.hasPrevious ? el("span", { role: "cell", className: `ap-change ch-${ch ? ch.kind : "none"}` }, chText) : null);
@@ -1891,7 +1908,7 @@ function renderAnalyzePopup(rec, root) {
     brands.rows.filter((r) => r.position > 0).sort((x, y) => x.position - y.position).forEach((r) => {
       sec.append(el("div", { className: `ap-backing-row${r.isYou ? " mine" : ""}` },
         el("span", { className: `ap-rank${r.position === 1 ? " first" : ""}` }, String(r.position)),
-        el("span", { className: "ap-brand-name" }, r.name + (r.isYou ? " · you" : "")),
+        el("span", { className: "ap-brand-name" }, brandIcon(r.name, rec), r.name + (r.isYou ? " · you" : "")),
         apPill(r.backing.label, r.backing.tone),
         el("span", { className: "ap-muted ap-backing-pages" }, r.backing.backers.map((x) => x.domain + (x.own ? " (own site)" : "")).join(", ") || "no cited page mentions it")));
     });
@@ -2333,15 +2350,18 @@ function renderAnalyzeTab(rec, root) {
   // as on the canvas (atHeaderTools).
   atHeaderNodes = atHeaderTools(rec);
   setHeaderPage("analyze", ...atHeaderNodes);
-  const pdf = el("button", { className: "at-btn", type: "button", title: "A two-page report on this answer, to print or save as PDF" }, "Save as PDF");
+  // An icon with each word (1.3.0); "PDF" says the format, so it stays.
+  const pdf = el("button", { className: "at-btn", type: "button", title: "A two-page report on this answer, to print or save as PDF" }, glyphEl("filepdf", 15), "PDF");
   pdf.onclick = () => openAnswerReport(rec);
-  const raw = el("button", { className: "at-btn", type: "button", title: "The engine's response exactly as captured" }, "Raw data");
+  const raw = el("button", { className: "at-btn", type: "button", title: "The engine's response exactly as captured" }, glyphEl("braces", 15), "Raw data");
   raw.onclick = () => downloadRaw(rec.captureId, "analyze");
   const menuBtn = el("button", { className: "ap-icon-btn", type: "button", title: "More actions", "aria-label": "More actions", "aria-expanded": atMenuOpen ? "true" : "false" }, "⋯");
   menuBtn.onclick = () => { atMenuOpen = !atMenuOpen; renderAnalyze(); };
-  const feedbackBtn = el("button", { className: "analyze-context-feedback", type: "button", title: "Report a problem with this capture", "aria-label": "Report a problem with this capture" }, "💬");
+  const feedbackBtn = el("button", { className: "analyze-context-feedback", type: "button", title: "Report a problem with this capture", "aria-label": "Report a problem with this capture" }, glyphEl("flag", 15));
   feedbackBtn.onclick = () => openFeedbackModal(rec);
-  row.append(el("div", { className: "at-hero-acts" }, pdf, raw, menuBtn, feedbackBtn));
+  // The popup keeps one ⋯ menu (1.3.0): PDF and Raw data are in it.
+  const popupBar = document.body.classList.contains("popup");
+  row.append(el("div", { className: "at-hero-acts" }, ...(popupBar ? [] : [pdf, raw]), menuBtn, feedbackBtn));
   hero.append(row);
   if (atMenuOpen) {
     const menu = el("div", { className: "ap-menu at-menu", role: "menu" });
@@ -2350,6 +2370,10 @@ function renderAnalyzeTab(rec, root) {
       b.onclick = async () => { atMenuOpen = false; await fn(); };
       menu.append(b);
     };
+    if (popupBar) {
+      item("Save as PDF", () => { openAnswerReport(rec); renderAnalyze(); });
+      item("Raw data", () => { downloadRaw(rec.captureId, "analyze"); renderAnalyze(); });
+    }
     item("Copy the prompt", async () => { try { await navigator.clipboard.writeText(rec.userPrompt || ""); showToast("Prompt copied"); } catch (_) { showToast("Couldn't copy — select the prompt text instead", "error"); } renderAnalyze(); });
     item("Save as HTML", () => { exportRecordsAsHtml([rec]); renderAnalyze(); });
     item("Report a wrong reading", () => { renderAnalyze(); openFeedbackModal(rec); });
@@ -2746,7 +2770,7 @@ function atRenderAnswer(rec, { loading, tabs, currentId, brandNames, own }) {
     const n = (a.textContent.match(/\d+/) || [""])[0];
     const s = fnByN.get(n);
     const label = s ? normDomainLabel(s.domain || s.url) : n;
-    const chipEl = el("button", { className: "at-cite", type: "button", "data-n": n, title: s ? `${s.title || ""} — ${s.url || ""}` : `Citation ${n}` }, label);
+    const chipEl = el("button", { className: "at-cite", type: "button", "data-n": n, title: s ? `${s.title || ""} — ${s.url || ""}` : `Citation ${n}` }, s ? siteIcon(s.domain || s.url, 12) : null, label);
     chipEl.onclick = () => { atFocusCite = atFocusCite === n ? null : n; atFocusBrand = null; atApplyHighlights(true); };
     a.parentNode.replaceWith(chipEl);
   });
@@ -3007,7 +3031,7 @@ function atMentionsSection(rec, brands, own) {
   let segments = null;
   const made = mentionedProducts(rec, { own }).rows;
   rows.forEach((r) => {
-    const name = el("button", { type: "button", className: "cito-link", "data-focus-brand": r.name }, r.name + (r.isYou ? " · you" : ""));
+    const name = el("button", { type: "button", className: "cito-link", "data-focus-brand": r.name }, brandIcon(r.name, rec), r.name + (r.isYou ? " · you" : ""));
     name.onclick = () => atFocusBrandBtn(r.name);
     const mine = made.filter((p) => p.brand.toLowerCase() === r.name.toLowerCase());
     const products = mine.length ? el("button", { type: "button", className: "cito-link" }, mine.map((p) => p.name).join(", ")) : el("span", { className: "ap-muted" }, "brand only");
@@ -3107,7 +3131,7 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
   named.forEach((r) => {
     const b = el("button", { className: `at-glance-brand${r.isYou ? " mine" : ""}`, type: "button", "data-focus-brand": r.name, "aria-pressed": "false", title: fmt("{brand}: {verdict} — show it in the answer", { brand: r.name, verdict: tr((AT_VERDICT[r.backing.verdict] || [r.backing.label])[0]).toLowerCase() }) },
       el("span", { className: `at-rank${r.position === 1 ? " first" : ""}` }, String(r.position)),
-      el("span", { className: "at-glance-name" }, r.name),
+      el("span", { className: "at-glance-name" }, brandIcon(r.name, rec), r.name),
       el("span", { className: "at-glance-n" }, `×${r.count}`),
       el("span", { className: "at-dot", style: `background:${AT_TONE_DOT[(AT_VERDICT[r.backing.verdict] || [, r.backing.tone])[1]] || AT_TONE_DOT.neutral}` }));
     b.onclick = () => atFocusBrandBtn(r.name);
@@ -3118,7 +3142,7 @@ function atGlance(rec, { brands, pages, searches, fnByUrl, kind, engineLabel, an
   pages.rows.forEach((p) => {
     const n = fnByUrl.get(p.url) || null;
     const b = el("button", { className: "at-glance-page", type: "button", "data-focus-cite": n || "", "aria-pressed": "false", title: p.title || p.domain, disabled: !n },
-      el("span", { className: "at-site-chip" }, p.domain), el("span", { className: "at-glance-kind" }, (p.platform ? atPlatformOne(p.platform) : atKindOne(p.kind).toLowerCase())));
+      el("span", { className: "at-site-chip" }, siteIcon(p.domain, 14), p.domain), el("span", { className: "at-glance-kind" }, (p.platform ? atPlatformOne(p.platform) : atKindOne(p.kind).toLowerCase())));
     if (n) b.onclick = () => atFocusCiteBtn(n);
     colP.append(b);
   });
@@ -3222,7 +3246,7 @@ function atBackingSection(rec, brands, { own, pages, kind, ctxKinds, products })
     const row = (cls, ...cells) => el("div", { className: `at-src-row ${cls}`.trim(), role: "row" }, ...cells);
     table.append(row("head", ...["Brand", "Mentioned", "On a cited page", "On pages read only"].map((t) => el("span", { role: "columnheader" }, t))));
     rows.forEach((r) => {
-      const name = el("button", { className: "at-backing-name", type: "button", "data-focus-brand": r.name, "aria-pressed": "false", title: fmt("Show {brand} in the answer", { brand: r.name }) }, r.name);
+      const name = el("button", { className: "at-backing-name", type: "button", "data-focus-brand": r.name, "aria-pressed": "false", title: fmt("Show {brand} in the answer", { brand: r.name }) }, brandIcon(r.name, rec), r.name);
       name.onclick = () => atFocusBrandBtn(r.name);
       const mine = products ? products.rows.filter((p) => p.brand && sameBrandUi(p.brand, r.name)) : [];
       const onPage = mine.filter((p) => p.pages.length);
@@ -3233,7 +3257,7 @@ function atBackingSection(rec, brands, { own, pages, kind, ctxKinds, products })
           const k = p.own ? "Your site" : pageKindOf(p.domain, p.url, p.title, ctxKinds).platform;
           cited.append(el("a", { className: `at-backer${p.own ? " own" : ""}`, href: p.url || "#", target: "_blank", rel: "noreferrer", title: [p.title, p.url].filter(Boolean).join(" — ") },
             el("span", { className: "at-backer-dot", style: `background:${AP_PLATFORM_COLOR[k] || "var(--kind-other)"}` }),
-            p.domain, el("span", { className: "ap-muted" }, ` · ${p.own ? "own site" : atPlatformOne(k)}${p.pos ? ` · #${p.pos}` : ""}`)));
+            siteIcon(p.domain, 14), p.domain, el("span", { className: "ap-muted" }, ` · ${p.own ? "own site" : atPlatformOne(k)}${p.pos ? ` · #${p.pos}` : ""}`)));
         });
       } else cited.append(el("span", { className: "at-src-none" }, "none"));
       const ro = r.backing.readPages.length;
@@ -3671,7 +3695,7 @@ function sitesListEl(dv, { fnByUrl = new Map(), openCited = false, onCite = null
     row.append(el("summary", { className: "site-head" },
       el("span", { className: "site-rank" }, String(i + 1)),
       el("span", { className: "site-name" },
-        el("b", {}, d.domain),
+        siteIcon(d.domain, 20), el("b", {}, d.domain),
         d.trusted ? el("span", { className: "site-pill", title: "Perplexity marks this site as trusted" }, "✓ Trusted") : null,
         el("span", { className: "site-kind" }, el("i", { style: `background:${d.platform ? AP_PLATFORM_COLOR[d.platform] || "var(--kind-other)" : `var(${AP_KIND_VAR[d.kind] || "--kind-other"})`}` }), d.platform || d.kind,
           extra && extra.pos ? el("span", { className: "site-pos", title: "Its best place in the engine's results" }, ` · #${extra.pos}`) : null),
@@ -4361,7 +4385,7 @@ function renderAnalyzeLegacy(rec, root) {
       className: "analyze-context-feedback",
       title: "Report a problem with this capture",
       "aria-label": "Report a problem with this capture",
-    }, "💬");
+    }, glyphEl("flag", 15));
     feedbackBtn.onclick = () => openFeedbackModal(rec);
 
     // Compare left the top menu in 0.47.0; it opens from here instead, on
@@ -5667,6 +5691,14 @@ let currentFilteredRecs = [];
 const GLYPH_PATHS = {
   user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  // A flag, for "report a problem" (1.3.0; it was a speech bubble, which reads as chat).
+  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4.5L17 13H5"/>',
+  // Universal actions as icons (1.3.0): download for Export, a page for
+  // PDF, braces for raw data.
+  download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+  filepdf: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+  braces: '<path d="M8 4H6a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>',
   noglobe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/><path d="M4 4l16 16" stroke-width="2.6"/>',
   pages: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6"/><path d="M10 17h6"/>',
@@ -5734,6 +5766,15 @@ function dbCampaignSeg() {
 }
 let dbKinds = {};
 let dbWeek = null;
+// A site or brand picked on the summary panels (1.3.0): the list shows only
+// the prompts whose answers cited that site or named that brand.
+let dbSite = null, dbBrand = null;
+const DB_SUMMARY_KEY = "cito-db-summary";
+let dbSummaryMem = null; // when storage is off
+function dbSummaryOn() {
+  try { const v = localStorage.getItem(DB_SUMMARY_KEY); if (v) return v !== "off"; } catch (_) { /* storage off */ }
+  return dbSummaryMem !== false;
+}
 let dbView = "prompts";      // "prompts" | "fan"
 let dbSort = "newest";
 let dbSelected = new Set();  // row keys
@@ -5796,8 +5837,18 @@ function dbRemove(rows) {
   const keys = new Set(rows.map((r) => r.key));
   const ids = rows.flatMap((r) => r.captureIds);
   rows.forEach((r) => dbSelected.delete(r.key));
-  dbPending = { keys, ids, n: rows.length, timer: setTimeout(dbCommitRemoval, 7000) };
-  renderDashboard();
+  dbPending = { keys, ids, n: rows.length, at: Date.now(), timer: setTimeout(dbCommitRemoval, 7000) };
+  // The row slides a little and closes up (1.3.0, 220 ms), then the list is
+  // drawn without it. With Motion off it just goes.
+  const leaving = [...document.querySelectorAll("#dashboard .db-row[data-key]")].filter((n) => keys.has(n.dataset.key));
+  if (leaving.length && leaving.length <= 30 && document.documentElement.getAttribute("data-motion") === "on" && leaving[0].animate) {
+    const e = "cubic-bezier(.22,1,.36,1)";
+    leaving.forEach((n) => {
+      n.style.overflow = "hidden";
+      n.animate([{ opacity: 1, transform: "none", height: `${n.offsetHeight}px` }, { opacity: 0, transform: "translateX(-12px)", height: "0px", paddingBlock: "0px", marginBlock: "0px" }], { duration: 220, easing: e, fill: "forwards" });
+    });
+    setTimeout(renderDashboard, 220);
+  } else renderDashboard();
 }
 async function dbCommitRemoval() {
   const p = dbPending;
@@ -5809,9 +5860,12 @@ async function dbCommitRemoval() {
   // load() re-reads the store; the messages above are queued ahead of it.
   load();
 }
+let dbRestored = null;         // rows Undo brought back, drawn opening up once
+let dbKnownIds = null;         // every capture the Dashboard last drew, to spot new ones
 function dbUndoRemoval() {
   if (!dbPending) return;
   clearTimeout(dbPending.timer);
+  dbRestored = dbPending.keys;
   dbPending = null;
   renderDashboard();
 }
@@ -5873,40 +5927,59 @@ function dbMuted(r, toks) {
   return parts.length ? el("span", { className: "db-muted" }, parts.join(" · ")) : null;
 }
 
+/* A row (1.3.0, round 3, owner: "my exact prompt should come to my focus
+ * immediately, first thing"). Only the prompt is in ink. Under it, one quiet
+ * line: up to three cited sites' logos and the top one's name, then whether
+ * the answers named you, the only coloured word. On the right, the time and
+ * the engines that answered. The kind tile and the counts left the row (the
+ * filters still sort by kind; the counts show when it opens). The checkbox
+ * and Remove appear on hover or keyboard focus, in space kept for them. */
 function dbRow(r, v, popup) {
-  const kind = KINDS.find((k) => k.id === r.kind) || KINDS[1];
-  const long = r.words > 30;
   const openId = r.hitAnswer ? r.hitAnswer.captureId : r.latestId;
-  const prompt = el("button", { className: `db-prompt${long ? " long" : ""}`, type: "button", title: r.text }, dbHighlight(r.text, dbScope.prompts ? v.tokens : []));
+  const prompt = el("button", { className: "db-prompt", type: "button", title: r.text }, dbHighlight(r.text, dbScope.prompts ? v.tokens : []));
   prompt.onclick = () => openCapture(openId);
   const text = el("div", { className: "db-text" }, prompt);
-  const muted = dbMuted(r, v.tokens);
+  const cited = (r.sites || []).filter((x) => x.cited).map((x) => x.domain);
+  const line = el("div", { className: "db-line" });
+  const why = r.hitAnswer && !r.hitPrompt || r.hitFan && !r.hitPrompt;
   if (r.kind === "task") {
     const rm = el("button", { className: "db-link danger", type: "button" }, "Remove it");
     rm.onclick = () => dbRemove([r]);
-    text.append(el("span", { className: "db-muted" }, "Looks like a task, not research. ", rm));
-  } else if (muted) text.append(muted);
-  const tile = el("span", { className: `db-kind k-${r.kind}`, title: kind.label, "aria-label": kind.label }, glyphEl(AK_GLYPH[r.kind], popup ? 14 : 15));
+    line.append(el("span", { className: "db-muted" }, "Looks like a task, not research. ", rm));
+  } else if (why) {
+    line.append(dbMuted(r, v.tokens));
+  } else {
+    if (cited.length) {
+      line.append(el("span", { className: "db-cites", title: fmt("Cited: {sites}", { sites: cited.slice(0, 8).join(", ") + (cited.length > 8 ? "…" : "") }) },
+        el("span", { className: "db-favs" }, ...cited.slice(0, 3).map((d) => siteIcon(d, 14))),
+        el("span", { className: "db-top-site" }, cited.length > 1 ? fmt("{site} and {n} more", { site: cited[0], n: cited.length - 1 }) : cited[0])));
+    }
+    const you = r.namesYou === true ? el("span", { className: "db-you yes" }, fmt("Names {brand}", { brand: r.ownName }))
+      : r.namesYou === false ? el("span", { className: "db-you no" }, fmt("Doesn’t name {brand}", { brand: r.ownName })) : null;
+    if (you) { if (line.childNodes.length) line.append(el("span", { className: "db-sep", "aria-hidden": "true" }, "·")); line.append(you); }
+    const m = dbMuted(r, v.tokens);
+    if (m) { if (line.childNodes.length) line.append(el("span", { className: "db-sep", "aria-hidden": "true" }, "·")); line.append(m); }
+  }
+  if (line.childNodes.length) text.append(line);
   const trash = el("button", { className: `db-trash${r.kind === "task" ? " task" : ""}`, type: "button", title: "Remove from my history", "aria-label": fmt("Remove “{prompt}” from my history", { prompt: r.text.slice(0, 40) }) }, glyphEl("trash", 15));
   trash.onclick = () => dbRemove([r]);
-  if (popup) {
-    return el("li", { className: `db-row k-${r.kind}`, "data-key": r.key },
-      tile,
-      el("div", { className: "db-main" }, text, el("span", { className: "db-meta" }, el("span", { className: "db-when" }, dbWhen(r.latestAt)), dbTokens(r, 4))),
-      dbEngineMarks(r), trash);
-  }
+  const side = el("div", { className: "db-side" }, el("span", { className: "db-when" }, dbWhen(r.latestAt)), dbEngineMarks(r));
+  // A row Undo brought back opens up again; a capture that arrived while
+  // the Dashboard was open gets a soft highlight that fades (1.3.0).
+  const fx = `${dbRestored && dbRestored.has(r.key) ? " db-row-back" : ""}${dbKnownIds && !dbKnownIds.has(r.latestId) && Date.now() - (r.latestAt || 0) < 300000 ? " db-row-new" : ""}`;
+  if (popup) return el("li", { className: `db-row k-${r.kind}${fx}`, "data-key": r.key }, text, side, el("div", { className: "db-acts" }, trash));
   const cb = el("input", { type: "checkbox", "aria-label": fmt("Select “{prompt}”", { prompt: r.text.slice(0, 40) }) });
   cb.checked = dbSelected.has(r.key);
   cb.onchange = () => { if (cb.checked) dbSelected.add(r.key); else dbSelected.delete(r.key); renderDashboard(); };
-  return el("li", { className: `db-row k-${r.kind}${cb.checked ? " selected" : ""}`, "data-key": r.key },
-    el("label", { className: "db-check" }, cb),
-    el("span", { className: "db-when" }, dbWhen(r.latestAt)),
-    tile, text, dbEngineMarks(r), dbTokens(r), trash);
+  return el("li", { className: `db-row k-${r.kind}${cb.checked ? " selected" : ""}${fx}`, "data-key": r.key },
+    el("label", { className: "db-check" }, cb), text, side, el("div", { className: "db-acts" }, trash));
 }
 
-function dbExportMenu(rows, label) {
+function dbExportMenu(rows, label, { iconOnly = false } = {}) {
   const wrap = el("div", { className: "menu-wrap" });
-  const btn = el("button", { className: "at-btn sm", type: "button", "aria-expanded": dbMenu === "export" ? "true" : "false", "aria-haspopup": "menu" }, label);
+  // A download icon (1.3.0): one of the few icons read without a label. On
+  // the list it stands alone, named for screen readers and in its tooltip.
+  const btn = el("button", { className: `at-btn sm${iconOnly ? " at-icon" : ""}`, type: "button", "aria-expanded": dbMenu === "export" ? "true" : "false", "aria-haspopup": "menu", ...(iconOnly ? { "aria-label": label, "data-tip": "Export as Excel, CSV, HTML or JSON" } : {}) }, glyphEl("download", 15), ...(iconOnly ? [] : [label]));
   btn.onclick = (e) => { e.stopPropagation(); dbMenu = dbMenu === "export" ? null : "export"; renderDashboard(); };
   wrap.append(btn);
   if (dbMenu === "export") {
@@ -6018,11 +6091,177 @@ function getStartedCard() {
   const help = el("a", { className: "linkbtn gs-help", href: chrome.runtime.getURL("ui/help.html"), target: "_blank", rel: "noopener" }, "Help & FAQ");
   return el("section", { className: "db-card gs", "aria-label": "Get started" },
     el("div", { className: "gs-head" }, el("b", { className: "gs-title" }, "Get started"),
-      el("span", { className: "gs-count" }, fmt("{done} of {total} done", { done: c.done, total: c.total })), el("span", { className: "gs-sp" }), help, hide),
-    nextRow ? el("ol", { className: "gs-list" }, nextRow) : null, all);
+      el("span", { className: "gs-count" }, fmt("{done} of {total} done", { done: c.done, total: c.total })),
+      el("span", { className: "gs-bar", role: "progressbar", "aria-label": "Steps done", "aria-valuemin": "0", "aria-valuemax": String(c.total), "aria-valuenow": String(c.done) }, el("i", { style: `width:${Math.round((c.done / c.total) * 100)}%` })),
+      nextRow ? el("ol", { className: "gs-list gs-inline" }, nextRow) : el("span", { className: "gs-sp" }), help, hide),
+    all);
 }
 
-function renderDashboard() { withScrollPreserved(renderDashboardImpl); }
+
+/* The Dashboard's summary panels (1.3.0, the approved mockup). Every panel
+ * is a filter: a site, a brand, an engine, a kind of answer or a week picks
+ * the prompts below; the same click again, or the chip's ×, clears it. */
+// Once per session (1.3.0): the first time the summary shows, its numbers
+// count up and its bars grow; after that they just appear. Not on filter
+// changes, which happen many times a day.
+function dbAnimOnce() {
+  if (document.documentElement.getAttribute("data-motion") !== "on") return false;
+  if (!document.getElementById("dashboard")?.classList.contains("active")) return false;
+  try { if (sessionStorage.getItem("cito-db-anim") === "1") return false; sessionStorage.setItem("cito-db-anim", "1"); } catch (_) { return false; }
+  return true;
+}
+function dbCountUp(root) {
+  const nodes = [...root.querySelectorAll(".db-kpi-v")].map((n) => { const m = /^(\d+)(.*)$/.exec(n.textContent); return m ? { n, to: +m[1], rest: m[2] } : null; }).filter(Boolean);
+  if (!nodes.length) return;
+  const t0 = performance.now(), dur = 550, ease = (t) => 1 - Math.pow(1 - t, 3);
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / dur);
+    for (const x of nodes) if (x.n.isConnected) x.n.textContent = `${Math.round(x.to * ease(t))}${x.rest}`;
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function dbDashPanels(v, s, period) {
+  if (!v.list.length && !dbSite && !dbBrand) return null;
+  const anim = dbAnimOnce();
+  const box = el("div", { className: `db-dash${anim ? " db-anim" : ""}`, id: "dbSummary" });
+  if (anim) queueMicrotask(() => dbCountUp(box));
+  // What the summary is filtering by, as chips that undo it.
+  const chips = [];
+  const chip = (label, icon, clear) => {
+    const b = el("button", { className: "db-fchip", type: "button", "aria-label": fmt("Stop filtering by {name}", { name: label }) }, icon, el("span", {}, label), el("span", { className: "db-fchip-x", "aria-hidden": "true" }, "×"));
+    b.onclick = () => { clear(); renderDashboard(); };
+    chips.push(b);
+  };
+  if (dbSite) chip(dbSite, siteIcon(dbSite, 14), () => { dbSite = null; });
+  if (dbBrand) chip(dbBrand, brandIconFrom(dbBrand, [], 14), () => { dbBrand = null; });
+  if (chips.length) box.append(el("div", { className: "db-factive" }, el("span", {}, dbSite && !dbBrand ? "Prompts whose answers cite" : dbBrand && !dbSite ? "Prompts whose answers name" : "Filtered by"), ...chips));
+
+  const grid = el("section", { className: "db-bento", "aria-label": "Summary" });
+  box.append(grid);
+  const tile = (cls, title, more) => {
+    const t = el("article", { className: `db-card db-tile ${cls}` });
+    t.append(el("h3", { className: "db-tile-h" }, title, more || ""));
+    grid.append(t);
+    return t;
+  };
+
+  // Overview: four numbers, the weeks, two sentences.
+  const pl = (PERIODS.find((p) => p.id === period) || PERIODS[5]).label;
+  const t = v.totals;
+  const ov = tile("db-t-overview", el("span", {}, period === "custom" && dbRange ? rangeLabel(dbRange.from, dbRange.to) : pl,
+    t.from ? el("span", { className: "db-tile-sub" }, ` · ${shortDate(t.from)}${t.to && shortDate(t.to) !== shortDate(t.from) ? ` – ${shortDate(t.to)}` : ""}`) : ""));
+  const kp = el("div", { className: "db-kpis" });
+  s.kpis.forEach((k) => {
+    const d = k.delta;
+    const dEl = d == null || d === 0 ? null : el("span", { className: `db-kpi-d ${d > 0 ? "up" : "down"}`, title: "Change from the period before" }, `${d > 0 ? "+" : "−"}${Math.abs(d)}${k.deltaUnit || ""}`);
+    kp.append(el("div", { className: "db-kpi", "data-kpi": k.id },
+      el("span", { className: "db-kpi-v num" }, k.value == null ? "—" : `${k.value}${k.unit || ""}`),
+      el("span", { className: "db-kpi-l" }, k.label, dEl)));
+  });
+  ov.append(kp);
+  // The chart: a bar a day for the shorter periods, a bar a week for 30 days
+  // and all time (the weeks are buttons that pick a week, as before).
+  const days = { today: 0, yesterday: 0, "3d": 3, "7d": 7 }[period];
+  if (days) {
+    const now = Date.now();
+    const series = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const at = now - i * 86400000;
+      series.push({ at, n: v.base.filter((r) => dayDiff(now, r.latestAt) === i).length });
+    }
+    const maxD = Math.max(1, ...series.map((d) => d.n));
+    const bars = el("div", { className: "db-spark days", role: "img", "aria-label": series.map((d) => `${shortDate(d.at)}: ${d.n}`).join(", ") });
+    series.forEach((d, i) => bars.append(el("span", { className: `db-spark-b${i === series.length - 1 ? " now" : ""}`, title: fmt("{n} prompts on {day}", { n: d.n, day: shortDate(d.at) }, "{n} prompt on {day}") },
+      el("i", { style: `height:${d.n ? Math.max(6, Math.round((d.n / maxD) * 100)) : 4}%;animation-delay:${i * 25}ms` }))));
+    ov.append(el("div", { className: "db-spark-wrap" }, bars, el("div", { className: "db-spark-axis" }, el("span", {}, shortDate(series[0].at)), el("span", {}, "Prompts by day"), el("span", {}, "Today"))));
+  } else if (period !== "today" && period !== "yesterday") {
+    const maxW = Math.max(1, ...v.weeks.map((w) => w.n));
+    const weeks = el("div", { className: "db-spark", role: "group", "aria-label": "Prompts by week — pick one to see only that week" });
+    v.weeks.forEach((w, i) => {
+      const on = dbWeek === w.start;
+      const b = el("button", { className: `db-spark-b${on ? " on" : ""}${dbWeek && !on ? " dim" : ""}${i === v.weeks.length - 1 ? " now" : ""}`, type: "button", "aria-pressed": on ? "true" : "false",
+        title: fmt("{n} prompts in the week of {week}", { n: w.n, week: shortDate(w.start) }, "{n} prompt in the week of {week}"), "aria-label": fmt("{week}: {n} prompts", { n: w.n, week: w.label }, "{week}: {n} prompt") },
+        el("i", { style: `height:${w.n ? Math.max(6, Math.round((w.n / maxW) * 100)) : 4}%;animation-delay:${i * 25}ms` }));
+      b.onclick = () => { dbWeek = on ? null : w.start; renderDashboard(); };
+      weeks.append(b);
+    });
+    ov.append(el("div", { className: "db-spark-wrap" }, weeks, el("div", { className: "db-spark-axis" }, el("span", {}, shortDate(v.weeks[0].start)), el("span", {}, "Prompts by week"), el("span", {}, "This week"))));
+  }
+  s.insights.forEach((x) => {
+    if (x.kind === "site") ov.append(el("p", { className: "db-insight" }, siteIcon(x.domain, 18), el("span", {}, x.text)));
+    else {
+      const see = el("button", { className: "db-link", type: "button" }, "See the searches");
+      see.onclick = () => { dbView = "fan"; renderDashboard(); };
+      ov.append(el("p", { className: "db-insight" }, engineIconEl(x.engine), el("span", {}, `${dbEngineLabel(x.engine)} ran ${x.hi} ${x.hi === 1 ? "search" : "searches"} per prompt; ${dbEngineLabel(x.other)} ran ${x.lo}. `, see)));
+    }
+  });
+
+  // A ranked list with a share bar; picking a row filters by it.
+  const rank = (items, { key, label, icon, on, pick, max }) => {
+    const ul = el("ul", { className: "db-rank" });
+    const top = Math.max(1, ...items.map((x) => x.n));
+    items.forEach((x, i) => {
+      const sel = on(x);
+      const b = el("button", { className: `db-rank-row${sel ? " on" : ""}${x.you ? " you" : ""}`, type: "button", "aria-pressed": sel ? "true" : "false", [`data-${key}`]: label(x) },
+        icon(x), el("span", { className: "db-rank-n" }, label(x), x.you ? el("span", { className: "db-you-tag" }, "You") : ""),
+        el("span", { className: "db-rank-c num" }, String(x.n)),
+        el("span", { className: "db-rank-bar", "aria-hidden": "true" }, el("i", { style: `width:${Math.round((x.n / top) * 100)}%;animation-delay:${i * 40}ms` })));
+      b.title = max(x);
+      b.onclick = () => { pick(x, sel); renderDashboard(); };
+      ul.append(el("li", {}, b));
+    });
+    return ul;
+  };
+  const recsOf = v.list.flatMap((r) => Object.values(r.latestByEngine)).map((id) => ALL_RECORDS.find((x) => x.captureId === id)).filter(Boolean);
+  const st = tile("db-t-sites", "Most cited sites", s.siteCount > s.sites.length ? el("span", { className: "db-tile-more" }, fmt("{n} in all", { n: s.siteCount })) : null);
+  if (s.sites.length) st.append(rank(s.sites, { key: "site", label: (x) => x.domain, icon: (x) => siteIcon(x.domain, 18), on: (x) => dbSite === x.domain,
+    pick: (x, sel) => { dbSite = sel ? null : x.domain; dbWeek = null; }, max: (x) => fmt("Cited for {n} of these prompts. Show only those.", { n: x.n }) }));
+  else st.append(el("p", { className: "db-tile-empty" }, "No site was cited for these prompts."));
+  const bt = tile("db-t-brands", "Brands named most", s.brandCount > s.brands.length ? el("span", { className: "db-tile-more" }, fmt("{n} in all", { n: s.brandCount })) : null);
+  if (s.brands.length) bt.append(rank(s.brands, { key: "brand", label: (x) => x.name, icon: (x) => brandIconFrom(x.name, recsOf, 18), on: (x) => !!dbBrand && dbBrand.toLowerCase() === x.name.toLowerCase(),
+    pick: (x, sel) => { dbBrand = sel ? null : x.name; dbWeek = null; }, max: (x) => fmt("Named in {n} of these answers. Show only those.", { n: x.n }) }));
+  else bt.append(el("p", { className: "db-tile-empty" }, "No brand was named in these answers."));
+
+  const et = tile("db-t-engines", "Engines");
+  const only = (id) => ENGINE_ORDER.every((e) => (dbEngines[e] !== false) === (e === id));
+  const topE = Math.max(1, ...s.engines.map((e) => e.n));
+  const eng = el("div", { className: "db-eng" });
+  s.engines.forEach((e, i) => {
+    const sel = only(e.id);
+    const b = el("button", { className: `db-eng-row${sel ? " on" : ""}`, type: "button", "aria-pressed": sel ? "true" : "false", "data-engine": e.id, title: sel ? "Show every engine" : `Show only ${dbEngineLabel(e.id)}` },
+      engineIconEl(e.id), el("span", {}, dbEngineLabel(e.id)),
+      el("span", { className: "db-eng-track", "aria-hidden": "true" }, el("i", { className: `e-${e.id}`, style: `width:${Math.round((e.n / topE) * 100)}%;animation-delay:${i * 40}ms` })),
+      el("span", { className: "db-rank-c num" }, String(e.n)));
+    b.onclick = () => { dbEngines = Object.fromEntries(ENGINE_ORDER.map((x) => [x, sel ? true : x === e.id])); renderDashboard(); };
+    eng.append(b);
+  });
+  et.append(eng);
+
+  const kt = tile("db-t-kinds", "Kinds of answer");
+  const totalK = Math.max(1, s.kinds.reduce((a, k) => a + k.n, 0));
+  kt.append(el("div", { className: "db-kstack", role: "img", "aria-label": s.kinds.map((k) => `${k.label} ${k.n}`).join(", ") },
+    ...s.kinds.map((k) => el("i", { className: `k-${k.id}`, style: `flex:${k.n}`, title: `${k.label}: ${k.n} (${Math.round((k.n / totalK) * 100)}%)` }))));
+  const leg = el("div", { className: "db-klegend" });
+  s.kinds.forEach((k) => {
+    const sel = !!dbKinds[k.id] && Object.values(dbKinds).filter(Boolean).length === 1;
+    const b = el("button", { className: `db-kleg${sel ? " on" : ""}`, type: "button", "aria-pressed": sel ? "true" : "false", "data-kind": k.id },
+      el("span", { className: `db-kdot k-${k.id}` }, glyphEl(AK_GLYPH[k.id], 12)), k.label.split(" ·")[0], el("b", { className: "num" }, String(k.n)));
+    b.onclick = () => { dbKinds = sel ? {} : { [k.id]: true }; renderDashboard(); };
+    leg.append(b);
+  });
+  kt.append(leg);
+  return box;
+}
+
+function renderDashboard() {
+  // Nothing is "new" to a Dashboard that isn't on screen, or on the first
+  // draw after the store loads.
+  if (!document.getElementById("dashboard")?.classList.contains("active")) dbKnownIds = null;
+  withScrollPreserved(renderDashboardImpl);
+  dbRestored = null;
+  dbKnownIds = ALL_RECORDS.length ? new Set(ALL_RECORDS.map((r) => r.captureId)) : null;
+}
 function dbCodeName(kind, code) {
   try { return new Intl.DisplayNames([navigator.language || "en"], { type: kind }).of(code) || code; } catch (_) { return code; }
 }
@@ -6038,7 +6277,10 @@ function renderDashboardImpl() {
   const wrap = el("div", { className: `db ${popup ? "db-popup" : "db-tab"}` });
   root.append(wrap);
   if (dbPending) root.append(dbToast());
-  const gs = getStartedCard();
+  // Not in the popup (1.3.0, asked: "I don't want to show them get started
+  // ... even for the first time users in the pop-up"): the popup is for
+  // getting back to a prompt. The full tab and About keep it.
+  const gs = popup ? null : getStartedCard();
   if (gs) wrap.append(gs);
   if (!all.length) {
     currentFilteredRecs = [];
@@ -6046,9 +6288,8 @@ function renderDashboardImpl() {
     return;
   }
   const period = dbPeriod || dbDefaultPeriod(all, popup);
-  const v = historyView(all, { query: dbQuery, scope: dbScope, engines: dbEngines, period, from: dbRange && dbRange.from, to: dbRange && dbRange.to, kinds: dbKinds, week: dbWeek, repeat: dbRepeat, campaigns: dbCampaigns, sort: dbSort, lang: dbLang, market: dbMarket }, { now: Date.now(), answerHits: dbAnswerHits });
+  const v = historyView(all, { query: dbQuery, scope: dbScope, engines: dbEngines, period, from: dbRange && dbRange.from, to: dbRange && dbRange.to, kinds: dbKinds, week: dbWeek, repeat: dbRepeat, campaigns: dbCampaigns, sort: dbSort, lang: dbLang, market: dbMarket, site: dbSite, brand: dbBrand }, { now: Date.now(), answerHits: dbAnswerHits });
   currentFilteredRecs = v.list.flatMap((r) => r.captureIds).map((id) => ALL_RECORDS.find((x) => x.captureId === id)).filter(Boolean);
-  const periodPhrase = period === "custom" ? (dbRange ? `in ${rangeLabel(dbRange.from, dbRange.to)}` : "between the dates you picked") : (PERIODS.find((p) => p.id === period) || PERIODS[5]).phrase;
 
   /* --- search --- */
   const search = el("div", { className: "db-search" });
@@ -6076,8 +6317,14 @@ function renderDashboardImpl() {
   // started 60–70% down the page. In the tab they're one row now: the search,
   // and a Filters button that opens the filters and counts the ones on.
   let fpanel = null;
-  if (popup) top.append(search);
-  else {
+  // The popup leads with the prompts (1.3.0, asked: "I would like to just go
+  // to a previous chat"): one row, the search, the period and a Filters
+  // button; the engines, campaigns and kinds open from it.
+  let popRow = null;
+  if (popup) {
+    popRow = el("div", { className: "db-toprow db-poprow" }, search);
+    top.append(popRow);
+  } else {
     const on = [
       ["prompts", "answers", "fan"].some((k) => !dbScope[k]),
       ENGINE_ORDER.some((id) => dbEngines[id] === false),
@@ -6088,7 +6335,20 @@ function renderDashboardImpl() {
     const fbtn = el("button", { type: "button", className: `db-fbtn${on ? " on" : ""}`, id: "dbFiltersBtn", "aria-expanded": String(dbFiltersOpen), "aria-controls": "dbFilters", "data-tip": "Where to look, which engines, when, and what to show" },
       glyphEl("filter", 14), "Filters", on ? el("span", { className: "db-n" }, String(on)) : "");
     fbtn.onclick = () => { dbFiltersOpen = !dbFiltersOpen; renderDashboard(); };
-    top.append(el("div", { className: "db-toprow" }, search, fbtn));
+    // The common periods sit beside the search (1.3.0); the Filters panel
+    // keeps every period, the custom dates included.
+    const quick = el("div", { className: "db-qseg", role: "group", "aria-label": "Period" });
+    [["today", "Today"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]].forEach(([id, l]) => {
+      const b = el("button", { className: `db-qseg-btn${period === id ? " on" : ""}`, type: "button", "aria-pressed": period === id ? "true" : "false", "data-period": id }, l);
+      b.onclick = () => { dbPeriod = id; dbWeek = null; renderDashboard(); };
+      quick.append(b);
+    });
+    // The summary panels can be put away (1.3.0); the choice is kept in this browser.
+    const sumOn = dbSummaryOn();
+    const sbtn = el("button", { type: "button", className: `db-fbtn db-sumbtn${sumOn ? " on" : ""}`, id: "dbSummaryBtn", "aria-expanded": String(sumOn), "aria-controls": "dbSummary", "data-tip": sumOn ? "Hide the summary: numbers, sites, brands, engines" : "Show the summary: numbers, sites, brands, engines" },
+      glyphEl("chart", 14), "Summary");
+    sbtn.onclick = () => { try { localStorage.setItem(DB_SUMMARY_KEY, sumOn ? "off" : "on"); } catch (_) { /* this view only */ } dbSummaryMem = !sumOn; renderDashboard(); };
+    top.append(el("div", { className: "db-toprow" }, search, quick, sbtn, fbtn));
     fpanel = el("div", { className: "db-fpanel", id: "dbFilters", hidden: !dbFiltersOpen });
     top.append(fpanel);
   }
@@ -6118,7 +6378,13 @@ function renderDashboardImpl() {
     const sel = el("select", { className: "db-select", "aria-label": "When" });
     PERIODS.forEach((p) => { const o = el("option", { value: p.id }, p.id === "custom" && period === "custom" && dbRange ? rangeLabel(dbRange.from, dbRange.to) : p.label); if (p.id === period) o.selected = true; sel.append(o); });
     sel.onchange = () => setPeriod(sel.value);
-    row.append(sel);
+    const onN = [ENGINE_ORDER.some((id) => dbEngines[id] === false), dbCampaigns !== "group", Object.values(dbKinds || {}).some(Boolean)].filter(Boolean).length;
+    const fb = el("button", { type: "button", className: `db-fbtn db-fbtn-icon${onN ? " on" : ""}`, id: "dbFiltersBtn", "aria-expanded": String(dbFiltersOpen), "aria-controls": "dbFilters", "aria-label": onN ? `Filters, ${onN} on` : "Filters", title: "Engines, campaigns and kinds of answer" },
+      glyphEl("filter", 15), onN ? el("span", { className: "db-n" }, String(onN)) : "");
+    fb.onclick = () => { dbFiltersOpen = !dbFiltersOpen; renderDashboard(); };
+    popRow.append(sel, fb);
+    const pop = el("div", { className: "db-fpanel db-popfilters", id: "dbFilters", hidden: !dbFiltersOpen });
+    top.append(pop);
     const eng = el("span", { className: "db-engine-toggles" });
     ENGINE_ORDER.forEach((id) => {
       const on = dbEngines[id] !== false;
@@ -6131,7 +6397,7 @@ function renderDashboardImpl() {
     [["group", "Campaigns grouped"], ["hide", "Without campaigns"], ["only", "Campaigns only"]].forEach(([v, l]) => { const o = el("option", { value: v }, l); if (v === dbCampaigns) o.selected = true; camp.append(o); });
     camp.onchange = () => setDbCampaigns(camp.value);
     row.append(camp);
-    top.append(row);
+    pop.append(row);
     if (period === "custom") top.append(rangeBox());
     const kinds = el("div", { className: "db-kindchips", role: "group", "aria-label": "Type of answer" });
     KINDS.forEach((k) => {
@@ -6140,7 +6406,7 @@ function renderDashboardImpl() {
       const c = dbChip([glyphEl(AK_GLYPH[k.id], 13), `${k.label.split(" ·")[0]} · ${n}`], on, () => { dbKinds = { ...dbKinds, [k.id]: !on }; renderDashboard(); }, { cls: `k-${k.id}${n ? "" : " zero"}` });
       kinds.append(c);
     });
-    top.append(kinds);
+    pop.append(kinds);
   } else {
     // 0.68.1, reported as "a mess": the filters are labelled rows, a label
     // column on the left and each row's controls beside it, instead of one
@@ -6185,31 +6451,19 @@ function renderDashboardImpl() {
     top.append(rr);
   }
 
-  /* --- summary: how many, when, what kind --- */
-  const maxW = Math.max(1, ...v.weeks.map((w) => w.n));
-  const bars = el("div", { className: "db-weeks", role: "group", "aria-label": "Prompts by week — pick one to see only that week" });
-  v.weeks.forEach((w) => {
-    const on = dbWeek === w.start;
-    const b = el("button", { className: `db-week${on ? " on" : ""}${dbWeek && !on ? " dim" : ""}`, type: "button", "aria-pressed": on ? "true" : "false",
-      title: fmt("{n} prompts in the week of {week}", { n: w.n, week: shortDate(w.start) }, "{n} prompt in the week of {week}"), "aria-label": fmt("{week}: {n} prompts", { n: w.n, week: w.label }, "{week}: {n} prompt") });
-    if (!popup) b.append(el("span", { className: "db-week-n" }, w.n ? String(w.n) : ""));
-    b.append(el("span", { className: "db-week-bar", style: `height:${Math.max(w.n ? 2 : 0, Math.round((w.n / maxW) * (popup ? 30 : 26)))}px` }));
-    if (!popup) b.append(el("span", { className: "db-week-l" }, w.label));
-    b.onclick = () => { dbWeek = on ? null : w.start; renderDashboard(); };
-    bars.append(b);
-  });
-  const t = v.totals;
-  // "1 prompt", not "1 prompts" (1.0.0).
-  const totalLabel = dbQuery ? `match “${dbQuery.trim()}” ${periodPhrase}` : `${t.prompts === 1 ? "prompt" : "prompts"} captured ${periodPhrase}`;
-  const span = t.from ? `from ${shortDate(t.from)} to ${dayDiff(Date.now(), t.to) === 0 ? "today" : shortDate(t.to)}` : "nothing here yet";
-  if (popup) {
-    const sum = el("section", { className: "db-card db-summary", "aria-label": "Summary" },
-      el("div", { className: "db-total-line" }, el("b", {}, String(t.prompts)), ` ${totalLabel}`,
-        el("span", { className: "db-muted" }, ` · ${t.answers} answer${t.answers === 1 ? "" : "s"}${t.kindLine ? ` · ${t.kindLine}` : ""}`)),
-      bars);
-    wrap.append(sum);
+  /* --- summary --- 1.3.0: the popup's summary card (count, weeks) is gone:
+     the list's own tab says how many, and the prompts come first. */
+  // 1.0.10 removed the full tab's summary strip; 1.3.0 brings back a summary
+  // the owner approved as a mockup: the numbers, the weeks, the sites, brands,
+  // engines and kinds of answer, each one a filter for the list below.
+  if (!popup) {
+    const span = PERIOD_SPAN[period];
+    const prev = span && !dbWeek
+      ? historyView(all, { query: dbQuery, scope: dbScope, engines: dbEngines, period, kinds: dbKinds, repeat: dbRepeat, campaigns: dbCampaigns, lang: dbLang, market: dbMarket, site: dbSite, brand: dbBrand }, { now: Date.now() - span * 86400000, answerHits: dbAnswerHits }).list
+      : null;
+    const dash = dbSummaryOn() ? dbDashPanels(v, dashSummary(v.list, prev), period) : null;
+    if (dash) wrap.append(dash);
   }
-  // 1.0.10: the full tab's summary strip (count, weeks, kinds) is gone, as the owner asked.
 
   /* --- the list --- */
   const list = el("section", { className: "db-card db-list", "aria-label": "Your prompts" });
@@ -6243,7 +6497,7 @@ function renderDashboardImpl() {
     [["newest", "Newest first"], ["asked", "Asked most often"], ["engines", "Most engines"]].forEach(([k, l]) => { const o = el("option", { value: k }, l); if (k === dbSort) o.selected = true; sort.append(o); });
     sort.onchange = () => { dbSort = sort.value; renderDashboard(); };
     head.append(el("span", { className: "db-spacer" }), el("label", { className: "db-sort" }, el("span", { className: "db-label" }, "Sort"), sort));
-    if (!dbSelected.size) head.append(dbExportMenu(v.list, "Export"));
+    if (!dbSelected.size) head.append(dbExportMenu(v.list, "Export", { iconOnly: true }));
   }
   list.append(head);
 
@@ -6257,12 +6511,14 @@ function renderDashboardImpl() {
     side.disabled = !one;
     // After openCapture() has finished: it resets Analyze's view state.
     side.onclick = async () => { await openCapture(selRows[0].latestId); atCompare = true; renderAnalyze(); };
-    const rm = el("button", { className: "at-btn sm danger", type: "button" }, "Remove");
+    const rm = el("button", { className: "at-btn sm danger", type: "button" }, glyphEl("trash", 15), "Remove");
     rm.onclick = () => dbRemove(selRows);
     const x = el("button", { className: "db-clear", type: "button", title: "Clear the selection", "aria-label": "Clear the selection" }, "×");
     x.onclick = () => { dbSelected.clear(); renderDashboard(); };
     bar.append(el("b", {}, `${selRows.length} selected`), side, dbCampaignMenu(selRows), dbExportMenu(selRows, "Export"), rm, el("span", { className: "db-spacer" }), x);
-    list.append(bar);
+    // Drawn after the rows (1.3.0) and held at the bottom of the window while
+    // the list scrolls, so it is at hand wherever the ticked rows are.
+    queueMicrotask(() => list.append(bar));
   }
 
   if (dbView === "fan") {
@@ -6344,7 +6600,11 @@ function renderDashboardImpl() {
 function dbToast() {
   const undo = el("button", { className: "db-link", type: "button" }, "Undo");
   undo.onclick = dbUndoRemoval;
-  return el("div", { className: "db-toast", role: "status" }, dbPending.n === 1 ? "Removed from your history." : `${dbPending.n} prompts removed from your history.`, undo);
+  // A line along the bottom drains over the 7 seconds there are to undo
+  // (1.3.0). Started from the time already gone, so a redraw doesn't reset it.
+  const gone = Math.max(0, Date.now() - (dbPending.at || Date.now()));
+  const bar = el("i", { className: "db-toast-bar", "aria-hidden": "true", style: `animation-delay:-${gone}ms` });
+  return el("div", { className: "db-toast", role: "status" }, dbPending.n === 1 ? "Removed from your history." : `${dbPending.n} prompts removed from your history.`, undo, bar);
 }
 
 // One open menu at a time; a click anywhere else closes it.
@@ -7195,8 +7455,8 @@ function renderCampaignResults(profile) {
   if (cbProfileId !== profile.id) {
     cbProfileId = profile.id; cbRun = null; cbViewAs = null; cbTags = []; cbFocus = "mentions";
     cbPromptFilter = "all"; cbOpenPrompts = new Set(); cbDetail = null;
-    resetCampaignViewState();
-    resetCampaignDash();
+    if (cviewMod) cviewMod.resetCampaignViewState();
+    if (cdashMod) cdashMod.resetCampaignDash();
   }
   const box = el("section", { className: "campaign-results", id: "campaignResults", "aria-labelledby": "campaignResultsH" });
   box.append(el("div", { className: "card" }, el("div", { className: "card-header" }, el("h3", { id: "campaignResultsH" }, "Results")), el("div", { className: "muted small" }, "Loading results…")));
@@ -7239,6 +7499,7 @@ async function renderCampaignDashView(box, profile) {
   const host = el("div", { className: "cdash-wrap" });
   box.textContent = "";
   box.append(host);
+  const { renderCampaignDash, rememberDash } = await loadCampaignDash();
   const r = await renderCampaignDash(host, profile, {
     send, toast: showToast,
     // A prompt or page opens Analyze: the dashboard's place is written down first (page, switch, filters, open rows, popup, pager, scroll).
@@ -7465,6 +7726,7 @@ async function renderCampaignBoard(box, profile) {
     label: `Run ${runsAscAll.findIndex((y) => y.id === x.id) + 1} · ${new Date(x.startedAt).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })}${(x.engines || []).length ? ` · ${x.engines.map(atEngineLabel).join(", ")}` : ""}`,
   }));
   if ((r.runs || []).some((x) => x.hasAnswers)) gsMark("results"); // Get started (1.0.0)
+  const { renderCampaignView } = await loadCampaignView();
   renderCampaignView(box, r.view, {
     el, engineIcon: engineIconEl, openCapture, realOwn: r.ownBrand,
     // At the foot of the sections menu, so the board starts right under the header.
@@ -9260,7 +9522,7 @@ function openCampaignDetails(profile, { edit, exp, shareBtn, del } = {}) {
     el("div", { className: "cpd-head" }, el("h3", { id: "cpdH" }, profile.name || "Campaign"), el("button", { className: "cpd-x", type: "button", "aria-label": "Close campaign details" }, "×")),
     sec("Last run",
       el("p", { className: "cpd-p" }, profile.lastRunAt ? new Date(profile.lastRunAt).toLocaleString(dateLocale(), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Not run yet"),
-      runsLink && runsLink.textContent ? el("button", { className: "linkbtn", type: "button", onclick: () => { close(); openDashPage("runs"); } }, runsLink.textContent) : null,
+      runsLink && runsLink.textContent ? el("button", { className: "linkbtn", type: "button", onclick: () => { close(); loadCampaignDash().then((m) => m.openDashPage("runs")); } }, runsLink.textContent) : null,
       missingNote && !missingNote.hidden ? el("p", { className: "cpd-warn" }, missingNote.querySelector("b")?.textContent || "Some answers are missing from the last run.") : null),
     sec("Set up",
       line("Brand", [brand.name, brand.url ? String(brand.url).replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : ""].filter(Boolean).join(" · ")),
@@ -9302,7 +9564,7 @@ function renderCampaignHead(profile) {
   // How the last run went, one click from the top: opens Runs & setup changes (1.0.8, approved mockup).
   const lastRunLink = el("button", { type: "button", className: "linkbtn cp-runs-link", id: "cpRunsLink" });
   const lastRunBit = el("span", { className: "cp-meta-item cp-meta-runs", hidden: true }, lastRunLink);
-  lastRunLink.onclick = () => openDashPage("runs");
+  lastRunLink.onclick = () => loadCampaignDash().then((m) => m.openDashPage("runs"));
   if (profile.lastRunAt && !inPopup()) send({ type: "geo-run-list", profileId: profile.id }).then((r) => {
     const last = r && r.ok ? (r.runs || [])[0] : null;
     if (!last || last.status === "running") return;
@@ -9853,9 +10115,25 @@ function sessionChip(rec) {
 function paintCaptureToggle(paused) {
   const b = document.getElementById("capToggle");
   if (!b) return;
+  // Three soft pulses of the dot when the state changes (1.3.0), never on
+  // the first paint and never looping.
+  const was = b.getAttribute("aria-checked");
+  if (b.dataset.painted && was !== String(!paused)) {
+    b.classList.remove("cap-pulse");
+    void b.offsetWidth;
+    b.classList.add("cap-pulse");
+    clearTimeout(b._pulseT);
+    b._pulseT = setTimeout(() => b.classList.remove("cap-pulse"), 4400);
+  }
+  b.dataset.painted = "1";
   b.setAttribute("aria-checked", String(!paused));
   b.classList.toggle("paused", !!paused);
   b.querySelector(".cap-label").textContent = tr(paused ? "Paused" : "Capturing");
+  // What a click does, beside the state (drawn from the attribute, so the
+  // switch's text stays the state alone).
+  const act = b.querySelector(".sb-act");
+  if (act) act.dataset.act = tr(paused ? "Resume" : "Pause");
+  document.getElementById("appStatus")?.classList.toggle("paused", !!paused);
   b.title = tr(paused
     ? "Capture is paused: nothing from ChatGPT, Gemini, Perplexity, Grok, Google AI Mode or Google AI Overviews is being kept. A campaign run still records its own tabs. Click to capture again."
     : "Capturing your engine chats. Click to pause.");
@@ -10138,7 +10416,7 @@ async function buildDiagnosticReport() {
 }
 
 /*
- * Report a problem with THIS capture — the 💬 in the Analyze top bar.
+ * Report a problem with THIS capture — the flag in the Analyze top bar.
  *
  * Where to send it. Set FEEDBACK_TO to the address you want reports at
  * BEFORE building a public release: with it set the dialog offers "Open email
@@ -10541,7 +10819,7 @@ function renderLoaderStatus(s) {
   if (!s.running) {
     // A dashboard request sent while the run was going must not be reused
     // for the finished run's page (ISM-03).
-    if (loaderWasRunning) forgetCampaignDashRequest();
+    if (loaderWasRunning && cdashMod) cdashMod.forgetCampaignDashRequest();
     if (loaderWasRunning) {
       // Only shown when THIS popup instance actually watched the run go
       // running -> finished live — a nice-to-have flourish, not the primary
@@ -10566,40 +10844,39 @@ function renderLoaderStatus(s) {
   }
   loaderWasRunning = true;
 
-  const state = cpLive.paused ? "Paused" : "Running";
-  const summary = el("div", { className: "loader-summary" },
-    el("b", {}, state), ` — ${s.done}/${s.total} done`,
-    s.activeMs ? el("span", { className: "muted loader-active" }, ` · running ${fmtDuration(s.activeMs)}`) : "",
-    s.errors ? el("span", { className: "loader-errcount" }, ` · ${s.errors} failed`) : "",
-    s.etaMs != null ? el("span", { className: "muted" }, ` · ~${fmtDuration(s.etaMs)} remaining`) : (s.paused ? "" : el("span", { className: "muted" }, " · estimating time remaining…")));
-  // Full tab (1.0.8, approved mockup): one line in the campaign bar, a bar
-  // and each engine's count; the rest under "Details".
-  const sink = inPopup() ? box : el("details", { className: "loader-more" }, el("summary", {}, "Details: each engine's prompts"));
-  if (!inPopup()) {
-    sink.open = moreOpen;
-    const pct = s.total ? Math.round(((s.done || 0) + (s.errors || 0)) * 100 / s.total) : 0;
-    summary.prepend(el("span", { className: "loader-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": "Run progress" }, el("span", { style: `width:${pct}%` })));
-    summary.append(el("span", { className: "loader-engines" }, ...Object.entries(s.platStats || {}).map(([plat, ps]) =>
-      el("span", { className: `loader-eng${ps.paused ? " paused" : ""}` }, `${ENGINES.find((e) => e.id === plat)?.label || plat} ${ps.done}/${ps.total}`))));
-    summary.classList.add("loader-line");
-    // Another campaign's run, seen from this one's page: say whose.
-    const runP = s.profileId && GEO_PROFILES.find((x) => x.id === s.profileId);
-    if (runP && geoActive() && runP.id !== geoActive().id) summary.append(el("span", { className: "loader-whose" }, fmt("for “{name}”", { name: runP.name || "another campaign" })));
-  }
-  box.append(summary);
-
-  /* When to come back.
+  /* The run (1.3.0, round 3, owner approved "variant A, focus line").
    *
-   * Reported: "I don't get to know when all the prompts will finish running."
-   * A duration alone ("~2h 40m remaining") still leaves the user doing
-   * arithmetic against a wall clock to answer the question they actually
-   * have. This states the finishing time outright, and names the day when it
-   * is not today — a thousand-prompt run genuinely can land tomorrow, and
-   * "4:15" with no date would be read as four hours from now, not sixteen.
-   *
-   * Only shown while actually running: a paused run's finish time is a
-   * function of when the user resumes, so any figure here would be a lie.
-   */
+   * Reported: the numbers across engines were "cluttered, not structured,
+   * no flow". It now reads as one story, top to bottom:
+   *   1. how far: "11 of 28 answers", the one big figure;
+   *   2. when it ends: "Done around 3:14 PM · about 18 min left";
+   *   3. a thin line with one segment per tag, sized by its prompts, so
+   *      "Camera · 1 of 6" reads without a grid of numbers;
+   *   4. the prompts scrolling past like lyrics: finished ones fade above, the
+   *      one being asked sits in focus with each engine's state under it, the
+   *      next ones wait below. When an answer lands the list glides up a line.
+   * Every prompt and engine is still listed, folded under "See all prompts".
+   * Engines run at their own pace, so each line ends with the engines' marks:
+   * solid when answered, a turning ring while asked, faint while waiting. */
+  const plats = Object.keys(s.platStats || {});
+  const runP = s.profileId && GEO_PROFILES.find((x) => x.id === s.profileId);
+  const ours = !!(runP && geoActive() && runP.id === geoActive().id);
+  const rows = lrRows(s);
+  const groups = lrGroups(rows, ours);
+  const settledAt = (i) => plats.every((p) => ["done", "failed"].includes(rows[i].st[p] || "done"));
+  let fi = rows.findIndex((_, i) => !settledAt(i));
+  if (fi < 0) fi = Math.max(0, rows.length - 1);
+  const held = !!(s.userPaused !== undefined ? s.userPaused : s.paused);
+  const run = el("div", { className: `lr${held ? " paused" : ""}` });
+  const stateRow = el("div", { className: `lr-state${held ? " paused" : ""}` }, el("span", { className: "lr-dot", "aria-hidden": "true" }), tr(held ? "Paused" : "Running"));
+  // Another campaign's run, seen from this one's page: say whose.
+  if (runP && !ours) stateRow.append(el("span", { className: "loader-whose" }, fmt("for “{name}”", { name: runP.name || "another campaign" })));
+  const big = el("div", { className: "lr-big" }, String(s.done || 0), el("span", {}, " " + fmt("of {n} answers", { n: s.total })));
+  const head = el("div", { className: "lr-head loader-summary" }, stateRow, big);
+  /* When to come back: the clock time, with the day when it isn't today (a
+   * thousand-prompt run can land tomorrow). Only while running: a paused
+   * run's finish depends on when the user resumes, so any figure would lie. */
+  const missed = s.errors ? el("b", { className: "lr-missed" }, fmt("{n} missed", { n: s.errors })) : null;
   if (!s.paused && s.etaAt) {
     const finish = new Date(s.etaAt);
     const now = new Date();
@@ -10607,15 +10884,84 @@ function renderLoaderStatus(s) {
     const tomorrow = new Date(now.getTime() + 86400000).toDateString() === finish.toDateString();
     const clock = finish.toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" });
     const when = sameDay ? clock
-      : tomorrow ? `${clock} tomorrow`
-      : `${clock} on ${finish.toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short" })}`;
-    box.append(el("div", { className: "loader-finish" }, // in view: "when do I come back" (1.0.8)
-      el("span", { className: "loader-finish-icon" }, "🕒"),
-      el("span", {}, "Expected to finish around "), el("b", {}, when),
-      el("div", { className: "muted small" },
-        "Based on how fast this run's prompts have actually been finishing, failed ones and pauses included. You can close this panel — the run keeps going, and you'll get a notification when it's done.")));
+      : tomorrow ? fmt("{time} tomorrow", { time: clock })
+      : fmt("{time} on {day}", { time: clock, day: finish.toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short" }) });
+    head.append(el("div", { className: "lr-sub loader-finish" },
+      el("span", {}, tr("Expected to finish around"), " ", el("b", {}, when)),
+      s.etaMs != null ? el("span", { className: "lr-left" }, " · " + fmt("about {t} left", { t: fmtDuration(s.etaMs) })) : "",
+      missed ? el("span", {}, " · ", missed) : "",
+      el("div", { className: "lr-note" }, tr("You can close this. The run keeps going, and you'll get a notification when it's done."))));
+  } else {
+    head.append(el("div", { className: "lr-sub" },
+      held ? tr("Nothing is asked until you press Resume.") : s.paused ? tr("Waiting for an engine's limit to clear.") : tr("Estimating when it will finish…"),
+      missed ? el("span", {}, " · ", missed) : ""));
   }
+  run.append(head);
 
+  // The line: one segment per tag (or one bar), filled as its prompts settle.
+  const pct = s.total ? Math.round(((s.done || 0) + (s.errors || 0)) * 100 / s.total) : 0;
+  const segl = el("div", { className: "lr-segl", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": tr("Run progress") });
+  const segn = el("div", { className: "lr-segn" });
+  for (const g of groups) {
+    const n = g.idx.length * Math.max(1, plats.length);
+    const d = g.idx.reduce((t, i) => t + plats.filter((p) => ["done", "failed"].includes(rows[i].st[p])).length, 0);
+    segl.append(el("div", { style: `flex:${n}` }, el("i", { style: `transform:scaleX(${n ? d / n : 0})` })));
+    if (g.name != null) {
+      const pd = g.idx.filter(settledAt).length;
+      const cur = g.idx.includes(fi) && pd < g.idx.length;
+      segn.append(el("div", { style: `flex:${n}`, className: pd === g.idx.length ? "dn" : cur ? "cur" : "", title: g.name },
+        g.name, cur ? ` · ${fmt("{d} of {n}", { d: pd, n: g.idx.length })}` : ""));
+    }
+  }
+  run.append(el("div", { className: "lr-seg" }, segl, groups.some((g) => g.name != null) ? segn : ""));
+
+  // The flow: two finished lines above, the one in focus, the next ones below.
+  const popup = inPopup();
+  const from = Math.max(0, fi - (popup ? 0 : 2)), to = Math.min(rows.length, fi + (popup ? 2 : 4));
+  const flow = el("div", { className: "lr-flow" });
+  const inner = el("div", { className: "lr-flin" });
+  for (let i = from; i < to; i++) {
+    const r = rows[i];
+    const g = groups.find((x) => x.idx[0] === i && x.name != null);
+    if (g && !popup) inner.append(el("div", { className: "lr-tag", style: `color:var(--hue-${groups.indexOf(g) % 6})` }, g.name));
+    const focus = i === fi && !settledAt(i);
+    const miss = plats.filter((p) => r.st[p] === "failed");
+    const cls = focus ? "focus" : settledAt(i) ? "done" : i - fi <= 2 ? "next" : "far";
+    const line = el("div", { className: `lr-line ${cls}${miss.length ? " miss" : ""}` });
+    const wrap = el("div", { className: "lr-wrap" }, el("div", { className: "lr-t", title: r.text }, popup && i !== fi ? fmt("Next: {prompt}", { prompt: r.text }) : r.text));
+    if (focus) {
+      const now = el("div", { className: "lr-now" });
+      for (const p of plats) {
+        const ps = s.platStats[p] || {};
+        const st = r.st[p];
+        const leg = (ps.legs || []).find((l) => l.current && l.current.trim() === r.text.trim());
+        let say;
+        if (st === "done") say = tr("answered");
+        else if (st === "failed") say = el("em", {}, tr("didn't answer"));
+        else if (ps.paused) say = ps.cooldownUntil && ps.cooldownUntil > Date.now() ? fmt("paused for its limit, back in {t}", { t: fmtDuration(ps.cooldownUntil - Date.now()) }) : tr("paused");
+        else if (st === "running" && !held) say = leg && leg.elapsedMs != null ? fmt("asking… {t}", { t: fmtDuration(leg.elapsedMs) }) : tr("asking…");
+        else say = tr("waiting");
+        now.append(el("span", {}, lrMark(p, st, ps), `${ENGINES.find((e) => e.id === p)?.label || p} `, say));
+      }
+      wrap.append(now);
+    }
+    line.append(wrap);
+    if (!focus && miss.length && !popup) line.append(el("span", { className: "lr-ms" }, fmt("{engines} didn't answer", { engines: miss.map((p) => ENGINES.find((e) => e.id === p)?.label || p).join(", ") })));
+    if (!focus) line.append(el("span", { className: "lr-pips" }, ...plats.map((p) => lrMark(p, r.st[p], s.platStats[p]))));
+    if (miss.length) line.title = miss.map((p) => `${ENGINES.find((e) => e.id === p)?.label || p}: ${(s.platStats[p].prompts || []).find((x) => x.text === r.text)?.reason || tr("no answer")}`).join("\n");
+    inner.append(line);
+  }
+  flow.append(inner);
+  run.append(flow);
+  // Glide up by the lines that finished since the last poll (not on the
+  // first draw, never with motion off).
+  const moved = lrLast.runId === s.runId && lrLast.fi != null && fi > lrLast.fi && fi - lrLast.fi <= 3;
+  if (moved && document.documentElement.dataset.motion === "on") {
+    inner.style.transform = `translateY(${(fi - lrLast.fi) * 42}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { inner.style.transition = "transform .55s cubic-bezier(.22,1,.36,1)"; inner.style.transform = ""; }));
+  }
+  lrLast = { runId: s.runId, fi };
+  box.append(run);
   /* Why it's paused, when it wasn't the user who paused it.
    *
    * Two things now pause a run on their own: the engine reporting a usage
@@ -10676,75 +11022,64 @@ function renderLoaderStatus(s) {
     }
   }
 
-  const kpis = el("div", { className: "geo-kpis loader-kpis" });
-  for (const [plat, ps] of Object.entries(s.platStats || {})) {
-    const label = ENGINES.find((e) => e.id === plat)?.label || plat;
-    const sub = [];
-    if (ps.failed) sub.push(`${ps.failed} failed`);
-    // One "now:" line per concurrent tab. With CONCURRENT_TABS_PER_ENGINE
-    // running (src/lib/pacing.js) a platform can have more than one prompt
-    // in flight at once, and showing only the first would make a run that is
-    // genuinely working two prompts at a time read as stuck on one — the
-    // legs array is what makes the second tab's progress visible at all.
-    // `ps.legs` is guarded rather than assumed: a status object built by
-    // hand (older persisted shape, or a test fixture) may not carry it.
-    const activeLegs = (ps.legs || []).filter((l) => l.current);
-    if (activeLegs.length) {
-      for (const l of activeLegs) {
-        // The real time this prompt has taken so far (0.79.0), and past its
-        // limit it says so instead of freezing at "1m 30s/1m 30s".
-        const elapsed = l.elapsedMs == null ? ""
-          : l.elapsedMs > l.turnTimeoutMs ? `${fmtDuration(l.elapsedMs)}, past its ${fmtDuration(l.turnTimeoutMs)} limit`
-          : `${fmtDuration(l.elapsedMs)} of ${fmtDuration(l.turnTimeoutMs)}`;
-        const tag = activeLegs.length > 1 ? `tab ${l.tab}: ` : "";
-        // Paused by you (1.0.7, live test): the tab holds its next prompt,
-        // unsent, and the clock read as if it were being asked.
-        const held = s.userPaused !== undefined ? s.userPaused : s.paused;
-        if (held) { sub.push(`${tag}next: "${l.current.slice(0, 28)}${l.current.length > 28 ? "…" : ""}"`); continue; }
-        sub.push(`${tag}"${l.current.slice(0, 28)}${l.current.length > 28 ? "…" : ""}"${elapsed ? ` (${elapsed})` : ""}`);
-      }
-    } else if (ps.done >= ps.total) {
-      sub.push("done");
+  // Every prompt on every engine, folded: by tag when there are tags.
+  const sink = el("details", { className: "loader-more lr-all" }, el("summary", {}, groups.some((g) => g.name != null)
+    ? fmt("See all {n} prompts, by tag", { n: rows.length }) : fmt("See all {n} prompts", { n: rows.length })));
+  sink.open = moreOpen;
+  const all = el("div", { className: "loader-prompt-rows lr-ledger" });
+  all.dataset.plat = "all";
+  groups.forEach((g, gi) => {
+    if (g.name != null) {
+      const pd = g.idx.filter(settledAt).length;
+      all.append(el("div", { className: "lr-ch" }, el("b", { style: `color:var(--hue-${gi % 6})` }, g.name), el("span", {}, fmt("{d} of {n}", { d: pd, n: g.idx.length }))));
     }
-    // A rate limit now pauses only the engine that hit it (see
-    // loader-rate-limited in background.js) — this tile is where that
-    // becomes visible per engine, since the KPI row is the only place
-    // showing each platform on its own rather than the run as a whole.
-    if (ps.paused) sub.unshift(ps.cooldownUntil && ps.cooldownUntil > Date.now() ? `⏸ limit: resumes in ${fmtDuration(ps.cooldownUntil - Date.now())}` : "⏸ paused");
-    kpis.append(el("div", { className: `geo-kpi${ps.paused ? " geo-kpi-paused" : ""}` },
-      el("div", { className: "k-label" }, label),
-      el("div", { className: "k-value" }, `${ps.done}/${ps.total}`),
-      el("div", { className: "k-sub muted" }, sub.join(" · "))));
-  }
-  sink.append(kpis);
+    for (const i of g.idx) {
+      const r = rows[i];
+      const row = el("div", { className: `lr-row loader-prompt-row${i === fi && !settledAt(i) ? " cur" : settledAt(i) ? " dn" : ""}` },
+        el("span", { className: "lr-t" }, r.text), el("span", { className: "lr-pips" }, ...plats.map((p) => lrMark(p, r.st[p], s.platStats[p]))));
+      all.append(row);
+    }
+  });
+  sink.append(all);
+  box.append(sink);
+  const y = listScroll.all;
+  if (y) all.scrollTop = y;
+}
 
-  // Per-prompt breakdown, one list per engine, so "which prompt ran on
-  // which LLM, and which is still pending" is directly visible instead of
-  // needing to infer it from a single aggregate count.
-  const lists = el("div", { className: "loader-prompt-lists" });
-  for (const [plat, ps] of Object.entries(s.platStats || {})) {
-    const label = ENGINES.find((e) => e.id === plat)?.label || plat;
-    const list = el("div", { className: "loader-prompt-list" });
-    list.append(el("div", { className: "loader-prompt-list-head" }, label));
-    const rows = el("div", { className: "loader-prompt-rows" });
-    rows.dataset.plat = plat;
-    (ps.prompts || []).forEach((p, i) => {
-      const row = el("div", { className: `loader-prompt-row status-${p.status}` },
-        el("span", { className: "loader-prompt-icon", title: PROMPT_STATUS_LABEL[p.status] }, PROMPT_STATUS_ICON[p.status]),
-        el("span", { className: "loader-prompt-idx muted" }, `${i + 1}.`),
-        el("span", { className: "loader-prompt-text" }, p.text));
-      if (p.status === "failed" && p.reason) row.title = `Failed: ${p.reason}`;
-      rows.append(row);
-    });
-    list.append(rows);
-    lists.append(list);
+/* One row per prompt across the run's engines, from each engine's own list
+ * (they hold the same prompts; an engine may be ahead of the others). */
+let lrLast = { runId: null, fi: null };
+function lrRows(s) {
+  const rows = [], at = new Map();
+  for (const [p, ps] of Object.entries(s.platStats || {})) {
+    for (const x of ps.prompts || []) {
+      const k = String(x.text || "").trim();
+      if (!at.has(k)) { at.set(k, rows.length); rows.push({ text: k, st: {} }); }
+      rows[at.get(k)].st[p] = x.status;
+    }
   }
-  sink.append(lists);
-  if (sink !== box) box.append(sink);
-  for (const r of lists.querySelectorAll(".loader-prompt-rows[data-plat]")) {
-    const y = listScroll[r.dataset.plat];
-    if (y) r.scrollTop = y;
-  }
+  return rows;
+}
+/* Groups by the campaign's first tag on each prompt, in the order tags first
+ * appear; without tags (or for another campaign's run) one group, no name. */
+function lrGroups(rows, ours) {
+  const tagOf = new Map();
+  if (ours) for (const p of GEO_PROMPTS) if ((p.tags || []).length) tagOf.set(String(p.text || "").trim(), p.tags[0]);
+  if (!rows.some((r) => tagOf.has(r.text))) return [{ name: null, idx: rows.map((_, i) => i) }];
+  const order = [], by = new Map();
+  rows.forEach((r, i) => {
+    const t = tagOf.get(r.text) || tr("No tag");
+    if (!by.has(t)) { by.set(t, []); order.push(t); }
+    by.get(t).push(i);
+  });
+  // Shown in run order: a group starts where its first prompt is asked.
+  return order.map((name) => ({ name, idx: by.get(name) }));
+}
+function lrMark(plat, st, ps) {
+  const m = engineIconEl(plat);
+  m.classList.add("lr-mark", st === "done" ? "is-done" : st === "failed" ? "is-fail" : st === "running" && !(ps && ps.paused) ? "is-ask" : "is-wait");
+  m.title = `${ENGINES.find((e) => e.id === plat)?.label || plat}: ${tr(st === "done" ? "answered" : st === "failed" ? "didn't answer" : st === "running" ? "being asked" : "waiting")}`;
+  return m;
 }
 
 // poll loader status while the Campaigns tab is open
@@ -11293,7 +11628,7 @@ function renderAboutOverview() {
   list.append(ai);
   start.append(list);
   box.append(start);
-  mountAiSetup(ai.querySelector("#abAiSetup"), { compact: true, details: false });
+  mountAiSetup(ai.querySelector("#abAiSetup"), { compact: true, details: false, lead: false });
 
   const steps = el("ol", { className: "ab-how" });
   ABOUT_STEPS.forEach((x) => {
@@ -12104,6 +12439,8 @@ async function renderEmailSetting() {
 }
 $("#setEmailSave")?.addEventListener("click", async () => {
   const msg = $("#setEmailMsg");
+  // emailCheck pulls in a 150 KB list of throwaway-mail domains: loaded on Save, not at popup open.
+  const { checkEmail } = await import("../src/lib/emailCheck.js");
   const r = checkEmail($("#setEmail").value);
   if (!r.ok) { msg.textContent = r.message; msg.className = "ab-email-msg bad"; return; }
   const btn = $("#setEmailSave");
@@ -12266,7 +12603,10 @@ function syncOverflowEdges(root = document) {
     }
     if (busy) t = setTimeout(tick, 1500);
   };
-  chip?.addEventListener("click", () => showTab("ask"));
+  // Ask lives in the full tab only (1.3.0: the popup's bar dropped it).
+  chip?.addEventListener("click", () => document.body.classList.contains("popup")
+    ? chrome.tabs.create({ url: chrome.runtime.getURL("ui/panel.html") + "#" + TAB_HASH.ask })
+    : showTab("ask"));
   try { chrome.runtime.onMessage.addListener((m) => { if (m && m.type === "ai-state") tick(); }); } catch (_) { /* not in the extension */ }
   document.addEventListener("change", (e) => { if (e.target && /^sw(AskModel|Laya)$/.test(e.target.id)) setTimeout(tick, 600); });
   tick();

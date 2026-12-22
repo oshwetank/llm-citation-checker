@@ -86,7 +86,7 @@ export function mountModelSwitches(slot, opts = {}) {
     const box = h("div", { className: `ms-row${x.on ? " on" : ""}${x.busy ? " busy" : ""}`, "data-model": kind },
       h("label", { className: "ms-text", for: id }, h("b", {}, title), h("span", { className: "ms-what" }, what), h("span", { className: `ms-state${x.error && !x.busy ? " bad" : ""}`, role: "status" }, line)),
       h("label", { className: "ab-switch ms-switch" }, input, h("span", { className: "ab-switch-track", "aria-hidden": "true" }, h("span", { className: "ab-switch-knob" })), h("span", { className: "ab-switch-text" }, x.on ? "On" : "Off")));
-    if (x.busy) box.append(h("div", { className: "ai-progress ms-progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct == null ? null : String(Math.round(pct)), "aria-label": `${title} download` }, h("i", { style: `width:${pct == null ? 4 : pct}%` })));
+    if (x.busy) box.append(h("div", { className: "ai-progress ms-progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct == null ? null : String(Math.round(pct)), "aria-label": `${title} download` }, h("i", { style: `transform:scaleX(${(pct == null ? 4 : pct) / 100})` })));
     return box;
   };
   const draw = () => {
@@ -164,13 +164,19 @@ export function mountAiSetup(slot, opts = {}) {
       cancel.onclick = async () => { cancel.disabled = true; if (p.w.busy) await send({ type: "ai-cancel-download", kind: "llm" }); refresh(); };
       box.append(h("span", { className: "ai-setup-text", role: "status" }, h("b", {}, `Setting up the built-in AI${step}`), h("span", {}, ` ${pct != null ? `${Math.round(pct)}%` : "…"}${cur.progress && cur.progress.total ? ` · ${size(cur.progress.loaded)} of ${size(cur.progress.total)}` : ""}. You can keep using CitoSkeleton meanwhile.`)),
         p.w.busy ? cancel : "",
-        h("div", { className: "ai-progress ms-progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct == null ? null : String(Math.round(pct)), "aria-label": "Download" }, h("i", { style: `width:${pct == null ? 4 : pct}%` })));
+        h("div", { className: "ai-progress ms-progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct == null ? null : String(Math.round(pct)), "aria-label": "Download" }, h("i", { style: `transform:scaleX(${(pct == null ? 4 : pct) / 100})` })));
     } else {
       const go = h("button", { type: "button", className: "btn sm primary" }, p.error ? "Try again" : "Set up the built-in AI");
       go.onclick = async () => { go.disabled = true; go.textContent = tr("Starting…"); await start(); };
+      // The lead is bold and the sentence after it must stand on its own:
+      // Ask's lead ("Ask works now, with no download.") left "Everything
+      // works without it" pointing at nothing, and About puts this under its
+      // own "Optional: the built-in AI" heading, so lead:false drops the
+      // repeat (UI audit, 19 Dec 2026).
+      const lead = p.error ? "The download didn't finish." : opts.lead === false ? "" : opts.lead || "Optional: the built-in AI.";
       box.append(h("span", { className: "ai-setup-text" },
-        h("b", {}, p.error ? "The download didn't finish." : opts.lead || "Optional: the built-in AI."),
-        h("span", {}, p.error ? ` ${plainError(p.error)}` : ` Everything works without it. With it, Ask replies in plain words and finds answers that say things differently. One download of about ${size(p.total)}, kept on this computer.`)), go);
+        lead ? h("b", {}, lead) : "",
+        h("span", {}, p.error ? ` ${plainError(p.error)}` : `${lead ? " " : ""}Everything works without the built-in AI. With it, Ask replies in plain words and finds answers that say things differently. One download of about ${size(p.total)}, kept on this computer.`)), go);
     }
     if (opts.details !== false) {
       const more = h("details", { className: "ai-setup-more" }, h("summary", {}, "Choose the models one by one"));

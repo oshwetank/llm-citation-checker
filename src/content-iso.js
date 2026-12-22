@@ -82,10 +82,16 @@
   // (0.84.0). The page copies below go by this, not by pageHealth's
   // lastForwardAt: after an engine changes its format its traffic is still
   // forwarded, it just can't be read, and nothing gets stored.
-  const storedSince = (since) => new Promise((resolve) => {
-    try { chrome.runtime.sendMessage({ type: "capture-stored-since", since }, (r) => { void chrome.runtime.lastError; resolve(!!(r && r.stored)); }); }
-    catch (_) { resolve(false); }
+  // 1.2.0: { stored, thin }. thin: the stored ChatGPT copy searched the web
+  // but holds no sources (11 Dec 2026: ChatGPT sent an answer's search
+  // results and cites outside its stream; its View sources listed 12, the
+  // stream had none). The conversation read below then still runs, and the
+  // worker folds its sources into the same answer (lib/sameAnswer.js).
+  const storedInfo = (since) => new Promise((resolve) => {
+    try { chrome.runtime.sendMessage({ type: "capture-stored-since", since }, (r) => { void chrome.runtime.lastError; resolve({ stored: !!(r && r.stored), thin: !!(r && r.thin) }); }); }
+    catch (_) { resolve({ stored: false, thin: false }); }
   });
+  const storedSince = (since) => storedInfo(since).then((r) => r.stored);
   const tellWorker = (msg) => {
     try {
       chrome.runtime.sendMessage(msg, () => { if (chrome.runtime.lastError) { pageHealth.sendFailed++; pageHealth.lastError = String(chrome.runtime.lastError.message || "").slice(0, 120); } });
@@ -905,6 +911,11 @@
         // minutes). Unmatched, every prompt in those 19 minutes was typed,
         // never sent, and counted failed.
         /quick check to keep \w+ reliable/i,
+        // Gemini's daily cap, shown in the composer (intent lab, 9 Dec 2026):
+        // "Limit reached · Resets at 13:42" with Upgrade / See usage. Matched
+        // only with its reset time, so a chat titled "limit reached" in the
+        // sidebar can't pause a run.
+        /\blimit reached\b[\s·•.,:;|–—-]{0,8}resets?\s+(?:at|in|on|tomorrow)\b/i,
         /try again in \d+ ?(?:seconds?|minutes?|mins?|hours?)\b/i,
       ];
 
@@ -2501,6 +2512,30 @@
       c.querySelectorAll('[data-conversation-role], [data-markdown-copy="exclude"], [data-user-message-sent-time], button, svg, style, script, textarea').forEach((n) => n.remove());
       return c;
     };
+    // The words of the answer only (10 Dec 2026, reported): the source pill
+    // at the end of a paragraph (a
+    // popover with a badge and the site's icon) and the cards of sources
+    // under the answer are labels
+    // of sources, not words of the answer. Copied as text, the site names in
+    // them were counted as brands the answer mentioned. The cards stay in
+    // the copy's links; only its text leaves them out.
+    const answerOnly = (el) => {
+      const c = clean(el);
+      const t = c === el ? el.cloneNode(true) : c;
+      t.querySelectorAll('[data-testid="webpage-citation-pill"], [data-d-component="popover-trigger"]').forEach((n) => {
+        if (n.getAttribute("data-testid") === "webpage-citation-pill" || n.querySelector('[data-d-component="badge"], [data-d-component="favicon"]')) n.remove();
+      });
+      t.querySelectorAll("li").forEach((li) => {
+        const links = li.querySelectorAll("a[href]");
+        if (links.length !== 1) return;
+        let host = "";
+        try { host = new URL(links[0].href).hostname; } catch (_) { return; }
+        const label = (links[0].textContent || "").trim();
+        if (label && label === (li.textContent || "").trim() && (label.startsWith(host) || label.startsWith(host.replace(/^www\./, "")))) li.remove();
+      });
+      t.querySelectorAll("ul, ol").forEach((l) => { if (!l.querySelector("li")) l.remove(); });
+      return t;
+    };
     const textOf = (el) => {
       if (!el) return "";
       const c = clean(el);
@@ -2639,7 +2674,11 @@
       w.convBusy = true;
       (async () => {
         // The stream's own copy, when the network hook did see it, is as good.
-        if ((pageHealth.lastForwardAt || 0) > w.askedAt && await storedSince(w.askedAt)) { note("the stream's own copy was stored"); finish(w); return; }
+        if ((pageHealth.lastForwardAt || 0) > w.askedAt) {
+          const s = await storedInfo(w.askedAt);
+          if (s.stored && !s.thin) { note("the stream's own copy was stored"); finish(w); return; }
+          if (s.thin) { w.thin = true; note("the stream's copy has no sources: reading the conversation"); }
+        }
         const id = convId();
         if (!id) { convNote("waiting for the conversation's address"); return; }
         const res = await getConv(id);
@@ -2676,10 +2715,18 @@
       if (w.asking) return;
       if ((pageHealth.lastForwardAt || 0) > w.askedAt && w.storedChecked !== w.doneAt) {
         w.asking = true;
-        storedSince(w.askedAt).then((stored) => { w.asking = false; if (stored) { note("the stream's own copy was stored"); finish(w); } else w.storedChecked = w.doneAt; });
+        storedInfo(w.askedAt).then((s) => {
+          w.asking = false;
+          if (s.stored && !s.thin) { note("the stream's own copy was stored"); finish(w); return; }
+          if (s.thin) w.thin = true;
+          w.storedChecked = w.doneAt;
+        });
         return;
       }
-      const answer = domToMarkdown(clean(bot)).trim() || text;
+      // A thin stream copy is completed by the conversation read (convTick),
+      // which has the sources; the page copy would add none of its own.
+      if (w.thin) return;
+      const answer = domToMarkdown(answerOnly(bot)).trim() || text;
       const sig = `${prompt}::${answer.length}::${answer.slice(-120)}`;
       if (sig === lastSig) { note("same answer as before, not copied again"); return finish(w); }
       lastSig = sig;
@@ -2755,6 +2802,16 @@
     let watch = null, lastSig = "";
     const all = (sel) => document.querySelectorAll(sel);
     const lastOf = (sel) => { const a = all(sel); return a.length ? a[a.length - 1] : null; };
+    // The answer without its source chips (10 Dec 2026, reported): a chip at
+    // the end of a paragraph ("OrbitRemit Blog + 1", "Equentis") is the name
+    // of a source, not words of the answer; read as text, its name was
+    // counted as a brand the answer mentioned. Gemini's own Copy leaves out
+    // what is marked hide-from-message-action, which these chips are.
+    const geminiWords = (body) => {
+      const c = body.cloneNode(true);
+      c.querySelectorAll("sources-carousel-inline, source-inline-chip, source-footnote, sources-list, .hide-from-message-action, button").forEach((n) => n.remove());
+      return c;
+    };
     const promptOf = (u) => geminiQuestionText(u);
     const finish = (w) => { if (w.stop) { w.stop(); w.stop = null; } if (watch === w) watch = null; };
     /* Where the page copy got to, for the capture report (1.0.2), the way
@@ -2799,7 +2856,7 @@
         storedSince(w.askedAt).then((stored) => { w.asking = false; if (stored) { note("the stream's own copy was stored"); finish(w); } else w.storedChecked = w.doneAt; });
         return;
       }
-      const markdown = domToMarkdown(body).trim() || text;
+      const markdown = domToMarkdown(geminiWords(body)).trim() || text;
       const sig = `${prompt}::${markdown.length}::${markdown.slice(-120)}`;
       if (sig === lastSig) { note("same answer as before, not copied again"); return finish(w); }
       lastSig = sig;

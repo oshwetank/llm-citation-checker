@@ -1,26 +1,151 @@
-# CitoSkeleton
+# CitoSkeleton: AI visibility and query fan-out tracker for ChatGPT, Gemini, Perplexity, Grok and Google AI
+
+**CitoSkeleton is a local-first Chrome extension that records what AI answer engines search, read, cite and name when they answer a prompt, then measures how visible your brand is in those answers over time.**
+
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-4f46e5)
+![Chrome Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-1a73e8)
+![Local-first](https://img.shields.io/badge/data-local--first-0f766e)
+![No account, no analytics](https://img.shields.io/badge/account-none-64748b)
+![Engines: ChatGPT, Gemini, Perplexity, Grok, Google AI Mode, Google AI Overviews](https://img.shields.io/badge/engines-6-f59e0b)
+
+![CitoSkeleton Analyze view: one ChatGPT answer with the brands it named, the pages it cited and the searches it ran](docs/media/01-analyze-answer.png)
+
+_Screenshots and the demo video use made-up sample data: fictional brands and sites, stored in the same format as real captures and labelled "sample" in the extension._
+
+[Watch the 1-minute tour (MP4)](docs/media/citoskeleton-tour.mp4) · [Install](#quick-start) · [FAQ](#faq) · [Privacy](#privacy) · [Architecture](ARCHITECTURE.md) · [Handoff notes](HANDOFF.md)
+
+![CitoSkeleton tour: Analyze, sources, fan-out searches, Dashboard, a campaign, Ask](docs/media/citoskeleton-tour.gif)
+
+## What is CitoSkeleton?
+
+CitoSkeleton is a Chrome (Manifest V3) browser extension for **AI search visibility**, also called **GEO** (generative engine optimization) or **AEO** (answer engine optimization). It reads the answers that **ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews** show in your browser, and turns each one into structured data: the hidden searches the engine ran, every source it read, which of those it cited, and which brands and products it named. You can then run a **campaign**, a fixed set of prompts re-run on a schedule you choose, to see whether your brand's **AI visibility** goes up or down against competitors.
+
+Everything is stored in your browser. There is no account and no analytics.
+
+### Key terms
+
+| Term | Meaning in CitoSkeleton |
+|---|---|
+| **AI visibility** | How often, and how prominently, a brand appears in the answers AI engines give to a set of prompts. |
+| **Query fan-out** | The set of sub-searches an AI engine runs behind the scenes to answer one prompt. The engine rewrites your prompt into several narrower web searches. |
+| **Cited vs read sources** | A *cited* source is a page the answer credits with a link. A *read* source is a page the engine retrieved while researching but did not credit. |
+| **Visibility** | Responses that mention the brand divided by all responses. |
+| **Share of voice** | The brand's mentions divided by the mentions of all tracked brands (yours and your competitors). |
+| **Average position** | The brand's average rank by first appearance, over the answers where it appears (1 means mentioned first). |
+| **Campaign** | A repeatable measurement: your brand, its competitors, a fixed prompt set and chosen engines, run again and again so the numbers can be compared. |
+
+Each metric has one definition in [`src/lib/glossary.js`](src/lib/glossary.js), and the interface tooltips are built from it.
+
+## What it does
+
+- **Captures query fan-out.** Shows the searches an engine ran for a prompt (ChatGPT, Perplexity and Grok publish them; Gemini, AI Mode and AI Overviews do not, and CitoSkeleton says "not published" rather than guessing).
+- **Separates cited from read sources.** For every answer: which pages were cited, which were only read, and which sites an engine used that never appear in its answer.
+- **Tracks brand mentions.** Detects the brands (and, where cards are shown, the products, prices and ratings) named in each answer, in the order they appear. No word list to maintain.
+- **Reads Google AI Mode and AI Overviews.** AI Mode answers are captured; the AI Overview box on a Google results page is captured on campaign runs and on your own Google searches. When Google shows no overview, it records "no overview".
+- **Runs campaigns.** Define your brand, competitors, prompts and engines, lock the set, and re-run it. The dashboard reports visibility, share of voice, average position, citations and source visibility, with the change since the run before.
+- **Compares engines.** Put the same prompt's answers from several engines side by side, or follow one prompt over time.
+- **Answers questions about your data.** The **Ask** tab (beta) replies from your own captures, on your computer, and links the answers it used.
+- **Exports.** A conversation as HTML or PDF, workbooks (Excel `.xls`), detailed CSV, bulk JSON, and campaign metrics as CSV.
+
+## Who it's for
+
+- **SEO specialists** who need to see which pages and domains AI engines actually read and cite for their topics.
+- **GEO and AEO specialists** measuring AI visibility and share of voice across engines, and tracking it after content changes.
+- **Brand and marketing teams** who want to know if, where and in what order AI assistants name their brand next to competitors.
+- **Agencies** reporting AI search visibility to clients, with exportable data and repeatable campaigns.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Analyze one answer](docs/media/01-analyze-answer.png)<br>**Analyze.** One answer taken apart: brands named, pages cited, searches run. | ![Where an answer's brands came from](docs/media/04-analyze-sources.png)<br>**Cited vs read sources.** Which cited page backs which brand, and which domains were only read. |
+| ![Fan-out searches](docs/media/05-fanout-searches.png)<br>**Fan-out searches.** The sub-queries the engine ran to answer the prompt. | ![Compare engines](docs/media/06-compare-engines.png)<br>**Compare engines.** The same prompt on six engines: what differs in brands, domains and searches. |
+| ![Dashboard](docs/media/02-dashboard.png)<br>**Dashboard.** Every prompt you have captured, which engines answered, and how many searches and pages each used. | ![Campaign overview](docs/media/03-campaign-overview.png)<br>**Campaign overview.** Visibility, share of voice and average position per engine, with the change since the last run. |
+| ![Campaign source analysis](docs/media/07-campaign-sources.png)<br>**Source analysis.** The most-cited pages and domains across a campaign. | ![Campaign fan-outs](docs/media/08-campaign-fanouts.png)<br>**Prompts and fan-outs.** Each prompt mapped to the searches every engine ran. |
+| ![Ask](docs/media/09-ask.png)<br>**Ask (beta).** Plain-language questions answered from your own data, with the answers it used linked. | |
+
+## Quick start
+
+1. **Chrome Web Store:** _link to be added when the listing is live._
+2. **Or load it unpacked:**
+   1. Download or clone this repository.
+   2. Open `chrome://extensions` and turn on **Developer mode**.
+   3. Choose **Load unpacked** and select this folder. Pin the extension.
+3. Open ChatGPT, Gemini, Perplexity, Grok or Google AI Mode in a **new** tab (the capture has to install before the page loads) and ask a prompt. The answer appears in **Analyze**.
+4. To explore without capturing anything first, the extension loads one clearly labelled sample answer on first run; **About → Data & tools** loads or removes it.
+5. For repeatable tracking, open **Campaigns**, enter your brand, competitors and prompts, pick engines, lock the set and run it.
+
+Chrome, Edge, Brave, Opera, Vivaldi and Arc load the folder unpacked. Firefox 128+ and Safari 18+ need a build step; see [Install (unpacked)](#install-unpacked).
+
+## Privacy
+
+Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version 1.3.0).
+
+- **Captured data stays on your computer.** Answers, sources, searches, brands and campaigns are kept in your browser's own storage (IndexedDB and extension storage). They are not uploaded. Uninstalling deletes them, and About → Data & tools exports or deletes them at any time.
+- **No account, no tracking, no analytics, nothing sold.**
+- **It reads only the supported AI engines**: ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews. It reads no other site, and no ordinary Google results.
+- **Network requests are limited to what you turn on or do:** reading the one ChatGPT conversation you just asked (to record its answer), the optional "Read the cited pages" setting (off by default, no cookies sent), the optional on-device AI model download from huggingface.co (off until you turn it on; the model then runs locally), an optional Google Font, and the AI sites that campaign runs open in your own tabs.
+- **One thing can leave your computer: an email address, only if you choose to give one** for update news. It goes to the developer's update server and can be removed in Settings.
+- **Pausing capture** (the Capturing switch) stops capture; private (incognito) windows are not read for Google's AI answers.
+
+## FAQ
+
+### How do I track my brand in ChatGPT answers?
+Install CitoSkeleton, open **Campaigns**, enter your brand and website, your competitors, and the prompts your customers would ask, then choose ChatGPT and any other engines. Run the campaign. CitoSkeleton asks each prompt in your own signed-in session, records each answer, and reports your **visibility**, **share of voice** and **average position**. Run it again later to see the change.
+
+### What is query fan-out?
+Query fan-out is when an AI engine splits one prompt into several narrower searches behind the scenes, runs them, and combines the results into one answer. CitoSkeleton lists those searches for the engines that publish them (ChatGPT, Perplexity and Grok) and marks the others as "not published".
+
+### What is the difference between cited and read sources?
+A cited source is a page the answer links as its evidence. A read source is a page the engine retrieved while researching but did not credit. The gap between them shows which pages influence an engine without earning a citation.
+
+### Does CitoSkeleton send my data anywhere?
+No captured data is uploaded. Answers, sources, brands and campaigns stay in your browser. The only item that can reach the developer's server is an email address, and only if you choose to enter one for update news. See [Privacy](#privacy).
+
+### Which AI engines are supported?
+ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews (beta). Gemini does not publish its searches, and AI Mode and AI Overviews do not either.
+
+### How is AI visibility measured?
+Per campaign, over the answers you captured: **visibility** is the share of answers that mention your brand; **share of voice** is your mentions divided by all tracked brands' mentions; **average position** is your average rank by first appearance; **citations** counts answers citing your own domain; **source visibility** counts answers where your domain appeared as a source at all. Sentiment is deliberately not scored. See [Campaign metrics](#campaign-metrics).
+
+### Is CitoSkeleton an AI rank tracker for GEO and AEO?
+It covers the same ground as an AI rank tracker or LLM brand-monitoring tool, with a different method: it records the real answers in your own browser sessions instead of calling engine APIs, and it keeps the data local.
+
+## More documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how capture, derivation and storage work.
+- [HANDOFF.md](HANDOFF.md): current state, rules and change log for anyone taking over development.
+- [RESEARCH.md](RESEARCH.md): the original feasibility research.
+- [docs/LAUNCH.md](docs/LAUNCH.md): GitHub About text, topics and launch copy.
+
+---
+
+## Technical reference
+
+The sections below are the detailed reference: the two modes, what is extracted, campaign metrics, engine support, install, running a campaign, exports, safety and tests.
 
 _Formerly listed on the Chrome Web Store as "LLM Citation & Fan-Out Checker."_
 
-A Chrome (MV3) extension that **passively** captures what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews actually do
-behind an answer — the hidden search queries they fire, every source they read, which of
-those they *cite* versus merely *fetch*, and which brands they name — then measures your
-brand's visibility against competitors over time.
-
-Everything is stored **locally in your browser**. The extension makes **no network requests
-of its own**, except, if you turn on **Read the cited pages**, to the pages an answer cited;
-if you download the **built-in AI**, a one-time download of the model's files from
-Hugging Face; when you leave an email for updates (sent to the developer's update server
-once it is set); and, once accounts are switched on, when you sign in, share a campaign by
-code or open a code. Nothing you capture ever leaves your
-device unless you choose to share that campaign: the AI runs on your computer.
-
-> **v1.0.9** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
+> **v1.3.0** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
 > [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [RESEARCH.md](RESEARCH.md)
 > for the original feasibility research. Taking over development? Start with
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.3.0** (20 December 2026): **A calmer look: run progress you can follow, prompts first, and site icons.**
+>   - Campaign runs: one line of focus. The head says how many answers of how many and when it should finish; a line split by tag shows how far each tag has got; the prompt being asked sits in the middle with each engine's state, the finished ones above and the next ones below; the full list, by tag, is folded away.
+>   - Dashboard: each row is the prompt, then one quiet line (the sites cited, whether it names your brand); the checkbox and remove button appear on hover. A summary above the prompts (numbers with the change from the period before, sites and brands, engines, kinds of answer), each one a filter; Today / 7 days / 30 days / All beside the search.
+>   - Capturing moved to a status bar at the bottom: green "Capturing" with Pause, amber "Paused" with Resume, and the credit at its right. The popup header is the logo, four pages and the pop-out.
+>   - Icons: cited sites and named brands show their site's icon, from the same Google icon service the AI pages use. Settings → Display turns icons off (letters only, no requests).
+>   - Look and feel: a colour and spacing scale built on the golden ratio; Export, PDF, Raw data and Remove have icons; the full tab greets you with the logo after 6+ hours away; the Dashboard's numbers count up once per session, removed rows close with an Undo countdown; six corner sizes and even gaps.
+> - **1.2.1** (19 December 2026): **A quicker popup and tidier screens.**
+>   - Screens: brand counts no longer wrap onto two lines, the places table header no longer splits a word, closed sections on About sit evenly, the built-in AI note no longer repeats its heading or says "without it" about nothing, and Ask's message box shows a focus ring.
+>   - Speed: the toolbar popup opens with about 600 KB less script. The campaign board, the campaign dashboard and the throwaway-mail list load the first time they are used, and animations no longer touch layout properties.
+>   - Store: the extension's short summary no longer lists the AI engines it reads (the store asked for that).
+> - **1.2.0** (11 December 2026): **Intent layers, Ask as a chat that reads your data, and sources checked against each engine's own list.**
+>   - Campaigns: a new "Intent layers" page reads every answer by what it is for (best-of, price, local, how-to and 12 more types), then layer by layer: who is named, which kinds of site are cited, what the engines show, the buying words in their own searches, your site read → cited, and which domains go with which brands. It also lists prompts that different engines answered as different types.
+>   - Ask: compares one engine with another, says what the data shows about why a site gets cited (and that it can't say why the engine chose it), lists measured gaps, and offers follow-up questions. A question about a site or topic no longer asks which campaign.
+>   - Sources: links the answer writes itself count as cited; Gemini pages no chip cites count as read; AI Mode keeps the links in its answer; the reader's town and postcode are dropped from every saved link.
 > - **1.1.9** (8 December 2026): **AI Overviews named everywhere, Ask marked Beta, no more ads saved as an overview, and a new campaign page.**
 >   - Campaigns: product cards and pictures stay on the dashboard after a run, on the overview and on a new "Cards, images & maps" page; a first-run snapshot and, from the second run, what changed; engine and answer-type chips; the campaign bar on one line, with setup in "Campaign details".
 >   - When Google shows no AI Overview, the ads, sponsored products and carousels in that box are no longer saved as one; ads inside a real overview are cut out.
@@ -671,8 +796,10 @@ a brand's Visibility — and the numbers would stop being reproducible.
 
 ## What it extracts
 
-- **Fan-out queries** — the sub-searches the model issues before answering. ChatGPT
-  exposes these; Gemini does not (a platform limitation, not a gap in the adapter).
+- **Fan-out queries** — the sub-searches the model issues before answering. ChatGPT,
+  Perplexity and Grok expose these. Gemini hides them in standard chat (they are recovered
+  when Thinking mode shows them), and Google AI Mode and AI Overviews don't publish them
+  (a platform limitation, not a gap in the adapter).
 - **Sources**, split into `cited` / `fetched` / `mentioned`. The gap between what a model
   *read* and what it *credited* is usually where the optimisation opportunity is.
 - **Brand mentions** — automatic and industry-agnostic. No word list to maintain; it works
@@ -715,17 +842,17 @@ visible gap — so the UI reports it as "not measured" and says why.
 | **Perplexity** | Fan-out, query plan, sources, brands, answer text (network + DOM-harvest capture) |
 | **Grok** | Fan-out, sources, brands, answer text (network + DOM-harvest capture) |
 | **Google AI Mode** | Sources, brands, product cards, answer text (google.com/search with AI Mode; its searches aren't published) |
-| **Google AI Overviews** (beta) | Sources, brands, product cards, places, answer text: the overview box above an ordinary results page, read on campaign runs only (its searches aren't published; "no overview" when Google shows none) |
+| **Google AI Overviews** (beta) | Sources, brands, product cards, places, answer text: the overview box above an ordinary results page, read on campaign runs and on your own google.com searches (its searches aren't published; "no overview" when Google shows none) |
 
 ## Install (unpacked)
 
 1. Go to `chrome://extensions`
 2. Enable **Developer mode** (top right)
 3. **Load unpacked** → select this folder
-4. Pin it, then open ChatGPT, Gemini, Perplexity or Grok in a **new** tab — the network patch has to install
+4. Pin it, then open ChatGPT, Gemini, Perplexity, Grok or a Google search in a **new** tab — the network patch has to install
    before the page loads — and run a prompt.
 
-### Other browsers (0.72.0)
+### Other browsers
 
 | Browser | How | What differs |
 |---|---|---|
@@ -941,13 +1068,13 @@ higher bar than a normal feature:
 for t in test/*.test.mjs; do node "$t"; done
 ```
 
-55 test files, 1,500+ assertions, all fixture-backed by real captured payloads. A CI job
+236 test files, most of them fixture-backed by real captured payloads. A CI job
 (`every test file is wired into CI`) fails the build if a test file exists but isn't wired
 into the suite, so this can't quietly drift. Representative suites:
 
 | Suite | Covers |
 |---|---|
-| `adapter.test.mjs` | All four adapters against real capture fixtures |
+| `adapter.test.mjs` | The engine adapters against real capture fixtures |
 | `brand-context.test.mjs` | Brand detection that survives the answer's layout changing (table columns, prose, headings, bullet lists) |
 | `behaviour.test.mjs` | Regressions that once broke silently — answer-text persistence, marker parsing, export rendering |
 | `brands.test.mjs` | Industry-agnostic brand detection across many verticals |
@@ -963,7 +1090,7 @@ so a parser fix means a new store submission, and your history has to survive th
 
 ```
 manifest.json           MV3 manifest — chatgpt.com, chat.openai.com, gemini.google.com,
-                        perplexity.ai, grok.com/x.com
+                        perplexity.ai, grok.com/x.com, www.google.com
 src/
   content-main.js       MAIN world: patches fetch + XHR, tees the response (no parsing)
   content-iso.js        ISOLATED world: relays raw captures, drives campaign runs
@@ -976,6 +1103,9 @@ src/
     gemini.js           batchexecute / StreamGenerate
     perplexity.js       network + DOM-harvest capture, citation markers
     grok.js             network + DOM-harvest capture, <grok:render> tags
+    aimode.js           Google AI Mode (data islands + streamed answer)
+    aio.js              Google AI Overviews (the overview box on a results page)
+    pageCopy.js         answers copied off the engine's page when the network misses
   lib/
     geo.js              campaign shapes + the metrics engine
     brands.js           industry-agnostic brand/entity detection (Tier C, always on)
@@ -1008,9 +1138,9 @@ src/
     deep.js             deep-walk / shape-search utilities
     sources.js, text-sanitize.js   shared source/text helpers
 ui/
-  panel.html/.css/.js   Analyze · Dashboard · Campaigns · Compare · About
+  panel.html/.css/.js   Analyze · Dashboard · Campaigns · Ask · About
   export.html/.js       the print-to-PDF page
-test/                   55 suites + real capture fixtures
+test/                   236 suites + real capture fixtures
 ```
 
 ## Privacy
@@ -1018,7 +1148,8 @@ test/                   55 suites + real capture fixtures
 Everything stays in your browser's IndexedDB. The extension makes no network requests of its
 own, except, if you turn on Read the cited pages, to the pages an answer cited (without your
 cookies; that setting asks for access to all sites, and nothing is sent anywhere else). It
-asks for host access to the supported engines only (ChatGPT, Gemini, Perplexity and Grok).
+asks for host access to the supported engines only (ChatGPT, Gemini, Perplexity, Grok, and
+www.google.com for AI Mode and AI Overviews).
 The built-in AI (Settings → Built-in AI, off until you click Download) fetches the model's
 files once from huggingface.co into the browser's cache and runs them on this computer; the
 answers it reads are never sent anywhere, and after the download it works offline.
@@ -1033,6 +1164,4 @@ the Dashboard at any time.
 
 ## Not built yet
 
-Google AI Mode (the other real fan-out surface) ·
-sentiment · trend charts (the series is computed and tested, just not drawn) · per-prompt
-drill-down showing which prompts a brand is losing on.
+Sentiment (see Campaign metrics for why it is left out on purpose).

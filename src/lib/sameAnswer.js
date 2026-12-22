@@ -226,3 +226,22 @@ export function mergeAnswers(records) {
   out.mergedFrom = [...absorbed];
   return out;
 }
+
+/* A campaign question asked twice in one run (1.1.9): the same engine, run
+ * and prompt, answered in a DIFFERENT conversation, the earlier of the two
+ * already stored. That is a second ask, not a copy, so sameAnswer() rightly
+ * keeps them apart, and both counted: Gemini answered three questions twice,
+ * 0.4-3 s apart, in one run of the intent lab (9 Dec 2026). Returns the
+ * earlier record (kept), or null. Only conversations with ids are compared:
+ * copies of one answer share theirs, so no copy is ever taken for a re-ask. */
+const convOf = (r) => String((r && r.conversationId) || "").replace(/^c_/, "");
+export function secondAskOf(rec, others) {
+  const g = rec && rec.geo;
+  if (!g || !g.runId || !g.promptId || !convOf(rec)) return null;
+  if ((rec.platformSpecific || {}).turn === "followup") return null;
+  const at = rec.capturedAt || 0;
+  return (others || []).find((o) => o && o.captureId !== rec.captureId && o.platform === rec.platform &&
+    o.geo && o.geo.runId === g.runId && o.geo.promptId === g.promptId &&
+    (o.answerChars || 0) > 0 && convOf(o) && convOf(o) !== convOf(rec) &&
+    ((o.capturedAt || 0) < at || ((o.capturedAt || 0) === at && String(o.captureId) < String(rec.captureId)))) || null;
+}

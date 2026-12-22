@@ -97,7 +97,20 @@ export function makeRecord(base = {}) {
 function safeSourceUrl(u) {
   if (typeof u !== "string") return null;
   const trimmed = u.trim();
-  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  return /^https?:\/\//i.test(trimmed) ? withoutLocation(trimmed) : null;
+}
+
+// Google adds the reader's town and postcode to some links it shows (AI Mode
+// shop links: "&city=…&pin=…"). 1.2.0: dropped from every saved source link;
+// the link still opens the same page.
+const LOCATION_PARAMS = /^(city|pin|pincode|zip|zipcode|postcode|postal_code|lat|lng|lon|latitude|longitude)$/i;
+export function withoutLocation(url) {
+  try {
+    const u = new URL(url);
+    let changed = false;
+    for (const k of [...u.searchParams.keys()]) if (LOCATION_PARAMS.test(k)) { u.searchParams.delete(k); changed = true; }
+    return changed ? u.toString() : url;
+  } catch (_) { return url; }
 }
 
 export function makeSource(s = {}) {

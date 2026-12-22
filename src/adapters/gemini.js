@@ -448,8 +448,14 @@ function channelUserPrompt(rawCapture) {
 }
 
 // 0.66.0: Gemini's answer over its WebChannel (lib/geminiChannel.js has the
-// field map). Sources are the pages under "Searched the web"; Gemini shows
-// them as the answer's sources, so they count as cited.
+// field map). Sources are the pages under "Searched the web".
+// 1.2.0: only the pages the answer cites (a source chip in the text, read as
+// r.cites) count as cited; the rest were read, not cited ("fetched"). Checked
+// against Gemini's own "⋮ → View sources" list on 10 Dec 2026: it showed the
+// 3 chip sources of an answer that had 10 searched pages, and no list at all
+// for an answer with no chips. Before, all 10 counted as cited. An answer
+// with no chip read at all keeps every page cited, as before: if Gemini's chip
+// format changes, the count stays high rather than dropping to none.
 async function adaptChannel(rawCapture, opts, diag) {
   const r = readGeminiChannel(rawCapture.raw);
   if (!r) {
@@ -474,7 +480,7 @@ async function adaptChannel(rawCapture, opts, diag) {
       domain: domainOf(s.url),
       title: s.title || (cs.find((c) => c.title) || {}).title || null,
       snippet: passages[0] || null,
-      outcome: "cited",
+      outcome: cs.length || !citeBy.size ? "cited" : "fetched",
       type: "citation",
       platformSpecific: { ...(s.via ? { via: s.via } : {}), ...(site ? { site } : {}), ...(cs.length ? { inline: true } : {}), ...(passages.length > 1 ? { passages: passages.slice(0, 6) } : {}) },
     });

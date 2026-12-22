@@ -66,6 +66,10 @@ async function open(dir) {
     const u = r.url();
     if (/^(chrome-extension|data|blob):/.test(u) || /chatgpt\.com/.test(u)) return;
     if (r.resourceType() === "image" && r.method() === "GET" && /^https:\/\/images\.openai\.com\//.test(u)) return;
+    // 1.3.0: site icons come from Google's icon service, as the AI pages'
+    // own do (store/PRIVACY.md). The request names a cited site, nothing of
+    // the campaign; Settings → Display turns it off.
+    if (r.resourceType() === "image" && r.method() === "GET" && /^https:\/\/t\d\.gstatic\.com\/faviconV2\?/.test(u)) return;
     requests.push(u);
   });
   return { context, page, ask, requests };

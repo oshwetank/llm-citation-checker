@@ -42,7 +42,10 @@ const TAG_BODY = String.raw`(?:[^>{]|\{[^}]*\})*`;
 
 /** True when the text is ChatGPT layout code rather than plain markdown. */
 export function isGenUi(text) {
-  return typeof text === "string" && /<(?:box|row|Entity|Cite|AsyncImage|radio-group)\b/.test(text);
+  // AsyncImageGroup too (1.2.0): "\b" fails between "AsyncImage" and "Group",
+  // so an answer whose only markup was an image carousel kept its raw tags
+  // (live, 11 Dec 2026).
+  return typeof text === "string" && /<(?:box|row|Entity|Cite|AsyncImage(?:Group)?|radio-group)\b/.test(text);
 }
 
 const attr = (tag, name) => {

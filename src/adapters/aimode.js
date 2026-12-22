@@ -11,6 +11,7 @@
 import { makeRecord, makeSource } from "../schema.js";
 import { detectBrands, vendorFromProductName } from "../lib/brands.js";
 import { readAiMode } from "../lib/aiModeStream.js";
+import { addAnswerLinks } from "../lib/answerLinks.js";
 import { cardTrailersOff, withoutShops } from "./aio.js";
 import { stripCiteMarkers } from "../lib/deep.js";
 
@@ -27,6 +28,8 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
   }));
   // A pill whose card wasn't in the source panel still counts.
   for (const u of pills) if (!r.sources.some((s) => s.url === u)) sources.push(makeSource({ url: u, domain: domainOf(u), outcome: "cited", type: "citation", platformSpecific: { inline: true } }));
+  // Sites the answer links in its own words (1.2.0, lib/answerLinks.js).
+  addAnswerLinks({ sources, answerText: "" }, r.answerLinks || []);
   const products = r.products.map((p) => ({ name: p.name, price: p.price, rating: p.rating, brand: vendorFromProductName(p.name) || null, ...(p.image ? { images: [p.image] } : {}) }));
   // Links but no AI answer (Google chose not to write one): the few words
   // left are link text, not an answer.
@@ -72,6 +75,8 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
     if (count) brandMentions.push({ brand: b, count, firstIndex: low.indexOf(b.toLowerCase()), via: "product-card" });
   }
   const noAiAnswer = !text && sources.length > 0;
+  // The map's places (1.1.9; lib/aiModeStream.js placesIn).
+  const places = (r.places || []).map((p) => ({ name: p.name, address: p.address || null, mapsUrl: p.mapsUrl || null }));
   return makeRecord({
     captureId,
     platform: "aimode",
@@ -81,9 +86,14 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
     userPrompt: r.prompt,
     answerText: marked,
     answerChars: text.length,
-    searched: sources.length > 0,
+    // Product cards and map places come from Google's search as much as
+    // links do (1.1.9): "umbrella price" showed prices from eleven shops and
+    // no link, and was labelled "From memory" (intent lab, 9 Dec 2026).
+    searched: sources.length > 0 || products.length > 0 || places.length > 0,
     sources,
     products,
+    places,
+    carousels: { products: products.length > 0, images: false, news: false, map: places.length > 0 },
     images: r.products.filter((p) => p.image).map((p) => ({ url: p.image, title: p.name, price: p.price || null })),
     fanout: { search: [], shopping: [], image: [] },
     brandMentions,
@@ -98,6 +108,8 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
       islandTags: r.islandTags,
       refine: r.refine.length ? r.refine : undefined,
       merchants: r.merchants.length ? r.merchants : undefined,
+      // Names Google linked to their own site (1.2.1): the brand icons use them.
+      brandSites: (r.brandSites || []).length ? r.brandSites : undefined,
       noAiAnswer: noAiAnswer || undefined,
       ...(limit ? { gatewayError: limit } : {}),
       fanoutNote: AIMODE_FANOUT_NOTE,

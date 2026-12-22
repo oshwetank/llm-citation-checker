@@ -152,7 +152,54 @@ try {
     check("no \"stored on this computer\" line on the Dashboard (0.78.0)", !/stored on this computer/.test(where.bar) && !where.inCard, JSON.stringify(where));
     const rows = await page.evaluate(() => [...document.querySelectorAll("#dashboard .db-fgrid .db-flabel")].map((x) => x.textContent));
     check("the filters are labelled rows: Look in, Engines, When, Show", rows.join("|") === "Look in|Engines|When|Show", rows.join("|"));
-    // 0.78.0, asked: the history started 60–70% down the page.
+    // 1.3.0, the mockup the owner approved: summary panels above the list
+    // (numbers, the days or weeks, the cited sites, the brands, the engines
+    // and the kinds of answer), each one a filter, and a Summary button that
+    // puts them away. On 1.2.1 there are no panels and no button.
+    const sum = await page.evaluate(() => ({
+      btn: !!document.getElementById("dbSummaryBtn"),
+      kpis: [...document.querySelectorAll("#dashboard .db-kpi")].map((k) => k.dataset.kpi).join(","),
+      sites: document.querySelectorAll("#dashboard .db-rank-row[data-site]").length,
+      engines: [...document.querySelectorAll("#dashboard .db-eng-row")].map((b) => b.dataset.engine).join(","),
+      quick: [...document.querySelectorAll("#dashboard .db-qseg-btn")].map((b) => b.dataset.period).join(","),
+      siteIcons: document.querySelectorAll("#dashboard .db-row .db-cites .si").length,
+    }));
+    check("a Summary button beside Filters", sum.btn);
+    check("four numbers: prompts, pages read, searches run, and a fourth", /^prompts,pages,searches,(engines|you)$/.test(sum.kpis), sum.kpis);
+    check("the cited sites are listed", sum.sites >= 1, String(sum.sites));
+    check("the engines that answered are listed", sum.engines === "chatgpt,gemini", sum.engines);
+    check("Today, 7 days, 30 days and All beside the search", sum.quick === "today,7d,30d,all", sum.quick);
+    check("rows show the cited sites as icons", sum.siteIcons >= 1, String(sum.siteIcons));
+    // A site picks the prompts whose answers cited it; its chip undoes that.
+    const site = await page.evaluate(() => document.querySelector("#dashboard .db-rank-row[data-site]")?.dataset.site);
+    const nBefore = (await rowsNow()).length;
+    await page.evaluate((d) => document.querySelector(`#dashboard .db-rank-row[data-site="${d}"]`).click(), site);
+    await page.waitForTimeout(300);
+    const picked = await page.evaluate(() => ({ chip: document.querySelector("#dashboard .db-factive")?.innerText || "", rows: [...document.querySelectorAll("#dashboard .db-row")].map((r) => [...r.querySelectorAll(".db-cites")].length) }));
+    check("picking a site shows it as a filter", picked.chip.includes(site), picked.chip);
+    check("and only prompts whose answers cited it", picked.rows.length >= 1 && picked.rows.length <= nBefore && picked.rows.every((n) => n >= 1), `${nBefore} → ${picked.rows.length}`);
+    await page.evaluate(() => document.querySelector("#dashboard .db-fchip").click());
+    await page.waitForTimeout(300);
+    check("its chip clears it", (await rowsNow()).length === nBefore && !(await page.evaluate(() => document.querySelector("#dashboard .db-factive"))));
+    // An engine shows only that engine's prompts; again shows them all.
+    await page.evaluate(() => document.querySelector('#dashboard .db-eng-row[data-engine="gemini"]').click());
+    await page.waitForTimeout(300);
+    const gem = await rowsNow();
+    check("an engine in the summary shows only its prompts", gem.length >= 1 && gem.every((r) => r.engines.includes("gemini")), gem.map((r) => r.engines.join("+")).join(" | "));
+    await page.evaluate(() => document.querySelector('#dashboard .db-eng-row[data-engine="gemini"]').click());
+    await page.waitForTimeout(300);
+    check("and again shows every engine", (await rowsNow()).length === nBefore);
+    // Put away: the panels go, and stay gone after a reload.
+    await page.evaluate(() => document.getElementById("dbSummaryBtn").click());
+    await page.waitForTimeout(300);
+    check("Summary hides the panels", await page.evaluate(() => !document.querySelector("#dashboard .db-bento") && document.getElementById("dbSummaryBtn").getAttribute("aria-expanded") === "false"));
+    await page.reload();
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelector('[data-tab="dashboard"]').click());
+    await page.waitForSelector("#dashboard .db-list", { timeout: 15000 });
+    check("and they stay hidden after a reload", await page.evaluate(() => !document.querySelector("#dashboard .db-bento")));
+    // 0.78.0, asked: the history started 60–70% down the page. With the
+    // summary put away, these bounds hold as before.
     const lay = await page.evaluate(() => ({
       list: Math.round(document.querySelector("#dashboard .db-list")?.getBoundingClientRect().top || 9999),
       open: !document.getElementById("dbFilters")?.hidden,
@@ -188,8 +235,9 @@ try {
     check("and how often it was asked", shop[0] && /asked 2×/.test(shop[0].muted), shop[0] && shop[0].muted);
     const g = await page.evaluate(() => [...document.querySelectorAll("#dashboard .db-group-h")].map((h) => h.textContent));
     check("rows are grouped by day, today first", /^Today/.test(g[0] || ""), g.join(" | "));
-    // 1.0.10: the summary strip (count, weeks, kinds) was removed from the full tab.
-    check("no summary strip above the list", await page.evaluate(() => !document.querySelector("#dashboard .db-summary, #dashboard .db-strip")));
+    // 1.0.10: the summary strip (count, weeks, kinds) was removed from the full
+    // tab; 1.3.0's panels (.db-bento) replace it and are checked above.
+    check("no old summary strip above the list", await page.evaluate(() => !document.querySelector("#dashboard .db-summary, #dashboard .db-strip")));
   }
 
   console.log("\nSearch: prompts, the engines' searches, the answers");
@@ -380,12 +428,20 @@ try {
         checkboxes: d.querySelectorAll(".db-row input[type=checkbox]").length,
         period: !!d.querySelector("select.db-select"),
         kinds: d.querySelectorAll(".db-kindchips .db-chip").length,
+        firstRow: Math.round(d.querySelector(".db-row")?.getBoundingClientRect().top || 9999),
+        summary: !!d.querySelector(".db-summary, .db-bento, .db-weeks"),
+        filtersBtn: !!document.getElementById("dbFiltersBtn"),
         wide,
       };
     });
     check("the popup uses its own one-column layout", r.popup && r.rows >= 1, JSON.stringify(r));
     check("a period menu and kind chips instead of the tab's panels", r.period && r.kinds === 6, JSON.stringify(r));
     check("no checkboxes in the popup's rows", r.checkboxes === 0);
+    // 1.3.0, asked: in the popup the prompts come first, so an old chat is a
+    // click away. No summary card, and the first prompt on the first screen.
+    check("no summary in the popup", !r.summary);
+    check("the first prompt is high on the first screen", r.firstRow < 420, String(r.firstRow));
+    check("the engines, campaigns and kinds open from a Filters button", r.filtersBtn && await page.evaluate(() => document.getElementById("dbFilters")?.hidden === true));
     check("nothing pokes out past the popup's edge", r.wide.length === 0, r.wide.join(" | "));
   }
 

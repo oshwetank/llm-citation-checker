@@ -146,6 +146,17 @@ export function initDisplaySettings(slot) {
     slot.append(h("div", { className: "ab-row" }, h("div", { className: "ab-row-text" }, h("b", {}, "Density"), h("span", {}, "Compact fits more rows on screen.")),
       seg("dsDensity", "Density", [["comfortable", "Comfortable"], ["compact", "Compact"]], s.density, (v) => { save({ density: v }); redraw(); })));
 
+    // Site and brand icons (1.2.1): Google's icon service, which the engines' own pages use.
+    let iconsOff = false;
+    try { iconsOff = localStorage.getItem("cito-site-icons") === "off"; } catch (_) { /* on */ }
+    slot.append(h("div", { className: "ab-row" }, h("div", { className: "ab-row-text" }, h("b", {}, "Site and brand icons"),
+      h("span", { id: "dsIconsNote" }, "Icons beside cited sites and named brands. Your browser asks Google's icon service (gstatic.com) for each site's icon, as the AI pages do when they show them, so Google sees those site names. Off: letters only, no requests.")),
+      seg("dsIcons", "Site and brand icons", [["on", "On"], ["off", "Off"]], iconsOff ? "off" : "on", (v) => {
+        try { if (v === "off") localStorage.setItem("cito-site-icons", "off"); else localStorage.removeItem("cito-site-icons"); } catch (_) { /* this view only */ }
+        if (v === "off") document.documentElement.setAttribute("data-icons", "off"); else document.documentElement.removeAttribute("data-icons");
+        redraw();
+      })));
+
     slot.append(h("div", { className: "ds-preview", "aria-label": "Preview" },
       h("div", { className: "ds-pk" }, h("div", {}, h("b", {}, "37.4%"), h("span", {}, "Share of voice")), h("div", {}, h("b", {}, "96.6%"), h("span", {}, "Visibility")), h("div", {}, h("b", {}, "1.6"), h("span", {}, "Average position"))),
       h("p", {}, "Zento Nova was named first in 10 of ChatGPT's 29 answers, ahead of Kovo Air."),
@@ -154,6 +165,11 @@ export function initDisplaySettings(slot) {
   };
   redraw();
   window.addEventListener("storage", (e) => {
+    if (e.key === "cito-site-icons") {
+      if (e.newValue === "off") document.documentElement.setAttribute("data-icons", "off"); else document.documentElement.removeAttribute("data-icons");
+      redraw();
+      return;
+    }
     if (e.key !== CD.KEY && e.key !== null) return;
     CD.apply(document, current());
     const focused = document.activeElement && slot.contains(document.activeElement) ? document.activeElement.id : null;

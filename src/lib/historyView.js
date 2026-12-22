@@ -17,7 +17,7 @@
  */
 import { normalizeMentions } from "./mention-list.js";
 import { sameBrand } from "./funnel-omitted.js";
-import { normPrompt, knownVendors, answerKind } from "./analyzeView.js";
+import { normPrompt, knownVendors, answerKind, ownBrandFor } from "./analyzeView.js";
 import { searchTokens, matchesTokens } from "./answerSearch.js";
 import { normDomain, siteKindOf } from "./siteKind.js";
 
@@ -130,6 +130,13 @@ export function historyRows(records, { profiles = [] } = {}) {
     const fan = [];
     caps.forEach((c) => queriesOf(c).forEach((q) => { if (!fan.some((x) => x.text.toLowerCase() === q.text.toLowerCase())) fan.push(q); }));
     const text = String(latest.userPrompt || "").trim();
+    // Your brand, where the tool knows it (a campaign's, or one tagged as
+    // yours), and whether the latest answers named it (1.3.0, the Dashboard's
+    // summary): null when no brand of yours is known for this prompt.
+    let ownName = "", ownDomain = "";
+    latestPer.forEach((c) => { const o = ownBrandFor(c, profiles); if (o && !ownName) { ownName = o.name; ownDomain = normDomain(o.url || ""); } });
+    const namesYou = ownName ? brands.some((b) => sameBrand(b, ownName)) : null;
+    const searchesBy = Object.fromEntries(latestPer.map((c) => [c.platform, queriesOf(c).length]));
     // The sites every capture of this prompt read, cited if any cited them,
     // and the ads shown with them (0.61.0: the Sites and Ads views).
     const siteMap = new Map();
@@ -163,6 +170,8 @@ export function historyRows(records, { profiles = [] } = {}) {
       unpublished: latestPer.some((c) => c.searched && !queriesOf(c).length),
       pages: sum((c) => (c.sources || []).length),
       brands: brands.length,
+      brandNames: brands,
+      ownName, ownDomain, namesYou, searchesBy,
       products: sum((c) => (c.products || []).length),
       places: sum((c) => (c.places || []).length),
       images: sum((c) => (c.images || []).length),
@@ -221,9 +230,9 @@ function inPeriod(period, now, t, range) {
   switch (period) {
     case "today": return dd === 0;
     case "yesterday": return dd === 1;
-    case "3d": return dd <= 2;
-    case "7d": return dd <= 6;
-    case "30d": return dd <= 29;
+    case "3d": return dd >= 0 && dd <= 2;
+    case "7d": return dd >= 0 && dd <= 6;
+    case "30d": return dd >= 0 && dd <= 29;
     default: return true;
   }
 }
@@ -322,7 +331,11 @@ export function historyView(rows, f, { now = Date.now(), answerHits = new Map() 
   const tally = (key) => { const m = new Map(); pre.forEach((r) => (r[key] || []).forEach((v) => m.set(v, (m.get(v) || 0) + 1))); return [...m.entries()].map(([code, n]) => ({ code, n })).sort((a, b) => b.n - a.n || a.code.localeCompare(b.code)); };
   const langCounts = tally("langs");
   const marketCounts = tally("markets");
-  const preLM = pre.filter((r) => (!f.lang || (r.langs || []).includes(f.lang)) && (!f.market || (r.markets || []).includes(f.market)));
+  // A site or a brand picked on the Dashboard's summary (1.3.0): only the
+  // prompts whose answers cited that site, or named that brand.
+  const preLM = pre.filter((r) => (!f.lang || (r.langs || []).includes(f.lang)) && (!f.market || (r.markets || []).includes(f.market))
+    && (!f.site || (r.sites || []).some((x) => x.cited && x.domain === f.site))
+    && (!f.brand || (r.brandNames || []).some((b) => sameBrand(b, f.brand))));
 
   // 3. kind of answer
   const anyKind = !!f.kinds && Object.values(f.kinds).some(Boolean);

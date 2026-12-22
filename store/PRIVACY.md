@@ -1,6 +1,6 @@
 # CitoSkeleton privacy policy
 
-_Last updated: 8 December 2026 · applies to version 1.1.9_
+_Last updated: 20 December 2026 · applies to version 1.3.0_
 
 CitoSkeleton is a browser extension that shows how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews) answer questions: the searches they run, the pages they read and cite, and the brands they name. This policy says what it handles, where that goes, and what you control.
 
@@ -27,6 +27,8 @@ Your captured answers and campaigns are kept in your browser's own storage on yo
 CitoSkeleton makes no network requests of its own, except in these cases:
 
 - **A ChatGPT question you just asked:** once ChatGPT has answered a question you asked in a tab, CitoSkeleton reads that one conversation from chatgpt.com, from that tab, the same way ChatGPT's own page loads it to show it to you: with the cookies your browser already sends to chatgpt.com and the device and account identifiers ChatGPT's page sends. It asks for, reads and sends no sign-in token. This is how the answer is recorded when the page itself can't be read (for example when another extension takes over the page's connections). It reads only the conversation you just asked in, only until that answer is recorded, and the request goes to chatgpt.com and nowhere else. An old conversation you merely open is never read.
+
+- **Site and brand icons** (on unless you turn them off in Settings → Display): to draw the icon beside a cited site or a named brand, your browser asks Google's icon service (gstatic.com) for that site's icon, the same service the AI pages use to show those icons. Google sees the site's address in that request; nothing else is sent.
 
 The rest happen only when you turn them on:
 

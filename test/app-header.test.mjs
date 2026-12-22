@@ -100,14 +100,16 @@ try {
       m.logo && m.nav && m.openTab && Math.abs(centre(m.logo) - centre(m.nav)) < 6 && Math.abs(centre(m.openTab) - centre(m.nav)) < 6,
       JSON.stringify({ logo: m.logo, nav: m.nav, openTab: m.openTab }));
     check("in that order", m.logo && m.nav && m.openTab && m.logo.r <= m.nav.l && m.nav.r <= m.openTab.l);
-    check("the pages are words, no icons", m.tabIcons === 0 && m.labels.join("|") === "Analyze|Dashboard|Campaigns|Ask|About", `${m.tabIcons} icons; ${m.labels.join("|")}`);
+    // 1.3.0: the popup has room for four pages; Ask opens from the full tab.
+    check("the pages are words, no icons; Ask is not in the popup", m.tabIcons === 0 && m.labels.join("|") === "Analyze|Dashboard|Campaigns|About", `${m.tabIcons} icons; ${m.labels.join("|")}`);
     check("every page fits its word, none touching (0.84.0: five pages)", await page.evaluate(() => { const t = [...document.querySelectorAll(".nav-tab")].filter((b) => b.offsetParent); return t.every((b) => b.scrollWidth <= b.clientWidth + 1) && t.every((b, i) => !i || b.getBoundingClientRect().left >= t[i - 1].getBoundingClientRect().right); }), m.tabWidths.join(", "));
-    // 0.78.0: the name shows in the popup too, as the way to the Dashboard.
-    check("the name shows, beside the logo", !!m.title && m.logo && m.title.l >= m.logo.r - 1, JSON.stringify(m.title));
+    // 1.3.0 (owner: the popup header was cramped): the logo alone, no name.
+    check("the popup shows the logo without the name", !m.title, JSON.stringify(m.title));
     check("pop-out is an icon that still says what it does", m.openLabel === "none" && /full tab/i.test(m.openAria), `${m.openLabel} · ${m.openAria}`);
     // 0.56.0: the canvas's bar has no theme button; Appearance is in Settings.
     // 0.80.0: the share icon sits beside it, hidden on pages with nothing to share.
-    check("nothing else in the bar: no theme button; the share icon beside pop-out", await page.evaluate(() => !document.getElementById("themeToggle") && [...document.querySelectorAll(".header-actions > button, .header-actions > .ho-wrap > button")].map((b) => b.id).sort().join() === "appShare,openTab"));
+    // 1.3.0: the capture status moved to the status bar at the bottom.
+    check("nothing else in the bar: no theme button, no capture status; share and pop-out", await page.evaluate(() => !document.getElementById("themeToggle") && [...document.querySelectorAll(".header-actions > button, .header-actions > .ho-wrap > button")].map((b) => b.id).sort().join() === "appShare,openTab" && !!document.querySelector("#appStatus #capToggle")));
   }
 
   console.log("\nThe full tab: the logo and name, the pages beside them, the page's own items at the right");

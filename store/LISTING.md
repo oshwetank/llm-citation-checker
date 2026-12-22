@@ -1,83 +1,213 @@
-# Chrome Web Store listing — CitoSkeleton 1.0.0
+# Chrome Web Store listing — CitoSkeleton 1.3.0
 
-Everything the store's developer dashboard asks for, ready to paste. The
-upload itself is `dist/citoskeleton-1.0.0-chrome.zip`, built with
-`node scripts/build-store.mjs` (never a zip of the whole repository).
+Everything the Chrome Web Store developer dashboard asks for, in the order the dashboard asks for it, ready to paste. Checked against `manifest.json`, `_locales/en/messages.json`, `store/PRIVACY.md` and the code on 11 December 2026.
 
-## Store listing tab
+- **Upload:** `dist/citoskeleton-1.3.0-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app node scripts/build-store.mjs`. Never a zip of the whole repository.
+- **Images:** real screenshots in `store/screenshots/` (1280×800, made-up brands only) and the full-size logo in `store/brand/`. Prompts to make the promo tiles and framed screenshots are in `store/IMAGE-PROMPTS.md`.
+- **Must do before submitting:** put the privacy policy on a public web page (see "Privacy policy URL" below). The GitHub repository is private, so a GitHub link to `store/PRIVACY.md` will not open for reviewers.
 
-**Name** (from `_locales/*/messages.json`): CitoSkeleton
+---
 
-**Summary** (132 characters max; already in `_locales/en/messages.json`):
-See what ChatGPT, Gemini, Perplexity, Grok and Google AI search and cite, and which brands they name. Local-only, no account.
+## 1. Package tab
 
-**Category:** Productivity → Tools (or Developer Tools; Productivity is where SEO/GEO tools are usually found)
+Upload the zip. The dashboard reads the name, version (1.3.0), summary and icons from it.
 
-**Language:** English (the interface also comes in Spanish, Portuguese (Brazil), French, Hindi and Arabic, marked beta)
+## 2. Store listing tab
 
-**Description:**
+### Name
+CitoSkeleton
 
-> CitoSkeleton shows you what AI engines actually do behind an answer: the searches ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews run, the pages they read, the sources they cite, and which brands make it into the reply, and in what order.
->
-> Everything happens in your own browser. CitoSkeleton reads the answers your browser already receives when you use these engines. It needs no account and keeps what it captures on your computer. The only thing it sends to a server is an email address, and only if you choose to give one for update news.
->
-> **Analyze one answer.** The answer as the engine showed it, beside the analysis: brands in the order they were named, the pages cited and the ones only read, the searches behind it, products, places and pictures. Put several engines side by side on the same prompt.
->
-> **Find anything again.** Every prompt you've asked, on every engine, grouped by day and searchable, including the engines' own searches.
->
-> **Track your brand with campaigns.** Set your brand, competitors, engines and prompts once. CitoSkeleton asks every prompt on every engine in tabs in your own browser, at a human pace, and shows share of voice, visibility, average position, the sites engines trust, each competitor head to head, and what changed since the last run. Each number says how many answers it rests on.
->
-> **Ask your own data.** An optional AI model that runs on your computer answers questions about your captures and labels each answer's intent and audience. Nothing you capture is sent anywhere.
->
-> **Share and export.** Excel workbooks, CSV, PDF reports, and a campaign file a colleague can open and run on their own computer.
->
-> New to it? A short guide opens on install, a Get started checklist sits on the Dashboard, and About → Help & FAQ answers the common questions.
->
-> Campaigns type prompts into the AI sites for you. Keep runs to a sensible size: each engine's own terms of use apply to your account.
+(Read from `_locales/en/messages.json`. 12 characters; the store allows 75.)
 
-**Screenshots** (1280×800, in `store/screenshots/`): `1-analyze.png`, `6-analyze-sources.png`, `2-dashboard.png`, `3-campaign-overview.png`, `4-campaign-compare.png`, `5-campaign-sources.png`, `7-help.png`. They use the extension's sample answer and test fixtures, which name real brands (boAt, Sony, Google, Samsung…). If you'd rather not show real brand names in a store listing, take new ones from a campaign of your own.
+### Summary
+Already in the package (`appDesc`, 117 of 132 characters). It names no engine: the 1.2.0 submission was rejected for keyword spam (11 Dec 2026, "Yellow Argon") over the repeated list of engine names.
 
-**Small promo tile** (440×280): not generated. The store needs one; the icon on a plain background works.
+> See the searches, sources and brands behind AI answers, and track your brand's AI visibility. Local-only, no account.
 
-## Privacy practices tab
+### Description
 
-**Single purpose:**
-Show users how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and AI Overviews) answer questions: the searches they run, the sources they read and cite, and the brands they name, and track a brand's visibility in those answers over time.
+Paste everything between the two lines. Plain text: the store does not render Markdown, so section titles are in capitals and lists use "•".
 
-**Permission justifications:**
+---
 
-| Permission | Why |
+CitoSkeleton shows you what happens behind an AI answer. It works with ChatGPT, Gemini, Perplexity and Grok, and with the AI answers in Google Search. When one of them answers a question, CitoSkeleton records the searches the engine ran, the pages it read, the pages it cited, and the brands it named, in the order it named them.
+
+It works inside your own browser, on the answers your browser already receives. There is no account to create, and everything it captures stays on your computer.
+
+WHO IT IS FOR
+• Marketers and brand teams who want to know whether AI assistants recommend them, and who they recommend instead
+• SEO specialists who need evidence of which sites AI engines trust
+• Agencies that report AI visibility to clients
+• Content teams deciding what to write so it gets cited
+
+ANALYZE ONE ANSWER
+Ask a question on any supported engine as you normally would. Open CitoSkeleton and you see:
+• The answer exactly as the engine showed it, with brands and citations highlighted
+• Every brand mentioned, in the order it was named, and whether a cited page backs it
+• Cited pages versus pages the engine only read: the gap between what an AI read and what it credited
+• The engine's hidden searches (query fan-out) behind the answer, where the engine exposes them
+• Products, prices, places and pictures shown in the answer
+• Side by side: the same prompt across every engine you use
+
+TRACK YOUR BRAND WITH CAMPAIGNS
+Set your brand, your competitors, the engines and a list of prompts once. CitoSkeleton asks every prompt on every engine in tabs in your own browser, at a human pace, and builds a dashboard:
+• Visibility, share of voice and average position, per engine and over time
+• Which sites and pages the engines cite, by platform and by kind of page (reviews, comparisons, best-of lists, forums, video)
+• Head to head with each competitor, and what changed since the last run
+• Intent layers: answers grouped by what the question was for (best-of, price, how-to, local and more), and who is named in each
+• The searches each engine ran for each prompt
+Every number shows how many answers it rests on, so you can tell a trend from a single answer.
+
+FIND ANYTHING AGAIN
+Every prompt you have asked, on every engine, grouped by day and searchable, including the searches the engines ran.
+
+ASK YOUR DATA
+Ask questions in plain words, such as "How visible is my brand in my latest campaign?" or "Which sites cite my rivals but not me?", and get answers worked out from your own captures, with the answers they came from linked. An optional AI model can run on your computer to reword replies; nothing you capture is sent anywhere.
+
+SHARE AND EXPORT
+Excel workbooks, CSV, PDF reports of one answer or a whole campaign, and a campaign file a colleague can open and run on their own computer.
+
+PRIVACY
+• No account, no tracking, no analytics
+• Captured answers and campaigns stay in your browser's storage on your computer
+• On Google Search, it reads only the AI answers, including the one at the top of your own web searches, and keeps it on your computer. Never ordinary results, and never in private windows
+• The only thing that ever reaches CitoSkeleton's server is an email address, and only if you choose to give one for update news. You can remove it at any time.
+Full privacy policy: https://www.oshwetank.com/tools/citoskeleton/privacy
+
+GOOD TO KNOW
+• Campaigns type prompts into the AI sites for you, using your own signed-in accounts. Keep runs to a sensible size: each engine's own terms of use apply to your account.
+• Brand detection is tuned for English. The interface is also available in Spanish, Portuguese (Brazil), French, Hindi and Arabic (beta).
+• New to it? A short guide opens on install, and About → Help & FAQ answers the common questions.
+
+CitoSkeleton is an independent tool, not affiliated with or endorsed by any AI company. Product names belong to their owners.
+
+---
+
+(About 2,900 characters; the store allows 16,000.)
+
+### Category
+**Productivity → Tools.** (Developer Tools is the alternative; people looking for SEO and GEO tools usually browse Productivity.)
+
+### Language
+English. The interface also ships in Spanish, Portuguese (Brazil), French, Hindi and Arabic. Add those languages to the listing only once the description is translated; the summary in those locales is already in `_locales/`.
+
+### Graphic assets
+
+| Asset | Size | Required | File / how to make it |
+|---|---|---|---|
+| Store icon | 128×128 PNG | Yes | Taken from the package (`icons/icon128.png`): the logo shape on a transparent background, no box, about 88% of the square, as Chrome asks for round icons (85–90%) |
+| Screenshots | 1280×800 PNG or JPEG, 1 to 5 | At least 1 | Real screens: `store/screenshots/`. Upload as they are, or framed with a headline using the prompts in `store/IMAGE-PROMPTS.md` |
+| Small promo tile | 440×280 PNG or JPEG | Yes | `store/IMAGE-PROMPTS.md` → "Small promo tile" |
+| Marquee promo tile | 1400×560 PNG or JPEG | No (needed to be featured) | `store/IMAGE-PROMPTS.md` → "Marquee promo tile" |
+| Promo video | YouTube link | No | `docs/media/citoskeleton-tour.mp4` exists but shows the old logo; re-record before using |
+
+**Screenshot order** (the first is the one people see first):
+
+| # | File | Headline to use if you frame it |
+|---|---|---|
+| 1 | `01-analyze-answer.png` | See what AI engines say about your brand |
+| 2 | `02-campaign-overview.png` | Track your AI visibility across six engines |
+| 3 | `03-cited-vs-read.png` | Cited or only read: see which pages earn the credit |
+| 4 | `05-fanout-searches.png` | The hidden searches behind every answer |
+| 5 | `04-compare-engines.png` | One prompt, six engines, side by side |
+
+Spare screens: `06-campaign-sources.png` (sites the engines trust), `07-prompts-and-fanouts.png`, `08-history.png` (every prompt, searchable), `09-ask.png` (Ask your data), `10-analyze-dark.png` and `11-campaign-dark.png` (dark theme).
+
+The brands, domains and prompts in every screenshot are made up (Stridewell, Kestrel Run, runnerslab.org…). They were taken from the real extension (1.2.0) with Playwright; only the "Sample" banner and the Get started card were hidden. The small engine marks inside the screens are part of the real interface. Don't put other companies' logos in the framing around a screenshot.
+
+### Additional fields
+
+| Field | Value |
 |---|---|
-| Host access: chatgpt.com, chat.openai.com, gemini.google.com, perplexity.ai, www.perplexity.ai, grok.com, x.com, www.google.com | The extension reads the answers these AI sites send to the user's browser, on those sites only, and types campaign prompts into them when the user runs a campaign. x.com is where Grok also runs. On www.google.com it reads only Google's AI answers: AI Mode pages, and the AI Overview box at the top of a results page. That includes the first results page of the user's own web searches, where it keeps the search words and the overview's text (or a note that none showed) in the browser, never sends them anywhere, skips private windows, and stops while the user has paused capture (the Capturing switch). It reads none of Google's ordinary results and no other Google page. On chatgpt.com, after the user asks a question in a tab, it reads that one conversation the way ChatGPT's page loads it (the browser's own cookies and the page's device and account identifiers, no token), to record the answer. |
-| Content scripts on those sites | Capture the answer stream as the page receives it (main world) and pass it to the extension (isolated world). |
-| `storage`, `unlimitedStorage` | Captured answers and campaigns are stored locally in the browser; a campaign of several hundred answers, and the optional on-device AI model, exceed the default quota. |
-| `tabs` | Open the AI sites in tabs to run a campaign's prompts, and find the user's open engine tabs to report whether capture works there. |
-| `tabGroups` | Group a campaign run's tabs together so they don't mix with the user's own tabs. |
-| `scripting` | Put the "Continue in…" message into the chosen AI site's chat box; and, only if the user turns on "Read the cited pages" and grants access to sites, read a cited page's text in a background tab. |
-| `cookies` | Before a campaign starts, check that the user is signed in to each engine (whether a session cookie exists; the value is never stored or sent), so a run doesn't type every prompt into a login page. |
-| `alarms` | Keep a long campaign run alive and resume it on schedule. |
-| `notifications` | Tell the user when a campaign run ends or an engine's usage limit pauses it. |
-| `offscreen` | Turn a cited page's HTML into text, and run the optional on-device AI model, outside the service worker. |
-| `languageModel` | Use Chrome's own built-in AI (Gemini Nano) on devices that have it, instead of downloading a model. |
-| `favicon` | Show site icons on the campaign board from Chrome's own favicon cache, with no network request. |
-| Optional: access to all sites | Asked only when the user turns on "Read the cited pages", to read the text of pages an answer cited. Off by default. |
-| `incognito: spanning` | Lets a campaign run signed out in a private window when the user chooses that (and allows the extension in incognito). |
+| Official URL | Leave empty unless the domain is verified in Google Search Console for this developer account |
+| Homepage URL | https://www.oshwetank.com/tools/citoskeleton (the page the logo in the extension opens) |
+| Support URL | The same page, or a contact page on it |
+| Mature content | No |
 
-**Remote code:** No. All code ships in the package. The optional on-device AI downloads model *weights* (data, not code) from huggingface.co, run by the ONNX runtime bundled in the package. An optional Google Font is a stylesheet and font file.
+## 3. Privacy practices tab
 
-**Data usage** (what to tick):
+### Single purpose description
 
-- **Website content:** Yes. The text of AI answers, the sources and searches in them, from the AI sites listed above, including the AI Overview on the first results page of the user's own Google web searches, with the search words. Stored on the user's computer only; never sent to the developer.
-- **Personally identifiable information:** Yes, only if the user chooses to give an email address for update news. It is sent over HTTPS to the developer's server (hosted on Vercel, stored in Supabase, emails sent through Resend) and used only to email that news. The user can unsubscribe from any email or remove it in Settings. Service providers that run the email service on the developer's behalf are the only other parties that handle it.
-- **Authentication information:** No. The sign-in check looks at whether a session cookie exists; its value is never read into storage or sent. Reading a ChatGPT conversation the user just asked in uses the browser's own cookies and the page's device and account identifiers for that one request to chatgpt.com; no sign-in token is requested, read, stored or sent.
-- Everything else (health, financial, location, personal communications, web history beyond the AI answers above, user activity): No.
+> CitoSkeleton shows how AI answer engines answer questions: the searches they run, the pages they read and cite, and the brands they name, and tracks a brand's visibility in those answers over time.
 
-**Certify:** the data is not sold, not used or transferred for purposes unrelated to the single purpose, and not used to determine creditworthiness or for lending.
+### Permission justifications
 
-**Privacy policy URL:** host `store/PRIVACY.md` (or its text) at a public address, for example your site or the file's page on GitHub, and paste that address here.
+The dashboard shows one box per permission in the manifest. Paste the right-hand column.
+
+| Permission | Justification |
+|---|---|
+| `storage` | Stores the user's settings, campaigns and run state on their computer. Nothing is synced or uploaded. |
+| `unlimitedStorage` | Captured answers are kept locally in the browser. A campaign of several hundred answers, plus the optional on-device AI model, exceeds the default storage quota. |
+| `tabs` | Opens the AI sites in tabs to run the prompts of a campaign the user starts, and finds the user's open AI-engine tabs to show whether capture works there. |
+| `tabGroups` | Puts the tabs a campaign run opens into one group, so they don't mix with the user's own tabs. |
+| `alarms` | Keeps a long campaign run going while the browser is open, and resumes it after a pause or restart. |
+| `notifications` | Tells the user when a campaign run has finished, or when an AI engine's usage limit has paused it. |
+| `cookies` | Before a campaign starts, checks that the user is signed in to each AI engine (only whether the engine's session cookie exists; its value is never stored or sent), so the run doesn't type prompts into a login page. |
+| `scripting` | Types the "Continue in…" message the user chose into that AI site's chat box. If the user turns on "Read the cited pages" and grants site access, it also reads the text of a page an answer cited. |
+| `offscreen` | Turns a cited page's HTML into text, and runs the optional on-device AI model, outside the service worker. |
+| `languageModel` | Uses Chrome's built-in on-device AI (Gemini Nano), where the device has it, for the optional Ask features, instead of downloading a model. Nothing is sent to a server. |
+| `favicon` | When the user turns site icons off (Settings → Display), shows site icons on the campaign board from Chrome's own favicon cache instead, with no network request. |
+| Optional `webRequest` | Requested only if the user turns on Debug capture. Records the method, masked path, status and error of ChatGPT's own requests (`chatgpt.com/backend-api/*`) into a local debug log so a capture problem can be diagnosed. Never blocks or changes a request; the log stays on the computer. Off by default. |
+| Optional host access to all sites (`<all_urls>`) | Requested only if the user turns on "Read the cited pages": fetches the text of the pages an AI answer cited, without the user's cookies, to see which brands those pages name. Skips addresses on the user's own computer or network. Off by default. |
+| `incognito: "spanning"` | Lets a campaign run signed out in a private window when the user chooses "Run signed out" and allows the extension in incognito. Capture of the user's own Google searches is off in private windows. |
+
+**Host permission justification** (one box covers chatgpt.com, chat.openai.com, gemini.google.com, perplexity.ai, www.perplexity.ai, grok.com, x.com and www.google.com):
+
+> CitoSkeleton reads the AI answers these sites send to the user's browser, on these sites only, and types campaign prompts into them when the user runs a campaign. x.com is where Grok also runs. On www.google.com it reads only Google's AI answers: AI Mode pages, and the AI Overview box at the top of a results page, including on the first results page of the user's own searches, where it keeps the search words and the overview's text on the user's computer. It reads none of Google's ordinary results and no other Google page, does nothing in private windows, and stops while the user has paused capture. On chatgpt.com, after the user asks a question in a tab, it reads that one conversation the way ChatGPT's own page loads it, to record the answer; it never requests, reads or sends a sign-in token. Everything captured stays on the user's computer.
+
+### Remote code
+
+**No, I am not using remote code.**
+
+> All code is in the package. The optional on-device AI downloads model weights (data, not code) from huggingface.co, run by the ONNX runtime bundled in the package. An optional Google Font is a stylesheet and a font file.
+
+### Data usage
+
+Tick these. Everything except the email address stays on the user's computer; declaring local handling is the safe choice and matches the privacy policy.
+
+| Category | Tick | Why |
+|---|---|---|
+| Personally identifiable information | **Yes** | An email address, only if the user chooses to give one for update news. Sent over HTTPS to CitoSkeleton's server (Vercel), stored in Supabase, emails sent through Resend. |
+| Website content | **Yes** | The text of AI answers, and the sources, searches and brands in them, from the AI sites listed above. Stored on the user's computer only. |
+| Web history | **Yes (recommended)** | It keeps the user's own Google search words and the time of each search, with the AI Overview shown for it, on the user's computer. A reviewer can read that as browsing history, so declare it. |
+| Authentication information | No | The sign-in check only looks at whether a session cookie exists; its value is never stored or sent. No token is read. |
+| Health, Financial and payment, Personal communications, Location, User activity | No | Not collected. |
+
+**Certify all three:**
+- I do not sell or transfer user data to third parties, outside of the approved use cases.
+- I do not use or transfer user data for purposes unrelated to my item's single purpose.
+- I do not use or transfer user data to determine creditworthiness or for lending purposes.
+
+### Privacy policy URL
+
+**Needs doing.** Publish the text of `store/PRIVACY.md` on a public page and paste its address here and in the description. Suggested: https://www.oshwetank.com/tools/citoskeleton/privacy (that page returned 404 on 11 December 2026). The policy's last section says contact details are on the store listing, so the listing must show a working contact (the developer email the dashboard asks you to verify).
+
+## 4. Distribution tab
+
+| Field | Value |
+|---|---|
+| Payments | Free (there are no payments in the extension) |
+| Visibility | Public. Or Unlisted first, to check the live listing through its link before anyone can find it |
+| Regions | All regions |
+
+## 5. Account and trader status
+
+- **Developer contact email:** verify it in the dashboard's Account tab; the store shows it on the listing.
+- **Trader declaration (EU Digital Services Act):** the dashboard asks whether you act as a trader. Because the update emails include offers about CitoSkeleton, declaring yourself a trader is the cautious answer; that shows a business address and contact on the listing. Decide this yourself: it is a legal declaration.
+
+## 6. Test instructions for the reviewer
+
+Paste into the "Test instructions" box:
+
+> No account or login is needed for CitoSkeleton itself.
+> 1. After install, a short welcome guide opens; it can be skipped. Click the CitoSkeleton icon in the toolbar to open the panel. On first open one sample answer is loaded (labelled "Sample"), so Analyze and Dashboard show what a capture looks like. It can be removed in About → Data & tools.
+> 2. For a live capture, open https://chatgpt.com in a new tab, signed in or signed out, and ask any question, for example "best running shoes for beginners". When the answer has finished, open the CitoSkeleton panel: Analyze shows that answer with the brands it named, the pages it cited and the searches it ran. The same works on gemini.google.com, perplexity.ai and grok.com, and with Google AI Mode.
+> 3. Campaigns → New campaign: enter a brand, two competitors and two prompts, pick ChatGPT, and press Run (or "Run signed out" without an account). The extension opens ChatGPT in a tab, asks each prompt, and shows the campaign dashboard when the answers are in.
+> 4. Everything stays in the browser. The only request to the developer's server is the optional email signup in the welcome guide, which can be skipped.
 
 ## Before you press Submit
 
-1. Build the zip with `node scripts/build-store.mjs` and upload `dist/citoskeleton-1.0.0-chrome.zip`.
-2. Work through `store/MANUAL-TESTS.md` on a real machine with real accounts.
-3. Keep accounts off (`src/lib/cloudConfig.js` empty) for this release.
+1. Build the zip (command at the top) and upload `dist/citoskeleton-1.2.0-chrome.zip`.
+2. Publish the privacy policy page and paste its URL in the Privacy practices tab and in the description.
+3. Work through `store/MANUAL-TESTS.md` on a real machine with real accounts.
+4. Make the small promo tile (required) from `store/IMAGE-PROMPTS.md`.

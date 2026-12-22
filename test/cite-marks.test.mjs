@@ -133,6 +133,10 @@ console.log("\nGemini WebChannel");
   const sb = (u) => rec.sources.find((s) => s.url === u);
   check("source snippet is the passage; site name kept; other passages listed", sb(B).snippet === "Pricing is per seat." && sb(B).platformSpecific.site === "Beta" && sb(B).platformSpecific.passages.length === 2 && sb(B).platformSpecific.inline === true, JSON.stringify(sb(B)));
   check("every source is still captured", rec.sources.length === 3);
+  // 1.2.0: Gemini's own "View sources" lists only the pages a chip cites.
+  const one = await adaptGemini({ captureId: "g1", raw: make([groups[0]]), pageUrl: "https://gemini.google.com/app", capturedAt: 1 });
+  const oc = (u) => (one.sources.find((s) => s.url.startsWith(u)) || {}).outcome;
+  check("a searched page no chip cites is read, not cited", oc(A) === "cited" && oc(B) === "fetched" && oc(C) === "fetched", JSON.stringify(one.sources.map((s) => [s.url, s.outcome])));
 
   console.log("  placeCites fallbacks");
   const noAst = placeCites("Pick a CRM by team size.", [{ sentence: S1, start: 0, end: 28, url: A }]);

@@ -110,8 +110,12 @@ console.log("\nonboarding: the version shown to users matches the manifest");
   // 0.31.0, so the About tab reported a version the user was not running.
   const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
   const html = readFileSync(new URL("../ui/panel.html", import.meta.url), "utf8");
+  // Since 1.3.0 the header has no badge (the version is in About and the
+  // logo's tooltip, both filled from the manifest at run time), so none may
+  // be written into the page by hand; any that is must match.
   const badges = [...html.matchAll(/version-badge">v([\d.]+)</g)].map((m) => m[1]);
-  check("at least one version badge is rendered", badges.length > 0);
+  const js = readFileSync(new URL("../ui/panel.js", import.meta.url), "utf8");
+  check("the version shown comes from the manifest", /chrome\.runtime\.getManifest\(\)\.version/.test(js) && /version-badge/.test(js));
   check("every badge matches the manifest version",
     badges.every((b) => b === manifest.version),
     `manifest=${manifest.version} badges=${badges.join(",")}`);
