@@ -3356,6 +3356,10 @@ async function geoRunRetry(profileId, runId, runOpts = {}) {
   const m = missingTurns(run, prompts, await db.getAll("derived"));
   for (const e of Object.keys(m.only)) if (!availableEngines().some((a) => a.id === e)) delete m.only[e];
   if (!m.count) return { ok: false, error: "Nothing is missing from this run." };
+  // Marked running before the runner starts (1.4.0): written after, a status
+  // read in between saw the runner going and its run still "stopped" (CI,
+  // campaign-run-ui, 22 Dec 2026). Put back if the start is refused.
+  await db.put("geoRuns", { ...run, status: "running", finishedAt: null });
   const res = await loaderStart(m.prompts.map((p) => p.text), {
     platforms: Object.keys(m.only).filter((e) => m.only[e].length),
     only: m.only,
@@ -3364,8 +3368,7 @@ async function geoRunRetry(profileId, runId, runOpts = {}) {
     skipAuthCheck: !!runOpts.skipAuthCheck || !!run.privateWindow,
     incognito: !!run.privateWindow,
   });
-  if (!res.ok) return res;
-  await db.put("geoRuns", { ...run, status: "running", finishedAt: null });
+  if (!res.ok) { await db.put("geoRuns", run); return res; }
   return { ok: true, geoRunId: runId, retrying: m.count, loaderRunId: res.runId };
 }
 
