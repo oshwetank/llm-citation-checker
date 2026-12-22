@@ -15,6 +15,7 @@
  * whole word; Position ranks the tracked brands by first appearance;
  * Citations count answers that cited the brand's own domain.
  */
+import { namesBrand, cardOfBrand } from "./brandNames.js";
 import { computeMetrics, brandPresence, normName, domainOfUrl, domainMatches, headToHead } from "./geo.js";
 import { computeBrandMatrix, sameBrand } from "./funnel-omitted.js";
 import { siteKindOf, normDomain, KIND_GROUPS } from "./siteKind.js";
@@ -30,7 +31,6 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
 const queriesOf = (rec) => [].concat(
   ((rec.fanout && rec.fanout.search) || []), ((rec.fanout && rec.fanout.shopping) || []), ((rec.fanout && rec.fanout.image) || []),
 ).map((q) => String(typeof q === "string" ? q : (q && q.query) || "").trim()).filter(Boolean);
-const wordRe = (name) => new RegExp(`(^|[^\\p{L}\\p{N}])${String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "iu");
 
 // Image hosts that are the engine's own thumbnail proxy: they say nothing
 // about which site the picture came from.
@@ -44,11 +44,11 @@ export function ranksIn(rec, brands) {
 }
 
 /** Does a product card belong to the brand? Its name starts with the brand, as a word. */
+// 1.4.0: `brand` may be the tracked brand itself, so its other names count.
 export function cardIsBrand(p, brand) {
-  const name = String((p && p.name) || "").trim();
-  return !!name && !!brand && new RegExp(`^${String(brand).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "iu").test(name);
+  return !!brand && cardOfBrand(p, brand);
 }
-const brandOfCard = (p, brands) => brands.find((b) => cardIsBrand(p, b.name));
+const brandOfCard = (p, brands) => brands.find((b) => cardIsBrand(p, b));
 
 // "Reliance Digital + others" -> ["Reliance Digital"]; "amazon.in · flipkart" -> both.
 function merchantsOf(p) {
@@ -57,8 +57,9 @@ function merchantsOf(p) {
 function isOwnStore(merchant, brand, domain) {
   const m = String(merchant || "").toLowerCase();
   if (!m) return false;
-  if (domain && m.includes(domain.split(".")[0])) return true;
-  return !!brand && wordRe(brand).test(merchant);
+  // A store named after the brand's site counts, compared without spaces.
+  if (domain && m.replace(/[^\p{L}\p{N}]/gu, "").includes(domain.split(".")[0].replace(/[^\p{L}\p{N}]/gu, ""))) return true;
+  return !!brand && namesBrand(merchant, brand);
 }
 
 /* ---------- KPIs for one brand, five ways ---------- */
@@ -99,11 +100,11 @@ function brandKpis(recs, brand, brands, profile) {
     cards += ps.length;
     let mine = 0;
     ps.forEach((p, i) => {
-      if (!cardIsBrand(p, brand.name)) return;
+      if (!cardIsBrand(p, brand)) return;
       mine++;
       cardPos.push(i + 1);
       const ms = merchantsOf(p);
-      if (ms.some((x) => isOwnStore(x, brand.name, dom))) ownStore++;
+      if (ms.some((x) => isOwnStore(x, brand, dom))) ownStore++;
       ms.forEach((x) => destCount.set(x, (destCount.get(x) || 0) + 1));
     });
     myCards += mine;
@@ -114,7 +115,7 @@ function brandKpis(recs, brand, brands, profile) {
     ims.forEach((im) => {
       const host = normDomain(im.source || im.pageUrl || im.url || "");
       if (host && !PROXY_HOSTS.test(host)) imgHosts.set(host, (imgHosts.get(host) || 0) + 1);
-      if (wordRe(brand.name).test(String(im.title || ""))) {
+      if (namesBrand(String(im.title || ""), brand)) {
         myImages++;
         if (dom && host && domainMatches(host, dom)) myImagesOwnSite++;
       }
@@ -124,7 +125,7 @@ function brandKpis(recs, brand, brands, profile) {
     places += pl.length;
     pl.forEach((p, i) => {
       placeNames.add(String(p.name || "").toLowerCase());
-      if (!wordRe(brand.name).test(String(p.name || ""))) return;
+      if (!namesBrand(String(p.name || ""), brand)) return;
       myPlaces++;
       pinPos.push(i + 1);
       if (dom && domainMatches(normDomain(p.website || ""), dom)) myPlacesSite++;
@@ -319,12 +320,12 @@ export function campaignBoard(recs, { profile, brands, viewAs, prompts = [], run
       const ps = r.products || [];
       if (ps.length) {
         withCards++;
-        const i = ps.findIndex((c) => cardIsBrand(c, view.name));
+        const i = ps.findIndex((c) => cardIsBrand(c, view));
         if (i >= 0) { myCardAns++; cardPos.push(i + 1); }
       }
       imgs += (r.images || []).length;
-      myImgs += (r.images || []).filter((im) => wordRe(view.name).test(String(im.title || ""))).length;
-      if ((r.places || []).length) { withMap++; if ((r.places || []).some((pl) => wordRe(view.name).test(String(pl.name || "")))) myPin++; }
+      myImgs += (r.images || []).filter((im) => namesBrand(String(im.title || ""), view)).length;
+      if ((r.places || []).length) { withMap++; if ((r.places || []).some((pl) => namesBrand(String(pl.name || ""), view))) myPin++; }
     }
     return {
       id, label, answers: n,
@@ -353,7 +354,7 @@ export function campaignBoard(recs, { profile, brands, viewAs, prompts = [], run
       const b = brands.find((x) => x.name === e.brand);
       merchantsOf(p).forEach((x) => {
         e.dest.set(x, (e.dest.get(x) || 0) + 1);
-        if (b && isOwnStore(x, b.name, domainOfUrl(b.url))) e.own = true;
+        if (b && isOwnStore(x, b, domainOfUrl(b.url))) e.own = true;
       });
     });
   }
@@ -368,12 +369,12 @@ export function campaignBoard(recs, { profile, brands, viewAs, prompts = [], run
   const myDest = new Map();
   const myCardImg = new Map();
   recs.forEach((r) => (r.products || []).forEach((p) => {
-    if (!cardIsBrand(p, view.name)) return;
+    if (!cardIsBrand(p, view)) return;
     merchantsOf(p).forEach((x) => myDest.set(x, (myDest.get(x) || 0) + 1));
     const host = normDomain(p.image || "");
     if (host && !PROXY_HOSTS.test(host)) myCardImg.set(host, (myCardImg.get(host) || 0) + 1);
   }));
-  products.destinations = [...myDest.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, n, own: isOwnStore(name, view.name, dom) }));
+  products.destinations = [...myDest.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, n, own: isOwnStore(name, view, dom) }));
   products.cardImages = [...myCardImg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, n, own: !!dom && domainMatches(name, dom) }));
   products.note = k.products.myCards
     ? `Only ${k.products.ownStore} of ${k.products.myCards} cards list ${view.name}’s own store.${products.destinations[0] && !products.destinations[0].own ? ` ${products.destinations[0].name} gets most of the clicks the engines send.` : ""}`
@@ -504,8 +505,8 @@ export function campaignBoard(recs, { profile, brands, viewAs, prompts = [], run
     const lead = [...rank.entries()].find(([, v]) => v === 1);
     for (const q of queriesOf(r)) {
       totalQ++;
-      if (brands.some((b) => wordRe(b.name).test(q))) nameAny++;
-      if (wordRe(view.name).test(q)) nameView++;
+      if (brands.some((b) => namesBrand(q, b))) nameAny++;
+      if (namesBrand(q, view)) nameView++;
       if (/reddit/i.test(q)) reddit++;
       if (/\b20\d\d\b/.test(q)) year++;
       const kq = q.toLowerCase();

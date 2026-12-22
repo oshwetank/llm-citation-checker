@@ -29,7 +29,7 @@ import { pageTypeOf } from "./campaignView.js";
 import { parseQueryOperators } from "./fanout.js";
 import { siteKindOf } from "./siteKind.js";
 import { extractBrandAspects } from "./aspects.js";
-import { cardIsBrand } from "./campaignBoard.js";
+import { namesBrand, cardOfBrand } from "./brandNames.js";
 import { glossaryEntries } from "./glossary.js";
 
 const ENGINE_ORDER = ["chatgpt", "gemini", "perplexity", "grok", "aimode", "aio"];
@@ -106,8 +106,8 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
     const images = rec.images || [];
     const fan = fanoutOf(rec);
     const text = String(rec.answerText || "");
-    const ownCards = products.filter((p) => cardIsBrand(p, OWN)).length;
-    const ownImages = images.filter((im) => wordRe(OWN).test(String(im.title || ""))).length;
+    const ownCards = products.filter((p) => cardOfBrand(p, own)).length;
+    const ownImages = images.filter((im) => namesBrand(String(im.title || ""), own)).length;
     const prompText = (promptRows.find((p) => p.id === prompt) || {}).text || rec.userPrompt || "";
     A.push([aid, run, runDate, prompt, prompText, (rec.geo.tags || []).join(", "), kind, engine, new Date(rec.capturedAt || 0),
       rec.searched || sources.length ? 1 : 0, fan.length, fan.filter((f) => f[0] === "Web").length, fan.filter((f) => f[0] === "Shopping").length, fan.filter((f) => f[0] === "Image").length,
@@ -125,7 +125,7 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
     pres.filter((p) => p.present).forEach((p) => {
       const b = brands.find((x) => x.name === p.name) || {};
       const dom = brandDom.get(p.name);
-      const pagesNaming = cited.filter((s) => wordRe(p.name).test(`${s.title || ""} ${s.snippet || ""}`)).length;
+      const pagesNaming = cited.filter((s) => namesBrand(`${s.title || ""} ${s.snippet || ""}`, b.name ? b : p.name)).length;
       const hit = brandsOf(rec).find((m) => normName(m.brand) === p.key);
       const picked = extractBrandAspects((hit && hit.passages) || []).slice(0, 3).join(", ");
       M.push([aid, run, prompt, engine, kind, p.name, brandType(b), rank.get(p.name) || null, p.mentions || 0, rank.get(p.name) === 1 ? 1 : 0, 1,
@@ -143,7 +143,7 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
       const d = s.domain || domainOfUrl(s.url);
       const site = brands.find((b) => brandDom.get(b.name) && domainMatches(d, brandDom.get(b.name)));
       const on = `${s.title || ""} ${s.snippet || ""}`;
-      const named = brands.filter((b) => wordRe(b.name).test(on)).map((b) => b.name);
+      const named = brands.filter((b) => namesBrand(on, b)).map((b) => b.name);
       S.push([aid, run, prompt, engine, d, s.url || "", s.title || "", siteKindOf(d, { ownBrand: OWN, ownUrl: own.url, brands: brands.map((b) => b.name) }),
         s.outcome === "cited" ? "Cited" : "Read only", s.outcome === "cited" ? 1 : 0, named.includes(OWN) ? 1 : 0, named.some((x) => x !== OWN) ? 1 : 0,
         named.join(", "), site ? site.name : "", site && site.isOwn ? 1 : 0,
@@ -153,16 +153,16 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
     // One row per search the engine ran.
     fan.forEach(([k, q]) => {
       Qs.push([aid, run, prompt, engine, k, q, q.split(/\s+/).filter(Boolean).length,
-        brands.some((b) => wordRe(b.name).test(q)) ? 1 : 0, wordRe(OWN).test(q) ? 1 : 0, YEAR.test(q) ? 1 : 0, /reddit/i.test(q) ? 1 : 0,
+        brands.some((b) => namesBrand(q, b)) ? 1 : 0, namesBrand(q, own) ? 1 : 0, YEAR.test(q) ? 1 : 0, /reddit/i.test(q) ? 1 : 0,
         ...(() => { const ops = parseQueryOperators(q); return [ops.siteIncludes.length || ops.siteExcludes.length ? 1 : 0, ops.siteIncludes.join(", "), ops.siteExcludes.join(", ")]; })()]);
     });
 
     // One row per product card, and per store a card lists.
     products.forEach((p, k) => {
-      const b = brands.find((x) => cardIsBrand(p, x.name));
+      const b = brands.find((x) => cardOfBrand(p, x));
       const stores = merchantsOf(p);
       const imgDom = domainOfUrl(p.image || "");
-      const ownStore = (m) => (ownDom && m.toLowerCase().includes(ownDom.split(".")[0])) || wordRe(OWN).test(m);
+      const ownStore = (m) => (ownDom && m.toLowerCase().replace(/[^a-z0-9]/g, "").includes(ownDom.split(".")[0].replace(/[^a-z0-9]/g, ""))) || namesBrand(m, own);
       P.push([aid, run, prompt, engine, k + 1, p.name || "", b ? b.name : String(p.name || "").split(/\s+/)[0], b && b.isOwn ? 1 : 0, priceOf(p.price).amount, priceOf(p.price).currency || "", p.price || "",
         Number.isFinite(Number(p.rating)) && p.rating !== null ? Number(p.rating) : null, Number.isFinite(Number(p.reviews)) && p.reviews !== null ? Number(p.reviews) : null,
         imgDom, stores[0] || "", stores.length, b && b.isOwn && stores.some(ownStore) ? 1 : 0]);
@@ -173,7 +173,7 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
     images.forEach((im, k) => {
       const d = domainOfUrl(im.url || "");
       const proxied = PROXY_HOSTS.test(d) ? 1 : 0;
-      const shown = brands.find((b) => wordRe(b.name).test(String(im.title || "")));
+      const shown = brands.find((b) => namesBrand(String(im.title || ""), b));
       I.push([aid, run, prompt, engine, k + 1, d, proxied, im.title || "", shown ? shown.name : "", shown && shown.isOwn ? 1 : 0]);
     });
 

@@ -31,6 +31,7 @@
  *                  worse than the honest gap. See SENTIMENT_NOTE.
  */
 import { wordRe } from "./textMatch.js";
+import { brandNames, brandRe, brandKeys } from "./brandNames.js";
 import { couldBeWord, nameHits, namedByData } from "./nameUse.js";
 import { brandsOf } from "./brandVerdict.js";
 
@@ -112,13 +113,19 @@ export function domainMatches(sourceDomain, brandDomain) {
 
 /* ---------------- factories ---------------- */
 
+const aliasesOf = (b) => {
+  const a = b && Array.isArray(b.aliases) ? [...new Set(b.aliases.map((x) => String(x || "").trim()).filter(Boolean))] : [];
+  return a.length ? { aliases: a } : {};
+};
+
 export function makeProfile(base = {}) {
   return {
     id: base.id || (globalThis.crypto?.randomUUID?.() ?? String(Date.now() + Math.random())),
     name: base.name || "Untitled profile",
-    brand: { name: base.brand?.name || "", url: base.brand?.url || "" },
+    // 1.4.0: other names the brand is written as (aliases), kept only when set.
+    brand: { name: base.brand?.name || "", url: base.brand?.url || "", ...aliasesOf(base.brand) },
     competitors: Array.isArray(base.competitors)
-      ? base.competitors.filter((c) => c && c.name).map((c) => ({ name: c.name, url: c.url || "" }))
+      ? base.competitors.filter((c) => c && c.name).map((c) => ({ name: c.name, url: c.url || "", ...aliasesOf(c) }))
       : [],
     // Brands the user has said are NOT competitors — publishers, retailers,
     // their own sub-brands, anything the detector legitimately found but that
@@ -424,27 +431,32 @@ function prepOf(rec) {
       if (!firstByKey.has(k)) firstByKey.set(k, m);
     }
   }
+  const firstByGlue = new Map();
+  for (const [k, m] of firstByKey) { const g = k.replace(/\s+/g, ""); if (!firstByGlue.has(g)) firstByGlue.set(g, m); }
+  const plainGlued = lowOf(plain) == null ? null : plain.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "");
   const srcDoms = sources.map((s) => ({ d: s.domain ? String(s.domain).replace(/^www\./i, "").toLowerCase() : "", cited: s.outcome === "cited" }));
-  p = { text, mentions, sources, plain, textLow: lowOf(text), plainLow: lowOf(plain), firstByKey, srcDoms };
+  p = { text, mentions, sources, plain, textLow: lowOf(text), plainLow: lowOf(plain), plainGlued, firstByKey, firstByGlue, srcDoms };
   recPrep.set(rec, p);
   return p;
 }
 const brandPrep = new WeakMap();
 function brandOf(b) {
   let p = brandPrep.get(b);
-  if (p && p.name === b.name && p.url === b.url) return p;
-  p = { name: b.name, url: b.url, key: normName(b.name), dom: domainOfUrl(b.url) };
+  if (p && p.name === b.name && p.url === b.url && p.aliases === b.aliases) return p;
+  p = { name: b.name, url: b.url, aliases: b.aliases, key: normName(b.name), dom: domainOfUrl(b.url), glued: brandKeys(b), many: true };
   brandPrep.set(b, p);
   return p;
 }
 
 export function brandPresence(rec, trackedBrands) {
-  const { text, plain, textLow, plainLow, firstByKey, srcDoms } = prepOf(rec);
+  const { text, plain, textLow, plainLow, plainGlued, firstByKey, firstByGlue, srcDoms } = prepOf(rec);
 
   return trackedBrands.map((b) => {
-    const { key, dom } = brandOf(b);
+    const { key, dom, glued, many } = brandOf(b);
     // "" never matched in mentionMatchesBrand (its !key guard).
-    const hit = key ? firstByKey.get(key) : undefined;
+    // 1.4.0: the detector's name may be any of the brand's names, spaces
+    // ignored (a name typed glued, written with spaces).
+    const hit = key ? firstByKey.get(key) || glued.map((g) => firstByGlue.get(g)).find(Boolean) : undefined;
     // Mentions as the answer writes the tracked name (1.0.2), the same
     // evidence Visibility already uses: whole words, a capitalised brand not
     // counted where it's written all lowercase, citation markers left out.
@@ -463,6 +475,13 @@ export function brandPresence(rec, trackedBrands) {
       if (mayHold(plainLow, nm)) {
         if (word) textCount = nameHits(plain, nm, namedByData(rec)).length;
         else for (const m of plain.matchAll(wordRe(nm, "gi"))) if (!(upper && m[0] === m[0].toLowerCase())) textCount++;
+      }
+      // 1.4.0: its other names, spaces and "&"/"and" either way. Counted
+      // together, so "The Green Lantern Co" isn't counted again as "Green Lantern Co".
+      if (many && !word && (plainGlued == null || glued.some((g) => plainGlued.includes(g)))) {
+        let n = 0;
+        for (const m of plain.matchAll(brandRe(b, "gi"))) if (!(upper && m[0] === m[0].toLowerCase())) n++;
+        textCount = Math.max(textCount, n);
       }
     }
     const count = word ? textCount : Math.max(hit ? Number(hit.count) || 0 : 0, textCount);
@@ -496,6 +515,15 @@ export function brandPresence(rec, trackedBrands) {
         idx = m.index;
         break;
       }
+      // 1.4.0: or under another of its names.
+      if (idx < 0 && many) {
+        const re2 = brandRe(b, "gi");
+        while ((m = re2.exec(text))) {
+          if (hasUpper && m[0] === m[0].toLowerCase()) continue;
+          idx = m.index;
+          break;
+        }
+      }
     }
     // Present if the detector found it at all — including a count-0 carousel
     // appearance — or if the name occurs as a whole word in the answer text.
@@ -520,8 +548,8 @@ export function brandPresence(rec, trackedBrands) {
 /** brand + competitors as one list, own brand flagged. */
 export function trackedBrandsOf(profile) {
   const out = [];
-  if (profile?.brand?.name) out.push({ name: profile.brand.name, url: profile.brand.url, isOwn: true });
-  for (const c of profile?.competitors || []) if (c.name) out.push({ name: c.name, url: c.url, isOwn: false });
+  if (profile?.brand?.name) out.push({ name: profile.brand.name, url: profile.brand.url, isOwn: true, ...aliasesOf(profile.brand) });
+  for (const c of profile?.competitors || []) if (c.name) out.push({ name: c.name, url: c.url, isOwn: false, ...aliasesOf(c) });
   return out;
 }
 

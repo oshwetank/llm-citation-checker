@@ -4,7 +4,7 @@
 
 Current version: 1.3.0
 
-Last updated: 20 December 2026
+Last updated: 22 December 2026
 
 ## How to update this file
 
@@ -36,8 +36,8 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.3.0 (on `fix/lab-capture-problems`, PR #50): the round-3 redesign (run progress as one focus line, prompt-first Dashboard rows, the capture status bar, the popup header, golden-ratio tokens), site icons, the Dashboard summary and the seven polish changes, on top of 1.2.1: Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. New logo from the owner in `icons/` (16, 32, 48, 128). 1.1.9 and earlier: see the change log |
-| Branch | `fix/lab-capture-problems` (1.2.1, PR #50). Check `git log origin/master` before building; PRs #35 and #29 closed by the owner's decision on 8 Dec 2026, not merged |
+| Version | 1.3.0 (merged into `master` from PR #50 on 22 Dec 2026): the round-3 redesign (run progress as one focus line, prompt-first Dashboard rows, the capture status bar, the popup header, golden-ratio tokens), site icons, the Dashboard summary and the seven polish changes, on top of 1.2.1: Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. New logo from the owner in `icons/` (16, 32, 48, 128). 1.1.9 and earlier: see the change log |
+| Branch | `feat/brand-aliases` (brand names, not in a zip). PR #50 (1.2.1 + 1.3.0) merged into `master` on 22 Dec 2026. Check `git log origin/master` before building |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
 | Tests | 1.3.0 (20 Dec 2026, Linux): all 243 test files in tests.yml pass, after three updated for the four-page popup. 1.2.0 on the owner's PC: 148 of 149 unit (`email-templates`: Windows line endings only) |
 | Browser tests | 84 of 87 pass on 1.2.0 (11 Dec 2026); the three below fail on this machine on master too |
@@ -89,6 +89,13 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-22 · no version (not in a zip) · agent session (brand names, from an owner's campaign)
+- Asked: an owner's campaign (1,000 answers, four engines) found its own brand and several rivals far less than the answers showed. Cause, measured on the campaign's export: each tracked brand had one name, matched letter for letter everywhere. The brand was saved as one glued word, so not one of its 270 product cards, 130 images or 36 store listings was counted as its own, and no cited page "named" it; only its domain matched. Rivals saved as their web addresses split into words ("x and y" for a brand written "X & Y", a trailing market word) matched nothing. The export's answer text is a 300-character excerpt, so answer-text counts could not be re-measured from it.
+- New `src/lib/brandNames.js`: a brand is a list of names: what was typed, `aliases` (new optional field on `profile.brand` and each competitor, kept by `makeProfile` and carried by `trackedBrandsOf`), and spellings that follow from the name: spaces either way (a glued name of 8+ letters also matches with spaces), "&"/"and"/"n"/"+" between words, no leading "The" or trailing market word ("india", "official", …) when two words remain. A short single word is never taken apart or guessed. `brandRe`, `namesBrand`, `brandHits`, `cardOfBrand`, `isBrandName`, `brandKeys`.
+- Used by: `brandPresence` (detector names compared without spaces; text counts and first position under any name), `campaignXlsx` (cards, images, stores, pages naming a brand, searches, the own-card and own-image counts), `campaignBoard` (`cardIsBrand` now takes the brand, images, places, searches, own store), `campaignReport` (brand store). A store whose name is the brand's domain without spaces counts as its own store. Past runs re-count, as the raw answers are kept. No UI yet: aliases can't be typed in setup until the owner approves the mockup (brand brief before the run, name suggestions after it).
+- Measured on that export with the new matcher (cards / images / stores / page titles): own brand 0→270 / 0→130 / 0→36 / 0→154; three rivals from 0 to 73–195 cards. A rival only written as a short word or a sub-brand still needs aliases (with them: 3→411 cards). No own-brand match in the spot check lacked the brand's name.
+- Test: `test/brand-names.test.mjs` (unit, in CI): 22 checks with made-up names of the same shapes; on master it fails (the module doesn't exist). All 151 unit tests pass, and all 92 browser tests in tests.yml pass on this machine (Linux, 22 Dec 2026).
 
 ### 2026-12-20 · 1.3.0 (zip built) · agent session (round-3 redesign, approved)
 - Asked: the owner rejected the round-2 campaign design ("cluttered, not structured, no flow"), wanted the exact prompt to be the first thing in each Dashboard row, more negative space and a colour and spacing system from the golden ratio. A third mockup was shown (rule 8); the owner answered "Okay go ahead" to variant A "Focus line", the new rows, the status bar (option C from round 2), the popup header and the audit fixes, shipped as 1.3.0.
