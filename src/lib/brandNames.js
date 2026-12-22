@@ -143,3 +143,40 @@ export function isBrandName(name, b) {
 export function brandKeys(b) {
   return [...new Set(brandNames(b).map((n) => toks(n).filter((t) => !CONNECT.has(t)).map(glue).sort((x, y) => y.length - x.length)[0]).filter(Boolean))];
 }
+
+/* ---------- the maker of a card nobody tracks (1.4.0) ---------- */
+
+const plainKey = (s) => normName(String(s || "").normalize("NFD").replace(/\p{M}/gu, ""));
+
+/**
+ * Whose card is it? A tracked brand; else the maker the engine's own data
+ * names; else a brand its answer names at the start of the title; else "".
+ * The exports used to print the title's first word, so 530 cards of one
+ * campaign were made by "The" and 112 by "Be" (21 Dec 2026). An honest blank
+ * beats a wrong name.
+ */
+export function cardMaker(p, { brands = [], mentions = [] } = {}) {
+  const b = brands.find((x) => cardOfBrand(p, x));
+  if (b) return b.name;
+  const named = mentions.map((m) => String((m && m.brand) || m || "").trim()).filter(Boolean)
+    .sort((x, y) => y.length - x.length).find((n) => cardOfBrand(p, n));
+  const said = String((p && p.brand) || "").trim();
+  // The answer's fuller name wins over a first word the adapter cut from the title.
+  if (named && (!said || plainKey(named).startsWith(plainKey(said)))) return named;
+  if (!said || /^(?:the|a|an|la|le|el)$/i.test(said)) return named || "";
+  const own = brands.find((x) => isBrandName(said, x));
+  return own ? own.name : said;
+}
+
+/** One spelling per name ("ZENTO" / "Zento", "Émile" / "Emile"), as most often written. */
+export function oneSpelling(names) {
+  const by = new Map();
+  for (const n of names) {
+    if (!n) continue;
+    const k = plainKey(n).replace(/\s+/g, "");
+    if (!by.has(k)) by.set(k, new Map());
+    by.get(k).set(n, (by.get(k).get(n) || 0) + 1);
+  }
+  const pick = new Map([...by].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0]]));
+  return (n) => (n ? pick.get(plainKey(n).replace(/\s+/g, "")) || n : "");
+}

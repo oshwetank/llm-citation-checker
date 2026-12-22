@@ -62,6 +62,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Storage, campaign runs, message handlers | `src/background.js`, `src/lib/db.js` (IndexedDB `lcfc`, version 8) |
 | One engine's raw data to a record | `src/adapters/*.js`, `src/schema.js` |
 | Google's formats | `src/lib/aiModeStream.js`, `aioStream.js`; Gemini: `geminiChannel.js` |
+| Is the data sound? | `src/lib/answerCheck.js` (true of every answer), `src/lib/runCheck.js` (a run against itself and the last one) |
 | Is this name a brand? | `src/lib/brandVerdict.js` (`sortNames`, `withTracked`), `nameUse.js` (a brand that is also a word), `commonWords.js`, `brands.js` |
 | Brand and Product segments | `src/lib/productMentions.js` |
 | Branded or informational prompt | `src/lib/promptType.js` |
@@ -89,6 +90,18 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-22 · no version (not in a zip) · agent session (data that agrees with itself)
+- Asked: better ways to make sure brand, product, report and collected data are correct, for any industry and while engines change; then "let's build it and test it". Found by checking an owner's export (1,000 answers, four engines) against itself.
+- **The question stored as the answer:** 20 of 250 ChatGPT answers. A stream holding only the user's message gave that message as the answer (`reconstructAnswer`), and `turnAnswered` took any ChatGPT record with a prompt as done, so the run moved on. Now user and system messages are never the answer; a ChatGPT turn needs answer text; `dropEcho` (new `src/lib/answerCheck.js`) does the same for every engine in `deriveAndStore`; `capture-stored-since` says "not stored" for a ChatGPT copy without text, so the conversation read and page copy go on; `countCompletedForLeg` skips empty answers, so a resumed run asks again.
+- **Gemini cards repeated:** 2,334 of 4,462. `uniqueCards` (same name, price and store = one card) in the Gemini adapter and in `deriveAndStore`.
+- **Maker of an untracked card** was the title's first word ("The" on 530 cards). `cardMaker` in `brandNames.js`: tracked brand, engine's own brand field, a brand the answer names, else blank; `oneSpelling` joins "ZENTO"/"Zento". Export and board.
+- **Unknown is not zero:** searches an engine doesn't publish are blank in the export; for answers read off the page only, also product cards (and "searched", when it shows no link), and they aren't called "From memory". Records with no answer are no longer rows or in the rates of the workbook, PDF and popup board (the dashboard already left them out).
+- **Does a run agree with itself?** New `src/lib/runCheck.js` (`checkRun`): per answer good / check / again (question back, empty, another prompt's question, same text twice, stub, cited page not in its list, page-only read, a tracked name seen by a looser reading); per engine, a stretch without something the rest have, or a drop against the last run, prompt by prompt. Judged by chance, no list of subjects, sites or limits. It changes no number. For now it's only in the diagnostics export (`campaign.json`, `dataCheck`); its screen waits for the owner's approval of a mockup.
+- On that export it also found a stretch of about six minutes where 24 Gemini and 15 ChatGPT answers had no product cards (and ChatGPT no searches and 1-2 pages, against a usual 24). It looks like the page-copy fallback; the export doesn't say, so the cause isn't confirmed.
+- Stored answers are read again once on updating (`redetect140`, the same minute-by-minute pass as 1.0.8).
+- Tests: `test/answer-check.test.mjs`, `test/run-check.test.mjs` (unit, in CI; the second plants the same faults in five unlike subjects, and 200 pairs of runs with ordinary change must raise at most 2 alarms). All 155 unit tests pass. The 94 browser tests were still running here when this was committed; see the PR for their result.
+- Not tested: a live run on signed-in engines; the re-read of a large real store; accuracy of brand detection by hand-checked answers in other industries (proposed next).
 
 ### 2026-12-22 · no version (not in a zip) · agent session (retry run status, from CI)
 - CI on PR #51 failed `campaign-run-ui` "into the same campaign run, not a new one" (`[[id, "stopped"]]`). Cause: `geoRunRetry` started the runner and only then wrote the run's status, so a status read in between saw the runner going and its run "stopped" (the board could too). The run is now marked running before `loaderStart`, and put back as it was when the start is refused (sign-in check, busy). Its earlier re-run had failed `gemini-page-prompt` instead (ERR_ABORTED on a stubbed page); that test passes here and the diff doesn't touch it.

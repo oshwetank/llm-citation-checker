@@ -15,12 +15,14 @@
  * whole word; Position ranks the tracked brands by first appearance;
  * Citations count answers that cited the brand's own domain.
  */
-import { namesBrand, cardOfBrand } from "./brandNames.js";
+import { hasAnswer } from "./answerCheck.js";
+import { namesBrand, cardOfBrand, cardMaker } from "./brandNames.js";
 import { computeMetrics, brandPresence, normName, domainOfUrl, domainMatches, headToHead } from "./geo.js";
 import { computeBrandMatrix, sameBrand } from "./funnel-omitted.js";
 import { siteKindOf, normDomain, KIND_GROUPS } from "./siteKind.js";
 import { answerKind } from "./analyzeView.js";
 import { extractBrandAspects } from "./aspects.js";
+import { brandsOf } from "./brandVerdict.js";
 
 export const ENGINE_ORDER = ["chatgpt", "gemini", "perplexity", "grok", "aimode", "aio"];
 const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
@@ -48,7 +50,6 @@ export function ranksIn(rec, brands) {
 export function cardIsBrand(p, brand) {
   return !!brand && cardOfBrand(p, brand);
 }
-const brandOfCard = (p, brands) => brands.find((b) => cardIsBrand(p, b));
 
 // "Reliance Digital + others" -> ["Reliance Digital"]; "amazon.in · flipkart" -> both.
 function merchantsOf(p) {
@@ -256,6 +257,8 @@ export function promptsInScope(prompts, tags, recs) {
  */
 export function campaignBoard(recs, { profile, brands, viewAs, prompts = [], runs = [], runId = null, latest = false, all = recs, engineFilter = [], tags = [] } = {}) {
   prompts = promptsInScope(prompts, tags, all);
+  recs = recs.filter(hasAnswer); // a turn with no answer isn't in any rate (1.4.0)
+  all = all.filter(hasAnswer);
   const own = brands.find((b) => b.isOwn) || brands[0] || { name: (profile && profile.brand && profile.brand.name) || "", url: "" };
   const view = brands.find((b) => normName(b.name) === normName(viewAs || "")) || own;
   const dom = domainOfUrl(view.url);
@@ -346,7 +349,7 @@ export function campaignBoard(recs, { profile, brands, viewAs, prompts = [], run
     (r.products || []).forEach((p, i) => {
       const keyP = String(p.name || "").toLowerCase().replace(/\s+/g, " ").trim();
       if (!keyP) return;
-      if (!prodMap.has(keyP)) prodMap.set(keyP, { name: p.name, brand: (brandOfCard(p, brands) || {}).name || String(p.name).split(/\s+/)[0], shown: 0, pos: [], engines: new Set(), dest: new Map(), own: false });
+      if (!prodMap.has(keyP)) prodMap.set(keyP, { name: p.name, brand: cardMaker(p, { brands, mentions: brandsOf(r) }), shown: 0, pos: [], engines: new Set(), dest: new Map(), own: false });
       const e = prodMap.get(keyP);
       e.shown++;
       e.pos.push(i + 1);

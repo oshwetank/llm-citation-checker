@@ -52,6 +52,10 @@ function parseSse(raw) {
 function reconstructAnswer(nodes) {
   const textById = new Map();
   const finalIds = new Set();
+  // The question comes down the stream too, as the user's own message. With no
+  // answer after it (a stream cut or handed over early) it was the longest
+  // text and became the answer: 20 of 250 in one campaign (21 Dec 2026).
+  const notAnswer = new Set();
   let currentId = null;
   // Message ids in the order their headers arrive. A delta carrying "c" (the
   // v1 delta encoding) is addressed to message number c in this list, not to
@@ -77,6 +81,7 @@ function reconstructAnswer(nodes) {
     if (msg && msg.id) {
       currentId = msg.id;
       if (!order.includes(msg.id)) order.push(msg.id);
+      if (msg.author && (msg.author.role === "user" || msg.author.role === "system")) notAnswer.add(msg.id);
       if (!textById.has(currentId)) {
         const seed = msg.content && Array.isArray(msg.content.parts) ? msg.content.parts[0] : "";
         textById.set(currentId, typeof seed === "string" ? seed : "");
@@ -103,6 +108,7 @@ function reconstructAnswer(nodes) {
   }
 
   // Prefer the final-channel message; else the longest reconstructed text.
+  for (const id of notAnswer) { textById.delete(id); finalIds.delete(id); }
   let best = "";
   for (const id of finalIds) if ((textById.get(id) || "").length > best.length) best = textById.get(id);
   if (!best) for (const t of textById.values()) if (t.length > best.length) best = t;

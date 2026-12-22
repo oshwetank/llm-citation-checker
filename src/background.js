@@ -46,6 +46,8 @@ import { appendRing, cleanEntry } from "./lib/netlog.js";
 import { offersFrom, attachOffers, productUpdateFrom, productPanelFrom, formChoicesFrom, cardIndexFor } from "./lib/offers.js";
 import { searchAnswers } from "./lib/answerSearch.js";
 import { indexFor } from "./lib/passages.js";
+import { checkRun } from "./lib/runCheck.js";
+import { dropEcho, isEcho, uniqueCards } from "./lib/answerCheck.js";
 import { answerKey, sameAnswer, mergeAnswers, secondAskOf, SAME_ANSWER_WINDOW_MS, SAME_REPLY_WINDOW_MS } from "./lib/sameAnswer.js";
 import { campaignBoard, brandDetail } from "./lib/campaignBoard.js";
 import { campaignView } from "./lib/campaignView.js";
@@ -854,6 +856,11 @@ async function deriveAndStore(rawRow, rawText, settings, { settle = true } = {})
     },
     { tracked: trackedFrom(cfg) }
   );
+  // True of every engine and subject (1.4.0, lib/answerCheck.js): an answer
+  // isn't its own question, and one card is one card.
+  if (!record.userPrompt && rawRow.pagePrompt && isEcho(record.answerText, rawRow.pagePrompt)) record.userPrompt = cleanPrompt(rawRow.pagePrompt);
+  dropEcho(record);
+  if (record.products) record.products = uniqueCards(record.products);
   record.projectId = rawRow.projectId || null;
   record.runId = rawRow.runId || null;
   record.geo = rawRow.geo || null;
@@ -1386,7 +1393,8 @@ async function reprocessSignedOutChatGpt() {
  * "Weight" and shop names. Now the minute heartbeat reads them in slices of
  * about 40 s, oldest first, keeps its place in storage, and waits while a
  * campaign run is going. Started once by the update to 1.0.8. */
-const REDETECT_KEY = "redetect108";
+// 1.4.0: once more. Questions stored as answers, repeated cards.
+const REDETECT_KEY = "redetect140";
 const REDETECT_SLICE_MS = 40000;
 async function startRedetect() {
   const got = await chrome.storage.local.get(REDETECT_KEY);
@@ -1416,7 +1424,7 @@ async function redetectTick() {
     const done = i >= ids.length;
     await chrome.storage.local.set({ [REDETECT_KEY]: { ...st, cursor: i, total: ids.length, done, ...(done ? { finishedAt: Date.now() } : {}) } });
     if (done) {
-      logEvent("repair:redetect108", "capture", `read ${ids.length} stored captures again with 1.0.8's rules`, { count: ids.length });
+      logEvent("repair:redetect140", "capture", `read ${ids.length} stored captures again with 1.4.0's rules`, { count: ids.length });
       broadcast({ type: "capture-updated" });
     }
   } finally {
@@ -3999,13 +4007,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "capture-stored-since": {
           const engine = platformFromUrl((sender && sender.tab && sender.tab.url) || "");
           const h = ((await chrome.storage.local.get(HEALTH_KEY))[HEALTH_KEY] || {})[engine] || {};
-          const stored = !!(h.stored && h.stored.at > Number(msg.since || 0));
+          let stored = !!(h.stored && h.stored.at > Number(msg.since || 0));
           // 1.2.0: a ChatGPT copy that searched but kept no sources is "thin";
           // the page then reads the conversation too, and the copies merge.
+          // 1.4.0: one with no answer text (only the question came down) isn't
+          // the answer: the conversation read and the page copy both go on.
           let thin = false;
           if (stored && engine === "chatgpt" && h.stored.captureId) {
             const d = await db.get("derived", h.stored.captureId).catch(() => null);
             thin = !!(d && d.searched && !(d.sources || []).length);
+            if (d && d.answerChars === 0) stored = thin = false;
           }
           sendResponse({ ok: true, stored, thin });
           break;
@@ -4661,6 +4672,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
           const runNo = new Map([...runs].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)).map((r, i) => [r.id, i + 1]));
           const { perRun } = summarizeRunDiagnostics({ runs, records }, runNo);
+          // Does each run's data agree with itself (1.4.0, lib/runCheck.js)?
+          // Codes and counts only: no answer or prompt text.
+          const once = selectTracked(all, { profileId: msg.profileId });
+          const inOrder = [...runs].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
+          const dataCheck = inOrder.map((run, i) => checkRun({
+            run, prompts, brands: effectiveTrackedBrands(profile, records),
+            records: once.filter((r) => r.geo.runId === run.id), previous: i ? once.filter((r) => r.geo.runId === inOrder[i - 1].id) : [],
+          })).map((c, i) => ({ run: i + 1, counts: c.counts, engines: c.engines, answers: c.answers.map((a) => ({ captureId: a.captureId, engine: a.engine, status: a.status, codes: a.reasons.map((x) => x.code) })) }));
 
           // The diagnostic log, split back into its three categories for the
           // zip's separate files — see lib/errorlog.js's header for why one
@@ -4727,6 +4746,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               runCount: runs.length,
             },
             perRun,
+            dataCheck,
             errors: errorEntries,
             turns: turnEntries,
             captures: captureEntries,

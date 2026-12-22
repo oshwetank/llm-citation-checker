@@ -29,7 +29,8 @@ import { pageTypeOf } from "./campaignView.js";
 import { parseQueryOperators } from "./fanout.js";
 import { siteKindOf } from "./siteKind.js";
 import { extractBrandAspects } from "./aspects.js";
-import { namesBrand, cardOfBrand } from "./brandNames.js";
+import { namesBrand, cardOfBrand, cardMaker, oneSpelling } from "./brandNames.js";
+import { hasAnswer, pageOnly } from "./answerCheck.js";
 import { glossaryEntries } from "./glossary.js";
 
 const ENGINE_ORDER = ["chatgpt", "gemini", "perplexity", "grok", "aimode", "aio"];
@@ -83,10 +84,15 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
   const promptRows = promptsSorted.filter((p) => records.some((r) => r.geo && r.geo.promptId === p.id)).map((p) => ({ id: pid.get(p.id), text: p.text || "", tags: (p.tags || []).join(", ") }));
   const engines = ENGINE_ORDER.filter((e) => records.some((r) => r.platform === e)).map((e) => ENGINE_LABEL[e]);
 
-  const recs = records.filter((r) => r.geo && runLabel.has(r.geo.runId)).sort((a, b) =>
+  // A turn that brought no answer isn't a row, or it lowers every rate (1.4.0).
+  const recs = records.filter((r) => r.geo && runLabel.has(r.geo.runId) && hasAnswer(r)).sort((a, b) =>
     runLabel.get(a.geo.runId).localeCompare(runLabel.get(b.geo.runId), undefined, { numeric: true })
     || String(pid.get(a.geo.promptId) || "").localeCompare(String(pid.get(b.geo.promptId) || ""))
     || ENGINE_ORDER.indexOf(a.platform) - ENGINE_ORDER.indexOf(b.platform));
+
+  const makerOf = new Map();
+  recs.forEach((rec) => { const mentions = brandsOf(rec); (rec.products || []).forEach((p) => makerOf.set(p, cardMaker(p, { brands, mentions }))); });
+  const spelled = oneSpelling([...makerOf.values()]);
 
   const A = [], M = [], S = [], Qs = [], P = [], O = [], I = [], H = [];
   recs.forEach((rec, n) => {
@@ -105,14 +111,18 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
     const products = rec.products || [];
     const images = rec.images || [];
     const fan = fanoutOf(rec);
+    // Searched, and the engine doesn't say what for: unknown, so blank, never 0 (1.4.0).
+    const searched = !!(rec.searched || sources.length);
+    // Read off the page only: what the page doesn't say is unknown too.
+    const unread = pageOnly(rec);
     const text = String(rec.answerText || "");
     const ownCards = products.filter((p) => cardOfBrand(p, own)).length;
     const ownImages = images.filter((im) => namesBrand(String(im.title || ""), own)).length;
     const prompText = (promptRows.find((p) => p.id === prompt) || {}).text || rec.userPrompt || "";
     A.push([aid, run, runDate, prompt, prompText, (rec.geo.tags || []).join(", "), kind, engine, new Date(rec.capturedAt || 0),
-      rec.searched || sources.length ? 1 : 0, fan.length, fan.filter((f) => f[0] === "Web").length, fan.filter((f) => f[0] === "Shopping").length, fan.filter((f) => f[0] === "Image").length,
+      unread && !searched ? null : searched ? 1 : 0, ...((searched || unread) && !fan.length ? [null, null, null, null] : [fan.length, fan.filter((f) => f[0] === "Web").length, fan.filter((f) => f[0] === "Shopping").length, fan.filter((f) => f[0] === "Image").length]),
       sources.length, cited.length, pres.filter((p) => p.present).length, ownP.present ? 1 : 0, rank.get(OWN) || null, ownP.mentions || 0, rank.get(OWN) === 1 ? 1 : 0,
-      ownDom && cited.some((s) => domainMatches(s.domain, ownDom)) ? 1 : 0, products.length, ownCards, images.length, ownImages,
+      ownDom && cited.some((s) => domainMatches(s.domain, ownDom)) ? 1 : 0, unread && !products.length ? null : products.length, unread && !products.length ? null : ownCards, images.length, ownImages,
       text ? text.split(/\s+/).filter(Boolean).length : 0,
       answerText === "none" ? "" : answerText === "full" ? text.slice(0, 32000) : text.replace(/\s+/g, " ").slice(0, 300),
       rec.pageUrl || rec.conversationUrl || "",
@@ -163,7 +173,7 @@ export function campaignFacts({ profile = {}, prompts = [], runs = [], records =
       const stores = merchantsOf(p);
       const imgDom = domainOfUrl(p.image || "");
       const ownStore = (m) => (ownDom && m.toLowerCase().replace(/[^a-z0-9]/g, "").includes(ownDom.split(".")[0].replace(/[^a-z0-9]/g, ""))) || namesBrand(m, own);
-      P.push([aid, run, prompt, engine, k + 1, p.name || "", b ? b.name : String(p.name || "").split(/\s+/)[0], b && b.isOwn ? 1 : 0, priceOf(p.price).amount, priceOf(p.price).currency || "", p.price || "",
+      P.push([aid, run, prompt, engine, k + 1, p.name || "", b ? b.name : spelled(makerOf.get(p)), b && b.isOwn ? 1 : 0, priceOf(p.price).amount, priceOf(p.price).currency || "", p.price || "",
         Number.isFinite(Number(p.rating)) && p.rating !== null ? Number(p.rating) : null, Number.isFinite(Number(p.reviews)) && p.reviews !== null ? Number(p.reviews) : null,
         imgDom, stores[0] || "", stores.length, b && b.isOwn && stores.some(ownStore) ? 1 : 0]);
       stores.forEach((m, j) => O.push([aid, run, engine, p.name || "", b ? b.name : "", j + 1, m, ownStore(m) ? 1 : 0]));
@@ -991,12 +1001,13 @@ export function buildCampaignXlsx(bundle = {}) {
       put(s, r, 3, fx(a.count()), ST.int); put(s, r, 4, fx(a.sum("Searches")), ST.int);
       const w = a.sum("Web searches"), sp = a.sum("Shopping searches"), im = a.sum("Image searches");
       put(s, r, 5, fx(w), ST.int); put(s, r, 6, fx(sp), ST.int); put(s, r, 7, fx(im), ST.int);
-      put(s, r, 8, { f: `IFERROR(D${r}/C${r},0)`, v: a.count().v ? a.sum("Searches").v / a.count().v : 0 }, ST.dec);
+      put(s, r, 8, fx(a.avg("Searches")), ST.dec); // of the answers whose searches are known
       cache.push([w.v, sp.v, im.v]);
       r++;
     });
     if (engines.length) chart(s, { type: "col", stacked: "stacked", title: "Searches by engine and type", from: `J${e0 - 2}`, cols: 7, rows: 13, majorUnit: countUnit(cache.map((x) => x[0] + x[1] + x[2])),
       series: ["Web", "Shopping", "Image"].map((k, j) => ({ name: k, nameRef: absRange("Searches", 5 + j, e0 - 1), cats: absRange("Searches", 2, e0, 2, r - 1), vals: absRange("Searches", 5 + j, e0, 5 + j, r - 1), catCache: engines, valCache: cache.map((x) => x[j]), color: ["2A78D6", "EB6834", "4A3AA7"][j] })) });
+    s.set([r, 2], "A blank “Per answer”: the engine searched but doesn’t say what for.", ST.note); r++;
     r = Math.max(r + 1, e0 + 12);
     s.set([r, 2], "How the searches are worded", ST.section); r++;
     thRow(s, r, 2, ["Search…", "Searches", "Share"]); r++;

@@ -34,6 +34,7 @@ import { wordRe } from "./textMatch.js";
 import { brandNames, brandRe, brandKeys } from "./brandNames.js";
 import { couldBeWord, nameHits, namedByData } from "./nameUse.js";
 import { brandsOf } from "./brandVerdict.js";
+import { hasAnswer } from "./answerCheck.js";
 
 export const MAX_PROFILES = 3;
 
@@ -954,6 +955,9 @@ export function turnAnswered(r) {
   // ChatGPT signed out (0.69.0): handed over whenever its stream goes quiet,
   // so a snapshot still being written doesn't count.
   if (r.platform === "chatgpt" && ps.transport === "conversation-source") return (r.answerChars || 0) > 0 && !STILL_WRITING_RE.test(ps.status || "");
+  // Any other ChatGPT copy (1.4.0): a question with no answer yet was counted
+  // as the answer, the run moved on, and the real one was never captured.
+  if (r.platform === "chatgpt") return (r.answerChars || 0) > 0;
   return true;
 }
 
@@ -1013,7 +1017,7 @@ export function countCompletedForLeg(records, runId, platform, legPrompts) {
   if (!want.size) return 0;
   const seen = new Set();
   for (const r of records || []) {
-    if (r.runId !== runId || r.platform !== platform || !hasSignal(r)) continue;
+    if (r.runId !== runId || r.platform !== platform || !hasSignal(r) || !hasAnswer(r)) continue;
     const key = norm(r.userPrompt);
     if (want.has(key)) seen.add(key);
   }

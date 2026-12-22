@@ -24,6 +24,7 @@ const PRICE_RANGE_RE = new RegExp(`(?:${PRICE_RE.source})\\s*[-–—]\\s*\\S*\\
 import { makeRecord, makeSource } from "../schema.js";
 import { walk, isHttpUrl, domainOf } from "../lib/deep.js";
 import { detectBrands } from "../lib/brands.js";
+import { uniqueCards } from "../lib/answerCheck.js";
 import { isChannelText, readGeminiChannel, channelPrompt, channelPlaceDetails, placeCites } from "../lib/geminiChannel.js";
 
 export const ADAPTER_VERSION = "gemini@0.4.0";
@@ -485,7 +486,8 @@ async function adaptChannel(rawCapture, opts, diag) {
       platformSpecific: { ...(s.via ? { via: s.via } : {}), ...(site ? { site } : {}), ...(cs.length ? { inline: true } : {}), ...(passages.length > 1 ? { passages: passages.slice(0, 6) } : {}) },
     });
   });
-  const products = (r ? r.products : []).map((p) => ({
+  // Gemini repeats a card for every place the answer uses it (1.4.0).
+  const products = uniqueCards((r ? r.products : []).map((p) => ({
     name: p.name,
     price: p.price,
     brand: p.brand,
@@ -495,7 +497,7 @@ async function adaptChannel(rawCapture, opts, diag) {
     ...(p.description ? { description: p.description.slice(0, 600) } : {}),
     ...(p.offers.length ? { offers: p.offers } : {}),
     ...(p.images.length ? { images: p.images } : {}),
-  }));
+  })));
   const userPrompt = channelUserPrompt(rawCapture);
   // The businesses its map cards name (1.0.2). The cards were read since
   // 0.84 but only kept as layout: a live run of 22 Nov 2026 asked for

@@ -11348,7 +11348,7 @@ $("#diagExportBtn")?.addEventListener("click", async () => {
     if (!r || !r.ok) { showToast((r && r.error) || "Couldn't build the export.", "error"); return; }
     const files = [
       { name: "summary.txt", text: buildCampaignDiagSummaryText(r) },
-      { name: "campaign.json", text: JSON.stringify({ campaign: r.campaign, perRun: r.perRun, env: r.env, generatedAt: r.generatedAt }, null, 2) },
+      { name: "campaign.json", text: JSON.stringify({ campaign: r.campaign, perRun: r.perRun, dataCheck: r.dataCheck, env: r.env, generatedAt: r.generatedAt }, null, 2) },
       { name: "diagnostics.json", text: JSON.stringify(r.errors, null, 2) },
       { name: "turns.json", text: JSON.stringify(r.turns, null, 2) },
       // Named for what it holds: the log's network-capture breadcrumbs, NOT

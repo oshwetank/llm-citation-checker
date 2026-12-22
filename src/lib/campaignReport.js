@@ -16,6 +16,7 @@
 
 import { averageByCurrency } from "./money.js";
 import { namesBrand } from "./brandNames.js";
+import { hasAnswer } from "./answerCheck.js";
 import { campaignBoard } from "./campaignBoard.js";
 import { campaignFacts, RAW } from "./campaignXlsx.js";
 import { computeMetrics, normName, domainOfUrl } from "./geo.js";
@@ -87,7 +88,8 @@ function isBrandStore(store, brand, domain) {
  *             report's engine columns follow it
  */
 export function campaignReport(bundle = {}) {
-  const { profile = {}, prompts = [], runs = [], records = [], brands = [], generatedAt = Date.now() } = bundle;
+  const { profile = {}, prompts = [], runs = [], brands = [], generatedAt = Date.now() } = bundle;
+  const records = (bundle.records || []).filter(hasAnswer); // as the workbook counts them (1.4.0)
   const runsWith = runs.filter((r) => records.some((x) => x.geo && x.geo.runId === r.id)).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
   if (!runsWith.length) return { ok: false, error: "This campaign has no answers to report on yet." };
   const run = runsWith.find((r) => r.id === bundle.runId) || runsWith[runsWith.length - 1];
