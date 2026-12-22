@@ -110,19 +110,30 @@ export function brandRe(b, flags = "i") {
   return /[gy]/.test(f) ? new RegExp(re) : re;
 }
 
+/**
+ * The text with the brand's look-alikes blanked out, every index kept: with
+ * "Fig Orchard Records" listed as another company (b.not), that phrase is not
+ * a mention of "Fig Orchard".
+ */
+export function withoutLookalikes(text, b) {
+  const not = b && Array.isArray(b.not) ? b.not : [];
+  if (!not.length || !text) return String(text || "");
+  return String(text).replace(brandRe({ name: not[0], aliases: not.slice(1) }, "gi"), (m) => " ".repeat(m.length));
+}
+
 /** Does `text` name the brand under any of its names? */
 export function namesBrand(text, b) {
-  return !!text && brandRe(b).test(String(text));
+  return !!text && brandRe(b).test(withoutLookalikes(text, b));
 }
 
 /** Every place the brand is named in `text`. */
 export function brandHits(text, b) {
-  return text ? [...String(text).matchAll(brandRe(b, "gi"))] : [];
+  return text ? [...withoutLookalikes(text, b).matchAll(brandRe(b, "gi"))] : [];
 }
 
 /** Does a product card belong to the brand? Its name starts with one of the brand's names. */
 export function cardOfBrand(p, b) {
-  const name = String((p && p.name) || "").trim();
+  const name = withoutLookalikes(String((p && p.name) || "").trim(), b);
   if (!name || !b) return false;
   const m = brandRe(b, "iy");
   m.lastIndex = 0;

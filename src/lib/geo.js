@@ -31,7 +31,7 @@
  *                  worse than the honest gap. See SENTIMENT_NOTE.
  */
 import { wordRe } from "./textMatch.js";
-import { brandNames, brandRe, brandKeys } from "./brandNames.js";
+import { brandNames, brandRe, brandKeys, withoutLookalikes, isBrandName } from "./brandNames.js";
 import { couldBeWord, nameHits, namedByData } from "./nameUse.js";
 import { brandsOf } from "./brandVerdict.js";
 import { hasAnswer } from "./answerCheck.js";
@@ -116,7 +116,9 @@ export function domainMatches(sourceDomain, brandDomain) {
 
 const aliasesOf = (b) => {
   const a = b && Array.isArray(b.aliases) ? [...new Set(b.aliases.map((x) => String(x || "").trim()).filter(Boolean))] : [];
-  return a.length ? { aliases: a } : {};
+  // Other companies and things with a similar name, never counted as it.
+  const no = b && Array.isArray(b.not) ? [...new Set(b.not.map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 12) : [];
+  return { ...(a.length ? { aliases: a } : {}), ...(no.length ? { not: no } : {}) };
 };
 
 // Its product lines, from the brand brief (1.4.0): shown, never counted as names.
@@ -463,17 +465,23 @@ function prepOf(rec) {
 const brandPrep = new WeakMap();
 function brandOf(b) {
   let p = brandPrep.get(b);
-  if (p && p.name === b.name && p.url === b.url && p.aliases === b.aliases) return p;
-  p = { name: b.name, url: b.url, aliases: b.aliases, key: normName(b.name), dom: domainOfUrl(b.url), glued: brandKeys(b), many: true };
+  if (p && p.name === b.name && p.url === b.url && p.aliases === b.aliases && p.not === b.not) return p;
+  p = { name: b.name, url: b.url, aliases: b.aliases, not: b.not, key: normName(b.name), dom: domainOfUrl(b.url), glued: brandKeys(b), many: true };
   brandPrep.set(b, p);
   return p;
 }
 
 export function brandPresence(rec, trackedBrands) {
-  const { text, plain, textLow, plainLow, plainGlued, firstByKey, firstByGlue, srcDoms } = prepOf(rec);
+  const prep = prepOf(rec);
+  const { textLow, plainLow, plainGlued, firstByKey, firstByGlue, srcDoms } = prep;
 
   return trackedBrands.map((b) => {
     const { key, dom, glued, many } = brandOf(b);
+    // 1.4.0: other companies with a similar name (b.not) are blanked out, and
+    // the detector's own count, which can't tell them apart, isn't used.
+    const strict = !!(b.not && b.not.length);
+    const text = strict ? withoutLookalikes(prep.text, b) : prep.text;
+    const plain = strict ? withoutLookalikes(prep.plain, b) : prep.plain;
     // "" never matched in mentionMatchesBrand (its !key guard).
     // 1.4.0: the detector's name may be any of the brand's names, spaces
     // ignored (a name typed glued, written with spaces).
@@ -505,7 +513,7 @@ export function brandPresence(rec, trackedBrands) {
         textCount = Math.max(textCount, n);
       }
     }
-    const count = word ? textCount : Math.max(hit ? Number(hit.count) || 0 : 0, textCount);
+    const count = word || strict ? textCount : Math.max(hit ? Number(hit.count) || 0 : 0, textCount);
     // Where the brand first appears in the prose, which sets its rank.
     //
     // Prefer the detector's own index: it already resolved overlaps and
@@ -515,7 +523,7 @@ export function brandPresence(rec, trackedBrands) {
     if (word) {
       const h = nameHits(text, String(b.name), namedByData(rec))[0];
       if (h) idx = h.index;
-    } else if (hit && Number.isFinite(hit.firstIndex) && hit.firstIndex < Number.MAX_SAFE_INTEGER) {
+    } else if (!strict && hit && Number.isFinite(hit.firstIndex) && hit.firstIndex < Number.MAX_SAFE_INTEGER) {
       idx = hit.firstIndex;
     } else if (key) {
       // Fallback for a tracked brand the detector didn't surface. Whole-word on
@@ -548,7 +556,7 @@ export function brandPresence(rec, trackedBrands) {
     }
     // Present if the detector found it at all — including a count-0 carousel
     // appearance — or if the name occurs as a whole word in the answer text.
-    const present = word ? idx >= 0 || (!!hit && !(hit.count > 0)) : !!hit || idx >= 0;
+    const present = word || strict ? idx >= 0 || (!!hit && !(hit.count > 0)) : !!hit || idx >= 0;
     // domainMatches, with each side cleaned once.
     const ofBrand = (s) => s.d && (s.d === dom || s.d.endsWith("." + dom));
     const citedSource = dom ? srcDoms.some((s) => s.cited && ofBrand(s)) : false;
@@ -608,12 +616,21 @@ export function autoCompetitorsFrom(records, profile, limit = 8) {
   const roots = new Set();    // keys that exist only to absorb SKUs
   if (ownKey) { spelling.set(ownKey, profile.brand.name); roots.add(ownKey); }
   for (const [key, name] of configured) { spelling.set(key, name); roots.add(key); }
+  // 1.4.0: a tracked brand's other names and its product lines are not rivals.
+  const ours = trackedBrandsOf(profile);
+  for (const n of [...ours.flatMap((b) => b.aliases || []), ...((profile && profile.brand && profile.brand.lines) || [])]) {
+    const k = normName(n);
+    if (k && !spelling.has(k)) { spelling.set(k, n); roots.add(k); }
+  }
   for (const rec of records || []) {
     for (const b of brandsOf(rec, trackedHere)) {
       const name = String(b.brand || "").trim();
       const key = normName(name);
       if (!key) continue;
-      if (!spelling.has(key)) spelling.set(key, name);
+      if (!spelling.has(key)) {
+        spelling.set(key, name);
+        if (ours.some((t) => isBrandName(name, t))) roots.add(key); // the same name, spaced another way
+      }
     }
   }
 

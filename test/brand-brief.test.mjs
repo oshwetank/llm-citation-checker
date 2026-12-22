@@ -9,9 +9,10 @@
  * don't exist, and the worker has no brand-brief or geo-brand-name message.
  */
 import { readFileSync } from "node:fs";
-import { briefPrompt, parseBriefReply, siteFacts, siteNames, mergeBrief, hostOf, isAmbiguous } from "../src/lib/brandBrief.js";
+import { briefPrompt, isBriefPrompt, parseBriefReply, siteFacts, siteNames, mergeBrief, hostOf, isAmbiguous, sameSite, keptBrief, pruneBriefs, KEEP_DAYS } from "../src/lib/brandBrief.js";
 import { nameSuggestions, setBrandName, rejectKey } from "../src/lib/nameSuggest.js";
-import { makeProfile, profileChanges, changeText, brandPresence } from "../src/lib/geo.js";
+import { namesBrand, cardOfBrand } from "../src/lib/brandNames.js";
+import { makeProfile, profileChanges, changeText, brandPresence, trackedBrandsOf, autoCompetitorsFrom } from "../src/lib/geo.js";
 
 let failures = 0;
 const check = (label, cond, detail) => {
@@ -87,6 +88,71 @@ console.log("\nsetup edits are logged too");
 const ch = profileChanges(camp, makeProfile({ ...camp, brand: { ...camp.brand, aliases: ["Fig"], lines: ["Body Mists"] } }));
 check("a name typed in setup is logged", ch.some((c) => c.kind === "name-added" && c.name === "Fig" && c.brand === "figorchard"), JSON.stringify(ch));
 check("product lines are kept on the brand", makeProfile({ brand: { name: "a", lines: ["x", "x", ""] } }).brand.lines.join() === "x");
+
+console.log("\nthe question gives nothing away, and is known as setup");
+check("it doesn't say who asks or why", !/\b(?:I'm|I am|my|tracking|campaign)\b/i.test(q));
+check("the campaign's rivals are asked about too", briefPrompt({ name: "a", url: "a.com", rivals: [{ name: "Quincy Meadows" }, "Salt & Stone"] }).includes("include: Quincy Meadows; Salt & Stone"));
+check("its reply is recognised however the engine re-spaces the question", isBriefPrompt(q) && isBriefPrompt(q.replace(/\s+/g, "  ")) && !isBriefPrompt("which brand has the best otherNames") && !isBriefPrompt(""));
+check("the question read back is no reply", parseBriefReply(q) === null);
+check("a website an engine made a link is read", parseBriefReply('{"brand":"X Co","website":"[xco.com](https://xco.com/?utm=1)","categories":[]}').website === "xco.com");
+
+console.log("\nwhat is trusted, in five unlike industries");
+const both = (a, b) => [{ engine: "chatgpt", data: { otherNames: [], notToConfuse: [], productLines: [], categories: [], ...a } }, { engine: "gemini", data: { otherNames: [], notToConfuse: [], productLines: [], categories: [], ...b } }];
+const comp = (name, url, otherNames) => ({ name, url, ...(otherNames ? { otherNames } : {}) });
+const CASES = [
+  { what: "bank", brand: { name: "Northgate Union Bank", url: "northgateunion.bank" }, a: { otherNames: ["Northgate", "NGUB", "Union"], notToConfuse: ["Northgate Union Bank Stadium"], productLines: ["Swift Saver"], categories: [{ category: "Savings", competitors: [comp("Harbour Trust", "harbourtrust.com", ["HTB", "Harbour"])] }] },
+    b: { otherNames: ["Northgate", "Bluefin"], notToConfuse: ["Northgate Union Bank Stadium"], categories: [{ category: "Savings", competitors: [comp("Harbour Trust Bank", "harbourtrust.com")] }] }, yes: ["Northgate"], no: ["Bluefin", "Union"], not: "Northgate Union Bank Stadium", rival: "Harbour Trust", rivalNames: ["Harbour"] },
+  { what: "hotel", brand: { name: "Casa Velmora", url: "velmora.com" }, a: { otherNames: ["Velmora Hotels", "The Palace"], categories: [{ category: "Hotels", competitors: [comp("Ostrava Inn", "ostravainn.com")] }] },
+    b: { otherNames: [], categories: [{ category: "Hotels", competitors: [comp("Ostrava Inn", "ostravainn.com")] }] }, yes: ["Velmora Hotels"], no: ["The Palace"], rival: "Ostrava Inn" },
+  { what: "software", brand: { name: "Taskwren", url: "taskwren.io" }, a: { otherNames: ["Task Wren", "Wren"], productLines: ["Wren AI"], categories: [{ category: "Projects", competitors: [comp("Plankit", "plankit.com"), comp("Wren AI", "")] }] },
+    b: { otherNames: [], website: "taskwren.com", categories: [{ category: "Projects", competitors: [comp("Plankit", "plankit.com")] }] }, yes: [], no: ["Wren"], rival: "Plankit" },
+  { what: "clinic", brand: { name: "Dr Osei Dental Care", url: "oseidental.co.uk" }, a: { otherNames: ["Osei Dental", "ODC"] }, b: { otherNames: ["Osei Dental"] }, yes: ["Osei Dental"], no: ["ODC"] },
+  { what: "beauty", brand: { name: "figorchard", url: "figorchard.in" }, a: { otherNames: ["Fig Orchard", "Orchard"], categories: [{ category: "Lotions", competitors: [comp("Quincy", "quincymeadows.com", ["Quincy SkinJoy"])] }] }, b: { otherNames: [], categories: [] }, comps: [{ name: "quincy meadows", url: "quincymeadows.com" }], yes: [], no: ["Orchard"], learnt: ["quincy meadows", "Quincy"] },
+];
+for (const c of CASES) {
+  const r = mergeBrief({ brand: c.brand, competitors: c.comps || [], replies: both(c.a, c.b) });
+  const n = (x) => r.names.find((y) => y.name === x && y.isOwn);
+  check(`${c.what}: names it can stand behind are ticked, guesses aren't`, c.yes.every((x) => n(x) && n(x).on) && c.no.every((x) => !n(x) || !n(x).on), JSON.stringify(r.names));
+  if (c.rival) check(`${c.what}: one rival, once, whatever each engine calls it`, r.rivals.length === 1 && r.rivals[0].name === c.rival && r.rivals[0].on && (c.rivalNames || []).every((x) => r.rivals[0].aliases.includes(x)), JSON.stringify(r.rivals));
+  if (c.not) check(`${c.what}: something else with its name is told apart`, r.lookalikes.some((x) => x.name === c.not && x.on), JSON.stringify(r.lookalikes));
+  if (c.learnt) check(`${c.what}: a rival saved by its web address learns the name people use`, r.names.some((x) => x.brand === c.learnt[0] && x.name === c.learnt[1] && x.on) && !r.rivals.length && !r.names.some((x) => x.name === "Quincy SkinJoy"), JSON.stringify(r));
+}
+{
+  const brand = { name: "Taskwren", url: "taskwren.io" };
+  const wrong = mergeBrief({ brand, replies: both({ brand: "Wrenfield Tools", website: "wrenfield.com", otherNames: ["Wrenfield"], categories: [{ category: "x", competitors: [comp("Hammerly", "hammerly.com")] }] }, {}) });
+  check("an engine that describes another company is left out", wrong.mistaken.join() === "chatgpt" && !wrong.names.length && !wrong.rivals.length, JSON.stringify(wrong));
+  check("the same brand's other addresses are not another company", sameSite("taskwren.com", "taskwren.io") && sameSite("shop.taskwren.com", "taskwren.com") && !sameSite("wrenfield.com", "taskwren.io"));
+  const one = mergeBrief({ brand, replies: both({ notToConfuse: ["Taskwren Records"] }, {}) });
+  check("one engine alone can't have a name left out of the counts", !one.lookalikes.length);
+  const two = mergeBrief({ brand, competitors: [{ name: "Plankit", url: "" }], replies: both({ otherNames: ["Wrenly"], categories: [{ category: "x", competitors: [comp("Plankit", "", ["Wrenly"])] }] }, { otherNames: ["Wrenly"] }) });
+  check("a name two brands claim is ticked for neither", two.names.length === 2 && two.names.every((x) => !x.on), JSON.stringify(two.names));
+  const off = mergeBrief({ brand, rejected: [rejectKey("Taskwren", "Wrenly")], replies: both({ otherNames: ["Wrenly"] }, { otherNames: ["Wrenly"] }) });
+  check("a name taken out stays out", off.names.length === 1 && !off.names[0].on);
+  const pick = mergeBrief({ brand, picks: { [rejectKey("Taskwren", "Wrenly")]: false }, replies: both({ otherNames: ["Wrenly"] }, { otherNames: ["Wrenly"] }) });
+  check("and the last choices are remembered", !pick.names[0].on);
+}
+
+console.log("\nused in the counts");
+{
+  const b = { name: "Northgate", url: "", not: ["Northgate Stadium"] };
+  const seen = (answerText, brandMentions = []) => brandPresence({ answerText, sources: [], brandMentions }, [b])[0];
+  check("a look-alike is not a mention", !seen("The match is at Northgate Stadium.", [{ brand: "Northgate", count: 1, firstIndex: 16 }]).present && !namesBrand("Northgate Stadium tickets", b) && !cardOfBrand({ name: "Northgate Stadium Mug" }, b));
+  const mix = seen("Northgate Stadium is near the Northgate branch.");
+  check("the brand beside it still is, at its own place", mix.present && mix.mentions === 1 && mix.firstIndex === 30, JSON.stringify(mix));
+  const prof = makeProfile({ brand: { name: "figorchard", url: "f.in", aliases: ["Orchard Naturals"], lines: ["Dew Drops"], not: ["Fig Orchard Records"] }, competitors: [{ name: "quincy meadows", aliases: ["Quincy"] }] });
+  check("look-alikes are saved with the campaign and reach the counts", trackedBrandsOf(prof)[0].not.join() === "Fig Orchard Records");
+  const rec = { brandMentions: ["Fig Orchard", "Orchard Naturals", "Dew Drops", "Quincy", "Lotus Grove"].map((brand) => ({ brand, count: 1 })) };
+  check("a brand's other names and lines are never offered as its rivals", autoCompetitorsFrom([rec], prof).map((x) => x.name).join() === "Lotus Grove", JSON.stringify(autoCompetitorsFrom([rec], prof)));
+}
+
+console.log("\nkept, reused, deleted");
+{
+  const now = Date.now(), D = 86400000;
+  const kept = { "a.com": { at: now - 5 * D, name: "Alder" }, "b.com": { at: now - 5 * D, name: "Birch" }, "c.com": { at: now - (KEEP_DAYS + 1) * D, name: "Cedar" }, "d.com": { at: now, name: "Dogwood" } };
+  check("the brand's next campaign finds it", keptBrief(kept, { name: "alder", url: "https://www.a.com/in" }, now) === kept["a.com"]);
+  check("another brand on that site, or an old one, doesn't", !keptBrief(kept, { name: "Ash", url: "a.com" }, now) && !keptBrief(kept, { name: "Cedar", url: "c.com" }, now));
+  check("it goes with the brand's last campaign, or with age; a new one gets a day", Object.keys(pruneBriefs(kept, [{ brand: { url: "www.a.com" } }, { brand: { url: "c.com" } }], now)).join() === "a.com,d.com");
+}
 
 console.log("\nwired in");
 const bg = readFileSync(new URL("../src/background.js", import.meta.url), "utf8");

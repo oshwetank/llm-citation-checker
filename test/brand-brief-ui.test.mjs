@@ -103,7 +103,8 @@ try {
   console.log("\n3. the brand brief");
   // The engines can't be asked from a test: their replies are stubbed, and
   // the site isn't allowed (so it is skipped, as when a user says no).
-  await page.evaluate(() => {
+  await page.evaluate((own) => {
+    window.__own = own;
     const real = chrome.runtime.sendMessage.bind(chrome.runtime);
     chrome.permissions.contains = async () => false;
     chrome.permissions.request = async () => false;
@@ -112,13 +113,13 @@ try {
       if (m && m.type === "brand-brief-status") {
         const cat = (list) => [{ category: "Body care", competitors: list }];
         return cb({ ok: true, running: false, replies: [
-          { engine: "chatgpt", data: { brand: "Seeded Brand Co", otherNames: ["SB"], productLines: ["Body Mists"], categories: cat([{ name: "Rival One", url: "rivalone.com" }, { name: "Rival Two", url: "rivaltwo.com" }]) } },
-          { engine: "gemini", data: { brand: "", otherNames: [], productLines: [], categories: cat([{ name: "Rival One", url: "rivalone.com" }]) } },
+          { engine: "chatgpt", data: { brand: "Seeded Brand Co", otherNames: ["SB", "Odd Guess"], notToConfuse: [window.__own + " Records"], productLines: ["Body Mists"], categories: cat([{ name: "Rival One", url: "rivalone.com", otherNames: ["R-One Labs"] }, { name: "Rival Two", url: "rivaltwo.com" }]) } },
+          { engine: "gemini", data: { brand: "Seeded Brand Co", otherNames: [], notToConfuse: [window.__own + " Records"], productLines: [], categories: cat([{ name: "Rival One", url: "rivalone.com", otherNames: ["R-One Labs"] }]) } },
         ] });
       }
       return real(m, cb);
     };
-  });
+  }, p.brand.name);
   await page.click("#csBrief");
   await page.waitForSelector("#bbStart", { timeout: 5000 });
   check("the brief says what it will do before anything happens", await page.evaluate(() => document.querySelectorAll(".bb-plan li").length === 3));
@@ -131,12 +132,25 @@ try {
   check("each finding shows where it came from", it("Rival One") && it("Rival One").src.length === 2, JSON.stringify(items));
   check("a rival both engines named is ticked; one engine alone is not", it("Rival One").on && it("Rival Two") && !it("Rival Two").on);
   check("a short name starts unticked", it("SB") && !it("SB").on && it("Seeded Brand Co") && it("Seeded Brand Co").on);
+  check("a name only one engine gives, that doesn't look like the brand, starts unticked", it("Odd Guess") && !it("Odd Guess").on);
+  check("the campaign's own competitors are asked about too", asked.rivals && asked.rivals.includes(longName), JSON.stringify(asked.rivals));
   await page.click("#bbUse");
   await page.waitForTimeout(1500);
   p = await profile();
   check("Use this brief adds the ticked rival", p.competitors.some((c) => c.name === "Rival One" && c.url === "rivalone.com") && !p.competitors.some((c) => c.name === "Rival Two"), p.competitors.map((c) => c.name).join(", "));
   check("and the ticked names and product lines", (p.brand.aliases || []).includes("Seeded Brand Co") && !(p.brand.aliases || []).includes("SB") && (p.brand.lines || []).includes("Body Mists"), JSON.stringify(p.brand));
+  check("the new rival comes with its other names", (p.competitors.find((c) => c.name === "Rival One").aliases || []).includes("R-One Labs"), JSON.stringify(p.competitors));
+  check("a look-alike both engines name isn't counted as the brand", (p.brand.not || []).includes(`${p.brand.name} Records`), JSON.stringify(p.brand));
   check("the dialog is closed", await page.evaluate(() => !document.querySelector("#bbBackdrop")));
+
+  // Opened again: from what was kept, nothing asked, the choices remembered.
+  await page.evaluate(() => { window.__briefAsked = null; });
+  await page.click("#csBrief");
+  await page.waitForSelector("#bbAgain", { timeout: 5000 });
+  const again = await page.evaluate(() => ({ asked: window.__briefAsked, items: [...document.querySelectorAll(".bb-item")].map((li) => [li.querySelector(".bb-name").textContent, li.querySelector("input").checked]) }));
+  check("a second look starts at the review without asking", again.asked === null && again.items.some(([n, on]) => n === "Rival Two" && !on) && !again.items.some(([n]) => n === "Rival One"), JSON.stringify(again));
+  await page.click("#bbAgain");
+  check("and can ask again", await page.isVisible("#bbStart"));
 
   check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {

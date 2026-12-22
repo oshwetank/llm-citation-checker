@@ -91,6 +91,18 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-22 · no version (not in a zip) · agent session (the brand brief, rebuilt; no new screens)
+- Asked: the owner turned down the data-check screen mocked up the same day ("it will complicate the entire campaign section … make them skip the tool"). `runCheck.js` stays in the diagnostics export only; don't build a screen for it. Instead: make the brief itself understand the brand properly, and settle how what it learns is deleted and reused, with no added UI.
+- **The replies were kept as answers.** The brief ran as an ordinary run, so its reply (a list of every rival) stayed in the store and counted in History and the Dashboard for good. Now `takeBriefReply` reads it into session storage and deletes the capture; `clearBriefRun` removes the run row at the end, however it ends; any later copy is recognised by its question (`isBriefPrompt`) and dropped. No "run complete" notice. Closing the dialog stops the question.
+- **It could colour the campaign.** The question opened "I'm setting up brand tracking for …" in the same account the campaign uses, which engines with memory may keep. It now says nothing about who asks or why, and ChatGPT gets it in a temporary chat (`?temporary-chat=true`), once more in an ordinary chat if that gets no reply. In the other engines it stays in the chat history; the dialog says so.
+- **Rivals' names are learnt too** (the campaign's own rivals are named in the question). A rival saved by its web address is matched to the engines' name for it by website; two engines' spellings of one rival are one rival.
+- **What is trusted** (`doubt`, `formOf` in `brandBrief.js`): two sources, the brand's site, or visibly a form of the name; never an ordinary word, three letters or fewer, or a name two brands claim. An engine that gives another website described another company and is left out.
+- **Look-alikes** (`brand.not`): a longer name that holds the brand's but is someone else's, only when two engines agree, is blanked before counting (`withoutLookalikes`; used by `namesBrand`, `cardOfBrand`, `brandHits`, `brandPresence`).
+- **Kept and reused** (`brandBriefs` in extension storage: facts and ticks, by website): the brand's next campaign, or a second look, opens at the review without asking; "Ask again" asks. Gone after 90 days, with the last campaign of that brand (trash counts as a campaign), or with "clear all". A name taken out in setup isn't ticked again.
+- `autoCompetitorsFrom`: a tracked brand's other names, its other spacing and its product lines are no longer suggested as rivals.
+- Tests: `brand-brief` (unit, 5 made-up industries), `brand-brief-ui`, new `brand-brief-run` (browser: a stub ChatGPT is really asked; the store must be empty after). All 155 unit tests pass. The three brief tests pass here; the other browser tests were still running when this was committed, see the PR.
+- Not tested: a live brief on signed-in engines, so neither the temporary chat address on the real site nor the quality of real replies is confirmed.
+
 ### 2026-12-22 · no version (not in a zip) · agent session (data that agrees with itself)
 - Asked: better ways to make sure brand, product, report and collected data are correct, for any industry and while engines change; then "let's build it and test it". Found by checking an owner's export (1,000 answers, four engines) against itself.
 - **The question stored as the answer:** 20 of 250 ChatGPT answers. A stream holding only the user's message gave that message as the answer (`reconstructAnswer`), and `turnAnswered` took any ChatGPT record with a prompt as done, so the run moved on. Now user and system messages are never the answer; a ChatGPT turn needs answer text; `dropEcho` (new `src/lib/answerCheck.js`) does the same for every engine in `deriveAndStore`; `capture-stored-since` says "not stored" for a ChatGPT copy without text, so the conversation read and page copy go on; `countCompletedForLeg` skips empty answers, so a resumed run asks again.
@@ -487,6 +499,7 @@ Newest first. Format:
 
 | Date | Decision |
 |---|---|
+| 2026-12-22 | No data-check screen, and no added panels in Campaigns for data quality: they make the tool harder for a normal user. Better detection goes into the engine (the brand brief), behind what is already on screen |
 | 2026-12-11 | The logo is always its own shape, never inside a box, tile, white square, border or badge (like ChatGPT's). Applies to icons, the panel, store art, emails and mockups |
 | 2026-12-11 | New logo: the owner supplied a blue-to-violet lens with a white tree (2000×2000 artwork). Their own art replaces both the old navy icon and proposals A/B/C; rejected along the way: thin navy line, the indigo tile, the corner handle line |
 | 2026-12-08 | Colours stay as they are. Rejected the one-colour-system prototype ("I really don't like the new design"). Analyze is not to change. The campaign page takes Analyze's colourful look, with gradients |

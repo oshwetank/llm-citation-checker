@@ -10,14 +10,22 @@
  *     replies with the brand's other names, product lines and rivals by
  *     category, as JSON;
  *   - each rival's website, read to check it exists and carries the name.
- * Engines invent brands, so a rival named by one engine alone starts
- * unticked unless its site checks out, and a name of three letters or fewer
- * starts unticked (an acronym matches too many words).
+ * Engines invent brands and mix companies up, so nothing rests on one word:
+ * a rival one engine alone names starts unticked unless its site checks out;
+ * a name needs two sources, the brand's site, or to be visibly a form of the
+ * brand's; and an engine that gives another website is left out altogether.
+ *
+ * The replies are setup, not answers (isBriefPrompt): the worker reads them,
+ * deletes the captures, and keeps only the facts, for KEEP_DAYS or until the
+ * last campaign of that brand is deleted. The next campaign for the brand
+ * starts from them without asking again.
  *
  * Pure functions only: the panel fetches the sites, the worker asks the
  * engines; both hand the text here.
  */
-import { namesBrand } from "./brandNames.js";
+import { brandNames, isBrandName, namesBrand } from "./brandNames.js";
+import { related, rejectKey } from "./nameSuggest.js";
+import { allCommon } from "./brandVerdict.js";
 
 const normName = (s) => String(s ?? "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim();
 const glue = (s) => normName(s).replace(/\s+/g, "");
@@ -32,15 +40,27 @@ export function hostOf(url) {
   try { return new URL(/^[a-z]+:\/\//i.test(s) ? s : `https://${s}`).hostname.toLowerCase().replace(/^www\./, ""); } catch (_) { return ""; }
 }
 
-/** The question asked in each engine. Plain words, one JSON object back. */
-export function briefPrompt({ name, url } = {}) {
+/** Words only the brief's question holds, however an engine re-spaces it. */
+const MARK = /reference\s+facts\s+about\s+the\s+brand[\s\S]*otherNames[\s\S]*productLines/i;
+/** Is this question the brief's? Its reply is setup, never one of the user's answers. */
+export const isBriefPrompt = (q) => MARK.test(String(q || ""));
+
+/**
+ * The question asked in each engine: plain words, one JSON object back. It
+ * says nothing about the person asking or why: engines remember that, and
+ * would name the brand more in the campaign's own answers.
+ * rivals: the campaign's competitors so far, to learn their names as well.
+ */
+export function briefPrompt({ name, url, rivals = [] } = {}) {
   const site = hostOf(url) || String(url || "").trim();
+  const known = rivals.map((r) => String((r && r.name) || r || "").trim()).filter(Boolean).slice(0, 10);
   return [
-    `I'm setting up brand tracking for the brand "${String(name || "").trim()}" (website: ${site}).`,
+    `Give reference facts about the brand "${String(name || "").trim()}" (website: ${site}).`,
     "Reply with only one JSON object and no other text, in exactly this shape:",
-    '{"brand":"its official name","otherNames":["other names and short forms people write for it"],"productLines":["its main product lines or sub-brands"],"categories":[{"category":"a category it sells in","competitors":[{"name":"a competing brand","website":"example.com"}]}]}',
+    '{"brand":"its official name","website":"its website","otherNames":["other names, spellings and short forms people write for it"],"notToConfuse":["other companies or things with a similar name"],"productLines":["its main product lines or sub-brands"],"categories":[{"category":"a category it sells in","competitors":[{"name":"a competing brand","website":"example.com","otherNames":["other names and short forms people write for it"]}]}]}',
     "Use the market its website serves. Give up to 6 categories and up to 6 competitors in each.",
-    "Only include brands you are sure exist, with their real websites.",
+    ...(known.length ? [`Among the competitors, include: ${known.join("; ")}.`] : []),
+    "Only include brands and names you are sure exist, with their real websites. Leave a list empty rather than guess.",
   ].join("\n");
 }
 
@@ -63,7 +83,8 @@ const list = (v, cap = 12) => {
 
 /** The JSON object out of an engine's reply: fences, prose around it and trailing commas allowed. Null if none. */
 export function parseBriefReply(text) {
-  const t = String(text || "").replace(/\[\[cite:[^\]]*\]\]/g, "");
+  // Citation markers out; a website an engine turned into a link is its text.
+  const t = String(text || "").replace(/\[\[cite:[^\]]*\]\]/g, "").replace(/\[([^\][]+)\]\((?:https?:)?[^)\s]*\)/g, "$1");
   const a = t.indexOf("{");
   const b = t.lastIndexOf("}");
   if (a < 0 || b <= a) return null;
@@ -81,11 +102,14 @@ export function parseBriefReply(text) {
     for (const r of Array.isArray(c.competitors) ? c.competitors.slice(0, 10) : []) {
       const name = clean(r && typeof r === "object" ? r.name : r);
       if (!name) continue;
-      competitors.push({ name, url: hostOf(r && r.website) });
+      const also = list(r && r.otherNames, 6);
+      competitors.push({ name, url: hostOf(r && r.website), ...(also.length ? { otherNames: also } : {}) });
     }
     if (competitors.length) categories.push({ category, competitors });
   }
-  const out = { brand: clean(o.brand), otherNames: list(o.otherNames), productLines: list(o.productLines, 10), categories };
+  // The question's own example, read back, is no reply.
+  if (o.brand === "its official name") return null;
+  const out = { brand: clean(o.brand), website: hostOf(o.website), otherNames: list(o.otherNames), notToConfuse: list(o.notToConfuse, 8), productLines: list(o.productLines, 10), categories };
   return out.brand || out.otherNames.length || categories.length ? out : null;
 }
 
@@ -144,52 +168,158 @@ export function siteNames(html, url, name) {
 /** A name that matches too many ordinary words to count on its own. */
 export const isAmbiguous = (n) => glue(n).length <= 3;
 
+const labelOf = (host) => glue(hostOf(host).split(".").filter((x) => !/^(?:shop|store|en|in|us|uk|m)$/.test(x))[0] || "");
+/** Two addresses of one brand: "x.com", "x.in", "shop.x.com". */
+export const sameSite = (a, b) => !!hostOf(a) && !!hostOf(b) && (hostOf(a) === hostOf(b) || (labelOf(a).length >= 3 && labelOf(a) === labelOf(b)));
+
+/** Is `n` visibly a form of the brand's name: its words, letters, initials or web address? */
+function formOf(n, b) {
+  if (related(n, b)) return true;
+  const g = glue(n), label = labelOf(b.url);
+  // A piece from the middle or the end ("Orchard" of figorchard.in) is no proof.
+  if (label.length >= 4 && (g.includes(label) || (label.startsWith(g) && g.length >= label.length * 0.6))) return true;
+  return g.length >= 4 && brandNames(b).some((x) => normName(x).split(" ").map((w) => w[0]).join("") === g);
+}
+
 /**
- * Everything found, merged, each finding with its sources.
- * site: siteFacts() of the brand's site, or null; replies: [{ engine, data: parseBriefReply() }].
- * Returns { names, lines, rivals } — names [{ name, sources, on }], lines
- * [{ name, sources }], rivals [{ name, url, category, sources, on }].
+ * Should a found name start ticked? Two sources, the brand's own site, or a
+ * name that is visibly a form of the brand's; one engine's word alone isn't
+ * enough, and a name that is an ordinary word or belongs to another brand
+ * never is. Returns "" for yes, or why not.
  */
-export function mergeBrief({ brand = {}, site = null, replies = [] } = {}) {
-  const own = { name: brand.name || "", aliases: brand.aliases || [] };
+function doubt(name, b, sources, taken) {
+  if (taken) return "also another brand's name";
+  if (isAmbiguous(name)) return "short: matches ordinary words";
+  if (!/\s/.test(name) && allCommon(name)) return "an ordinary word";
+  if (sources.includes("site") || sources.length >= 2 || formOf(name, b)) return "";
+  return "only one engine says so";
+}
+
+/**
+ * Everything found, merged for this campaign, each finding with its sources.
+ *   brand, competitors: the campaign so far ({ name, url, aliases });
+ *   site: siteFacts() of the brand's site, or null;
+ *   replies: [{ engine, data: parseBriefReply() }];
+ *   rejected: rejectKey()s of names the user turned down;
+ *   picks: { key: bool }, the ticks of the last time this brief was used.
+ * Returns { names, lines, lookalikes, rivals, mistaken }:
+ *   names [{ key, name, brand, isOwn, sources, on, why }], the user's brand
+ *   first, then competitors already in the campaign; lines [{ name, sources }];
+ *   lookalikes [{ key, name, sources, on }]; rivals [{ key, name, url,
+ *   category, aliases, sources, on }]; mistaken: engines that described
+ *   another company (their reply is left out).
+ */
+export function mergeBrief({ brand = {}, competitors = [], site = null, replies = [], rejected = [], picks = {} } = {}) {
+  const own = { name: brand.name || "", url: brand.url || "", aliases: brand.aliases || [], isOwn: true };
+  const comps = competitors.filter((c) => c && c.name).map((c) => ({ name: c.name, url: c.url || "", aliases: c.aliases || [] }));
   const ownKeys = new Set([own.name, ...own.aliases].map(key).filter(Boolean));
-  const isOwn = (n) => ownKeys.has(key(n)) || namesBrand(n, own) && glue(n).length <= glue(own.name).length + 1;
-  const names = new Map();
-  const addName = (n, src) => {
+  const isOwn = (n) => ownKeys.has(key(n)) || (namesBrand(n, own) && glue(n).length <= glue(own.name).length + 1);
+  const no = new Set(rejected);
+  // An engine that gives another website is describing another company.
+  const mistaken = [], heard = [];
+  for (const r of replies) {
+    if (!r || !r.data) continue;
+    if (r.data.website && own.url && !sameSite(r.data.website, own.url) && !(r.data.brand && isOwn(r.data.brand))) mistaken.push(r.engine);
+    else heard.push(r);
+  }
+
+  const found = new Map(); // brand object -> key -> { name, sources }
+  const add = (b, n, src) => {
     const k = key(n);
-    if (!k || ownKeys.has(k)) return;
-    if (!names.has(k)) names.set(k, { name: n, sources: [] });
-    const e = names.get(k);
-    if (!e.sources.includes(src)) e.sources.push(src);
+    if (!k || !n) return;
+    if (!found.has(b)) found.set(b, new Map());
+    const m = found.get(b);
+    if (!m.has(k)) m.set(k, { name: n, sources: [] });
+    if (!m.get(k).sources.includes(src)) m.get(k).sources.push(src);
   };
-  for (const n of (site && site.names) || []) addName(n, "site");
-  const lines = new Map();
-  const rivals = new Map();
-  for (const { engine, data } of replies) {
-    if (!data) continue;
-    if (data.brand) addName(data.brand, engine);
-    for (const n of data.otherNames || []) addName(n, engine);
-    for (const n of data.productLines || []) {
-      const k = key(n);
-      if (!lines.has(k)) lines.set(k, { name: n, sources: [] });
-      if (!lines.get(k).sources.includes(engine)) lines.get(k).sources.push(engine);
-    }
+  for (const n of (site && site.names) || []) add(own, n, "site");
+  const lines = new Map(), alike = new Map(), rivals = [];
+  const note = (map, n, src) => {
+    const k = key(n);
+    if (!map.has(k)) map.set(k, { name: n, sources: [] });
+    if (!map.get(k).sources.includes(src)) map.get(k).sources.push(src);
+  };
+  for (const { engine, data } of heard) {
+    if (data.brand) add(own, data.brand, engine);
+    for (const n of data.otherNames || []) add(own, n, engine);
+    for (const n of data.productLines || []) note(lines, n, engine);
+    for (const n of data.notToConfuse || []) note(alike, n, engine);
+  }
+  // A competitor already in the campaign, or found before: by name, or by the
+  // same website when the names share their words ("quincy meadows" saved from
+  // quincymeadows.com is the engines' "Quincy").
+  const same = (r, b) => key(r.name) === key(b.name) || isBrandName(r.name, b) || (r.otherNames || []).some((n) => isBrandName(n, b))
+    || (r.url && b.url && hostOf(r.url) === hostOf(b.url) && (formOf(r.name, b) || glue(b.name) === labelOf(b.url)))
+    || (r.url && !b.url && glue(b.name) === labelOf(r.url));
+  for (const { engine, data } of heard) {
     for (const c of data.categories || []) {
       for (const r of c.competitors || []) {
-        if (isOwn(r.name)) continue;
-        const k = key(r.name);
-        if (!rivals.has(k)) rivals.set(k, { name: r.name, url: r.url || "", category: c.category, sources: [] });
-        const e = rivals.get(k);
-        if (!e.url && r.url) e.url = r.url;
-        if (!e.sources.includes(engine)) e.sources.push(engine);
+        if (isOwn(r.name) || lines.has(key(r.name))) continue;
+        let b = comps.find((x) => same(r, x)) || rivals.find((x) => same(r, x));
+        if (!b) { b = { name: r.name, url: r.url || "", category: c.category, sources: [], aliases: [], isNew: true }; rivals.push(b); }
+        if (b.isNew) {
+          if (!b.url && r.url) b.url = r.url;
+          if (!b.sources.includes(engine)) b.sources.push(engine);
+        }
+        for (const n of [r.name, ...(r.otherNames || [])]) if (key(n) !== key(b.name)) add(b, n, engine);
       }
     }
   }
-  // A product line is not another name for the brand.
-  for (const k of lines.keys()) names.delete(k);
-  const nameList = [...names.values()].map((e) => ({ ...e, on: !isAmbiguous(e.name) }));
-  const rivalList = [...rivals.values()]
-    .map((e) => ({ ...e, on: e.sources.length >= 2 }))
+
+  // A name two brands claim is neither's.
+  const all = [own, ...comps, ...rivals];
+  const owners = new Map();
+  const claim = (n, b) => { const k = key(n); if (!owners.has(k)) owners.set(k, new Set()); owners.get(k).add(b); };
+  for (const b of all) { [b.name, ...(b.aliases || [])].forEach((n) => claim(n, b)); for (const e of (found.get(b) || new Map()).values()) claim(e.name, b); }
+
+  const namesFor = (b) => {
+    const out = [];
+    const list = [...(found.get(b) || new Map()).entries()]
+      // A product line is not another name for the brand, nor is what its names already find.
+      .filter(([k, e]) => !lines.has(k) && !alike.has(k) && !namesBrand(e.name, b))
+      .sort((x, y) => glue(x[1].name).length - glue(y[1].name).length);
+    for (const [, e] of list) {
+      if (out.some((o) => !o.why && namesBrand(e.name, o.name))) continue; // "X" already finds "X SkinJoy"
+      const id = rejectKey(b.name, e.name);
+      const why = no.has(id) ? "you turned it down" : doubt(e.name, b, e.sources, owners.get(key(e.name)).size > 1);
+      out.push({ key: id, name: e.name, brand: b.name, isOwn: b === own, sources: e.sources, why, on: id in picks && !no.has(id) ? !!picks[id] : !why });
+    }
+    return out.sort((x, y) => !!x.why - !!y.why); // what it stands behind first
+  };
+
+  // Another company with a longer name that holds the brand's: it must not be
+  // counted. A wrong one would hide real mentions, so two engines must agree.
+  const siteKeys = new Set(((site && site.names) || []).map(key));
+  const lookalikes = [...alike.entries()]
+    .filter(([k, e]) => e.sources.length >= 2 && !siteKeys.has(k) && !lines.has(k) && !ownKeys.has(k) && !(found.get(own) || new Map()).has(k)
+      && namesBrand(e.name, own) && !isOwn(e.name) && !brandNames({ name: e.name }).some((n) => isBrandName(n, own)))
+    .map(([k, e]) => ({ key: `not|${k}`, ...e, on: `not|${k}` in picks ? !!picks[`not|${k}`] : true }));
+
+  const rivalList = rivals
+    .map((b) => {
+      const id = `rival|${key(b.name)}`;
+      return { key: id, name: b.name, url: b.url, category: b.category, sources: b.sources, aliases: namesFor(b).filter((n) => !n.why).map((n) => n.name), on: id in picks ? !!picks[id] : b.sources.length >= 2 };
+    })
     .sort((a, b) => b.sources.length - a.sources.length || a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
-  return { names: nameList, lines: [...lines.values()], rivals: rivalList };
+  return { names: [own, ...comps].flatMap(namesFor), lines: [...lines.values()], lookalikes, rivals: rivalList, mistaken };
+}
+
+/* ---------- what is kept, and for how long ---------- */
+
+// Brands change slowly; after this the engines are asked again.
+export const KEEP_DAYS = 90;
+const DAY = 86400000;
+/** A kept brief for this brand, still fresh, or null. kept: { host: { at, name, site, replies, picks } }. */
+export function keptBrief(kept, brand, now = Date.now()) {
+  const e = (kept || {})[hostOf(brand && brand.url)];
+  return e && now - e.at < KEEP_DAYS * DAY && key(e.name) === key(brand.name) ? e : null;
+}
+/**
+ * The kept briefs without those past their time, and those no campaign
+ * (trash included) uses any more. A new one gets a day, as its campaign may
+ * not be saved yet.
+ */
+export function pruneBriefs(kept, profiles, now = Date.now()) {
+  const used = new Set((profiles || []).map((p) => hostOf(p && p.brand && p.brand.url)).filter(Boolean));
+  return Object.fromEntries(Object.entries(kept || {}).filter(([host, e]) => e && now - e.at < KEEP_DAYS * DAY && (used.has(host) || now - e.at < DAY)));
 }

@@ -5,13 +5,15 @@
  * structured question in the engines picked, then (on request) check each
  * rival's site. Then every finding is listed with where it came from, to be
  * ticked or unticked, and "Use this brief" puts the picks into the setup
- * form. Nothing is saved from here: the form saves as it always does.
+ * form, which saves as it always does. What the site and engines said is kept
+ * apart for a while (lib/brandBrief.js), so the brand's next campaign, or a
+ * second look here, starts at the review without asking again.
  */
 import { hostOf, siteFacts, siteNames, mergeBrief } from "../src/lib/brandBrief.js";
 
 // Engines that answer in their own words; AI Overviews only summarises a search.
 const ASKABLE = ["chatgpt", "gemini", "perplexity", "grok", "aimode"];
-const TIMEOUT_MS = 6 * 60 * 1000;
+const TIMEOUT_MS = 10 * 60 * 1000;
 
 async function fetchText(url, ms = 10000) {
   const c = new AbortController();
@@ -36,9 +38,10 @@ async function readSite(host) {
 /**
  * deps: { el, send, showToast, showSignInGate, wireModalDismiss, engineLabel, engineIcon }
  * brand: { name, url, aliases }; engines: the campaign's picked engine ids;
- * onApply({ aliases, lines, rivals: [{ name, url }] }).
+ * competitors: the campaign's so far; rejected: names turned down before;
+ * onApply({ names: [{ brand, isOwn, name }], not, lines, rivals: [{ name, url, aliases }] }).
  */
-export function openBrandBrief(deps, { brand, engines, onApply }) {
+export function openBrandBrief(deps, { brand, competitors = [], rejected = [], engines, onApply }) {
   const { el, send, showToast, showSignInGate, wireModalDismiss, engineLabel, engineIcon } = deps;
   const host = hostOf(brand.url);
   const askable = (engines || []).filter((e) => ASKABLE.includes(e));
@@ -55,7 +58,8 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
   document.body.append(backdrop);
   let stopped = false;
   const close0 = wireModalDismiss(backdrop, modal);
-  const close = () => { stopped = true; close0(); };
+  let asking = false; // our own question is running: closing stops it
+  const close = () => { stopped = true; if (asking) { asking = false; send({ type: "loader-stop" }).catch(() => {}); } close0(); };
   closeBtn.onclick = close;
 
   /* ---- step 0: what will happen ---- */
@@ -66,7 +70,7 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
       el("p", { className: "bb-lede" }, "Before the first run, find the other names this brand is written as and who it competes with, so every answer is counted."),
       el("ol", { className: "bb-plan" },
         el("li", {}, el("b", {}, "Read your website"), el("span", { className: "muted" }, ` ${host || brand.url}: its title, site name and structured data. Chrome asks to allow this one site.`)),
-        el("li", {}, el("b", {}, "Ask the engines"), el("span", { className: "muted" }, " one question in each engine picked below. It shows in that engine's chat history.")),
+        el("li", {}, el("b", {}, "Ask the engines"), el("span", { className: "muted" }, " one question in each engine picked below. The replies aren't kept as answers. ChatGPT is asked in a temporary chat; in the others it shows in the chat history.")),
         el("li", {}, el("b", {}, "Check rivals' sites"), el("span", { className: "muted" }, " optional, after the replies: a rival only one engine named is kept only if its site carries its name."))));
     const engRow = el("div", { className: "bb-engines", role: "group", "aria-label": "Engines to ask" });
     if (!askable.length) engRow.append(el("p", { className: "muted small" }, "Pick ChatGPT, Gemini, Perplexity, Grok or AI Mode in the campaign first; AI Overviews can't be asked a question."));
@@ -102,18 +106,21 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
       done(s1, f.names.length ? `found ${f.names.join(", ")}.` : "read; no other name on it.");
       return f;
     })();
-    const res = await send({ type: "brand-brief-start", brand, engines: [...picked], skipAuthCheck });
+    const res = await send({ type: "brand-brief-start", brand, rivals: competitors.map((c) => c.name), engines: [...picked], skipAuthCheck });
     if (!res || !res.ok) {
-      if (res && res.authBlocked) { close(); showSignInGate({ signedOut: res.signedOut, unknown: res.unknown, message: res.error, onProceed: (skip) => openBrandBrief(deps, { brand, engines, onApply })._start(skip) }); return; }
+      if (res && res.authBlocked) { close(); showSignInGate({ signedOut: res.signedOut, unknown: res.unknown, message: res.error, onProceed: (skip) => openBrandBrief(deps, { brand, competitors, rejected, engines, onApply })._start(skip) }); return; }
       done(s2, (res && res.error) || "couldn't start.", false);
       site = await sitePart;
       footer.append(el("button", { type: "button", className: "btn ghost", onclick: close }, "Close"));
       return;
     }
+    asking = true;
+    if (stopped) { asking = false; send({ type: "loader-stop" }).catch(() => {}); return; }
     const t0 = Date.now();
     let st = null;
     while (!stopped) {
       await new Promise((r) => setTimeout(r, 2500));
+      if (!backdrop.isConnected) { close(); return; } // closed with Escape or a click outside
       st = await send({ type: "brand-brief-status", runId: res.runId }).catch(() => null);
       if (!st || !st.ok) continue;
       const got = st.replies.filter((x) => x.data).length;
@@ -121,16 +128,19 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
       if (!st.running || Date.now() - t0 > TIMEOUT_MS) break;
     }
     if (stopped) return;
+    if (st && !st.running) asking = false;
     site = await sitePart;
     const replies = (st && st.replies) || [];
     const good = replies.filter((x) => x.data);
     const unread = replies.filter((x) => !x.data).map((x) => engineLabel(x.engine));
     done(s2, good.length ? `${good.length} replied${unread.length ? `; ${unread.join(", ")} didn't reply in the shape asked` : ""}.` : "no usable reply.", !!good.length);
-    review(mergeBrief({ brand, site, replies: good }));
+    show({ at: Date.now(), site, replies: good.map((x) => ({ engine: x.engine, data: x.data })), picks: {} });
   };
 
   /* ---- the review ---- */
-  const review = (brief) => {
+  // facts: { at, site, replies, picks }, just gathered or kept from before.
+  const show = (facts, kept = false) => review(mergeBrief({ brand, competitors, rejected, site: facts.site, replies: facts.replies, picks: facts.picks }), facts, kept);
+  const review = (brief, facts, kept) => {
     body.textContent = "";
     footer.textContent = "";
     const src = (s) => el("span", { className: `bb-src${s === "site" ? " is-site" : ""}` }, s === "site" ? "site" : engineLabel(s));
@@ -140,7 +150,13 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
       box.onchange = () => { item.on = box.checked; };
       return el("li", { className: "bb-item" }, box, el("label", { htmlFor: id }, el("span", { className: "bb-name" }, label), ...extra));
     };
-    if (!brief.names.length && !brief.rivals.length && !brief.lines.length) {
+    if (kept) {
+      const again = el("button", { type: "button", className: "linkbtn", id: "bbAgain" }, "Ask again");
+      again.onclick = intro;
+      body.append(el("p", { className: "muted small" }, `Found on ${new Date(facts.at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `, again));
+    }
+    if (brief.mistaken.length) body.append(el("p", { className: "muted small" }, `${brief.mistaken.map(engineLabel).join(" and ")} described another company, so that reply isn't used.`));
+    if (!brief.names.length && !brief.rivals.length && !brief.lines.length && !brief.lookalikes.length) {
       body.append(el("p", {}, "Nothing usable came back. You can still add names and competitors in the form, and the board suggests names after a run."));
       footer.append(el("button", { type: "button", className: "btn ghost", onclick: close }, "Close"));
       return;
@@ -148,8 +164,13 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
     const sec = (title, sub, list) => el("section", { className: "bb-sec" }, el("h4", {}, title), sub ? el("p", { className: "muted small" }, sub) : "", list);
     if (brief.names.length) {
       const ul = el("ul", { className: "bb-list" });
-      brief.names.forEach((n) => ul.append(tick(n, n.name, [...n.sources.map(src), n.on ? "" : el("span", { className: "bb-warn" }, "short: matches ordinary words")])));
-      body.append(sec("Other names for your brand", "Ticked names are counted as your brand in every answer, past runs included.", ul));
+      brief.names.forEach((n) => ul.append(tick(n, n.name, [n.isOwn ? "" : el("span", { className: "bb-site muted" }, `for ${n.brand}`), ...n.sources.map(src), n.why ? el("span", { className: "bb-warn" }, n.why) : ""])));
+      body.append(sec("Other names", "Ticked names are counted as that brand in every answer, past runs included.", ul));
+    }
+    if (brief.lookalikes.length) {
+      const ul = el("ul", { className: "bb-list" });
+      brief.lookalikes.forEach((n) => ul.append(tick(n, n.name, n.sources.map(src))));
+      body.append(sec("Not your brand", "Ticked names look like yours but belong to someone else, so they aren't counted.", ul));
     }
     if (brief.lines.length) {
       body.append(sec("Product lines", "Kept with the campaign for reference; they aren't counted as your brand's name.",
@@ -162,7 +183,7 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
       if (r.category !== lastCat) { rivalUl.append(el("li", { className: "bb-cat" }, r.category)); lastCat = r.category; }
       const mark = el("span", { className: "bb-site muted" }, r.url || "no website given");
       marks.set(r, mark);
-      rivalUl.append(tick(r, r.name, [...r.sources.map(src), mark]));
+      rivalUl.append(tick(r, r.name, [r.aliases.length ? el("span", { className: "bb-site muted" }, `also ${r.aliases.join(", ")}`) : "", ...r.sources.map(src), mark]));
     });
     if (brief.rivals.length) {
       body.append(sec("Competitors", "Ticked when both engines named it. One engine alone can be wrong; check their sites to be sure.", rivalUl));
@@ -190,15 +211,20 @@ export function openBrandBrief(deps, { brand, engines, onApply }) {
     const use = el("button", { type: "button", className: "btn primary", id: "bbUse" }, "Use this brief");
     use.onclick = () => {
       onApply({
-        aliases: brief.names.filter((n) => n.on).map((n) => n.name),
+        names: brief.names.filter((n) => n.on).map(({ brand: b, isOwn, name }) => ({ brand: b, isOwn, name })),
+        not: brief.lookalikes.filter((n) => n.on).map((n) => n.name),
         lines: brief.lines.map((l) => l.name),
-        rivals: brief.rivals.filter((r) => r.on).map((r) => ({ name: r.name, url: r.url || "" })),
+        rivals: brief.rivals.filter((r) => r.on).map((r) => ({ name: r.name, url: r.url || "", aliases: r.aliases })),
       });
+      const picks = { ...facts.picks, ...Object.fromEntries([...brief.names, ...brief.lookalikes, ...brief.rivals].map((x) => [x.key, !!x.on])) };
+      send({ type: "brand-brief-keep", brand, at: facts.at, site: facts.site, replies: facts.replies, picks }).catch(() => {});
       close();
     };
     footer.append(checkBtn, cancel, use);
   };
 
   intro();
-  return { close, _start: (skip) => start(skip), _review: review };
+  // Asked before for this brand: straight to the review.
+  const ready = send({ type: "brand-brief-kept", brand }).then((r) => { if (r && r.kept && !stopped && !body.querySelector(".bb-steps")) show(r.kept, true); }).catch(() => {});
+  return { _ready: ready, close, _start: (skip) => start(skip), _review: review };
 }

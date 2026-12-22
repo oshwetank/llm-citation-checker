@@ -8511,6 +8511,9 @@ function renderCampaignSetup(profile, dis) {
   const nameKey = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   let brandAliases = [...(start.brand?.aliases || [])];
   let brandLines = [...(start.brand?.lines || [])];
+  // Other companies with a similar name, from the brief; names taken out stay out of it.
+  let brandNot = [...(start.brand?.not || [])];
+  let namesOff = [...(start.namesRejected || [])];
   const changed = () => {
     if (!dis) setupDraft = { id: profile.id, ...collectFormValues(true) };
     refresh();
@@ -8606,20 +8609,25 @@ function renderCampaignSetup(profile, dis) {
       if (!v.brand.name || !v.brand.url) { showToast("Add the brand name and its website first.", "error"); return; }
       const { openBrandBrief } = await import("./brandBrief.js");
       openBrandBrief({ el, send, showToast, showSignInGate, wireModalDismiss, engineLabel: atEngineLabel, engineIcon: engineIconEl }, {
-        brand: { ...v.brand }, engines: v.engines,
-        onApply: ({ aliases, lines, rivals }) => {
+        brand: { ...v.brand }, competitors: v.competitors, rejected: namesOff, engines: v.engines,
+        onApply: ({ names, not, lines, rivals }) => {
           const own = new Set([v.brand.name, ...brandAliases].map(nameKey));
-          aliases.forEach((a) => { if (!own.has(nameKey(a))) { brandAliases.push(a); own.add(nameKey(a)); } });
+          names.forEach((n) => {
+            const c = n.isOwn ? null : comps.find((x) => nameKey(x.name) === nameKey(n.brand));
+            if (c && !(c.aliases || []).some((a) => nameKey(a) === nameKey(n.name))) c.aliases = [...(c.aliases || []), n.name];
+            if (n.isOwn && !own.has(nameKey(n.name))) { brandAliases.push(n.name); own.add(nameKey(n.name)); }
+          });
+          brandNot = not;
           if (lines.length) brandLines = lines;
           let added = 0;
           rivals.forEach((r) => {
             if (own.has(nameKey(r.name)) || comps.some((c) => nameKey(c.name) === nameKey(r.name))) return;
-            comps.push({ name: r.name, url: r.url || "", aliases: [] });
+            comps.push({ name: r.name, url: r.url || "", aliases: [...(r.aliases || [])] });
             added++;
           });
           drawComps();
           changed();
-          showToast(`Added ${aliases.length} name${aliases.length === 1 ? "" : "s"} and ${added} competitor${added === 1 ? "" : "s"}`);
+          showToast(`Added ${names.length} name${names.length === 1 ? "" : "s"} and ${added} competitor${added === 1 ? "" : "s"}`);
         },
       });
     };
@@ -8775,7 +8783,7 @@ function renderCampaignSetup(profile, dis) {
         const chip = el("li", { className: "cs-name-chip" }, el("span", {}, a));
         if (!dis) {
           const x = el("button", { type: "button", className: "cs-comp-remove", "aria-label": `Stop counting ${a}`, title: `Stop counting ${a}` }, setupIcon("x", 12, 2.6));
-          x.onclick = () => { r.set(r.get().filter((y) => y !== a)); drawNames(); changed(); };
+          x.onclick = () => { r.set(r.get().filter((y) => y !== a)); namesOff = [...new Set([...namesOff, `${nameKey(r.label)}|${nameKey(a)}`])]; drawNames(); changed(); };
           chip.append(x);
         }
         chips.append(chip);
@@ -8789,6 +8797,7 @@ function renderCampaignSetup(profile, dis) {
           const taken = [brandF.input.value, ...brandAliases, ...comps.flatMap((c) => [c.name, ...(c.aliases || [])])].some((y) => nameKey(y) === nameKey(v));
           if (taken) { showToast(`${v} is already counted.`); return; }
           r.set([...r.get(), v]);
+          namesOff = namesOff.filter((k) => k !== `${nameKey(r.label)}|${nameKey(v)}`);
           drawNames();
           changed();
           namesList.querySelector(`#cs-name-add-${i}`)?.focus();
@@ -8814,7 +8823,8 @@ function renderCampaignSetup(profile, dis) {
   /* ---- reading and checking the form ---- */
   collectFormValues = (raw = false) => ({
     name: raw ? nameF.input.value : (nameF.input.value.trim() || profile.name),
-    brand: { name: brandF.input.value.trim(), url: siteF.input.value.trim(), ...(brandAliases.length ? { aliases: [...brandAliases] } : {}), ...(brandLines.length ? { lines: [...brandLines] } : {}) },
+    brand: { name: brandF.input.value.trim(), url: siteF.input.value.trim(), ...(brandAliases.length ? { aliases: [...brandAliases] } : {}), ...(brandLines.length ? { lines: [...brandLines] } : {}), ...(brandNot.length ? { not: [...brandNot] } : {}) },
+    namesRejected: [...namesOff],
     competitors: comps.map((c) => ({ ...c, aliases: [...(c.aliases || [])] })),
     engines: [...engGrid.querySelectorAll('.cs-engine[aria-pressed="true"]')].map((t) => t.dataset.value),
     measure: Object.fromEntries(["citations", "products", "images", "local"].map((k) => [k, msGrid.querySelector(`.cs-measure[data-value="${k}"]`)?.getAttribute("aria-pressed") === "true"])),

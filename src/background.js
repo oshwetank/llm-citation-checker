@@ -71,7 +71,7 @@ import {
   hasSignal, turnAnswered, usageLimitOf, countCompletedForRun, countCompletedForLeg, isPrunableCapture, isOwnSearch, OWN_SEARCH_MAX, retentionVictims,
 } from "./lib/geo.js";
 import { nameSuggestions, setBrandName } from "./lib/nameSuggest.js";
-import { briefPrompt, parseBriefReply } from "./lib/brandBrief.js";
+import { briefPrompt, parseBriefReply, isBriefPrompt, keptBrief, pruneBriefs, hostOf as briefHost } from "./lib/brandBrief.js";
 export { hasSignal };
 
 // Loose match for duplicate-prompt detection: trim, lowercase, collapse
@@ -689,6 +689,12 @@ async function storeCapture(payload, meta) {
     if (typeof meta.onUnreadable === "function") meta.onUnreadable(shape);
   }
 
+  // The brand brief's reply is setup, not an answer: read, then deleted.
+  if ((meta && meta.brief) || (record && isBriefPrompt(record.userPrompt || rawRow.pagePrompt))) {
+    await takeBriefReply(record, captureId, meta && meta.brief ? meta.runId : null);
+    return { captureId, record, isNew: false, brief: true };
+  }
+
   // Some campaign captures can only be judged once the adapter has read them
   // (see isUnusableCampaignPreview). A rejected one is removed outright and
   // the reason logged, so the diagnostics export shows what was dropped and
@@ -753,6 +759,52 @@ async function storeCapture(payload, meta) {
   // whether this was an answer not stored before (1.0.0: the "captured"
   // notice went up for every page request saved, answer or not).
   return { captureId: record ? record.captureId : captureId, record, isNew: !!record && record.captureId === captureId };
+}
+
+/* ---------- the brand brief's replies (1.4.0, lib/brandBrief.js) ----------
+ * They used to stay in the store as ordinary answers, so every brand the
+ * engine listed counted in History and the Dashboard for good. Now the facts
+ * wait in session storage (gone when the browser closes) until the panel has
+ * read them, and the capture is deleted. */
+const BRIEF_KEY = "brandBriefRun";
+const BRIEFS_KEPT = "brandBriefs";
+let briefChain = Promise.resolve();
+function takeBriefReply(record, captureId, runId) {
+  const job = briefChain.then(async () => {
+    const answered = !!(record && record.answerChars > 0);
+    if (runId) {
+      const st = (await chrome.storage.session.get(BRIEF_KEY))[BRIEF_KEY] || {};
+      if (st.runId === runId) {
+        if (answered) {
+          const data = parseBriefReply(record.answerText);
+          const had = (st.replies || {})[record.platform];
+          if (data || !had) st.replies = { ...st.replies, [record.platform]: { engine: record.platform, data: data || null, chars: record.answerChars } };
+        } else st.ids = [...(st.ids || []), captureId];
+        await chrome.storage.session.set({ [BRIEF_KEY]: st });
+      }
+      // One without its answer stays until the run ends: the page is still being read for it.
+      if (!answered) return;
+    }
+    await dropCapture(captureId);
+  });
+  briefChain = job.catch((e) => logErr("brief:reply", e));
+  return briefChain;
+}
+/** The end of a brief's run, however it ended: whatever it stored goes. */
+async function clearBriefRun(runId) {
+  await briefChain;
+  const st = (await chrome.storage.session.get(BRIEF_KEY))[BRIEF_KEY] || {};
+  if (st.runId !== runId || st.cleared) return;
+  for (const id of st.ids || []) await dropCapture(id);
+  await db.delete("runs", runId).catch(() => {});
+  await chrome.storage.session.set({ [BRIEF_KEY]: { ...st, ids: [], cleared: true } });
+}
+async function keptBriefs() { return (await chrome.storage.local.get(BRIEFS_KEPT))[BRIEFS_KEPT] || {}; }
+/** Kept briefs go when they are old, or with the last campaign of their brand. */
+async function sweepBriefs() {
+  const kept = await keptBriefs();
+  const next = pruneBriefs(kept, await db.getAll("profiles"));
+  if (Object.keys(next).length !== Object.keys(kept).length) await chrome.storage.local.set({ [BRIEFS_KEPT]: next });
 }
 
 // Build a derived record from a raw row. `rawText` optional (avoids re-gunzip).
@@ -2195,6 +2247,13 @@ async function pauseForLimit(matched, detail, { manual = false } = {}) {
 function failTurnAndAdvance(plat, leg, reason, retryDelayMs = 0, trace = "", extraCtx = null) {
   if (!leg) return;
   if (isOffline() && loader.running && !(extraCtx && extraCtx.guard)) { pauseForOffline(); return; }
+  // The brief's temporary chat got no reply (it can open on a notice): once in an ordinary chat.
+  if (loader.running && loader.options && loader.options.brief && plat === "chatgpt" && !leg.plainChat) {
+    leg.plainChat = true;
+    leg.turnRetries = 0;
+    retryTurn(plat, leg, "no reply in a temporary chat");
+    return;
+  }
   loader.errors++;
   leg.failed = (leg.failed || 0) + 1;
   leg.outcomes = leg.outcomes || [];
@@ -2626,6 +2685,8 @@ async function notifyRateLimited(detail) {
 }
 
 async function notifyRunComplete() {
+  // The brief is watched in its own dialog; it isn't a run to announce.
+  if (loader.options && loader.options.brief) { await clearBriefRun(loader.runId).catch((e) => logErr("brief:clear", e)); return; }
   const total = loader.total;
   const done = loader.done;
   const errors = loader.errors;
@@ -2930,7 +2991,9 @@ async function loaderRunLeg(plat, leg) {
   // new conversation within ~1 s (stress run, 23 Nov 2026: 187 of 549
   // questions). Now only the content script sends it, once.
   const qKey = plat === "gemini" ? "lcfcq" : "q";
-  const base = engineBaseUrl(plat);
+  // The brief asks ChatGPT in a temporary chat: it stays out of the account's
+  // history and memory, which would colour the campaign's own answers.
+  const base = engineBaseUrl(plat) + (loader.options.brief && plat === "chatgpt" && !leg.plainChat ? "?temporary-chat=true" : "");
   const url = `${base}${base.includes("?") ? "&" : "?"}${qKey}=${q}&lcfc=1&lcfctok=${leg.token}${search}`;
   if (plat === "aimode" || plat === "aio") leg.sentTimes = [...(leg.sentTimes || []).filter((t) => Date.now() - t < 3600000), Date.now()];
 
@@ -3232,6 +3295,7 @@ async function loaderStartClaimed(prompts, options) {
   // and nothing linked them, so the campaign diagnostics export (which looks
   // runs up by the campaign's id) could never find a single log entry.
   loader.runId = (options && options.geo && options.geo.runId) || crypto.randomUUID();
+  if (typeof loader.options.onRunId === "function") { const tell = loader.options.onRunId; delete loader.options.onRunId; await tell(loader.runId); }
   loader.startedAt = Date.now();
   loader.pausedMs = 0;
   loader.pausedAt = null;
@@ -4049,7 +4113,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             const found = legForTab(tabId);
             if (found) {
               const { leg } = found;
-              meta = { projectId: loader.options.projectId || null, runId: loader.runId };
+              meta = { projectId: loader.options.projectId || null, runId: loader.runId, brief: !!loader.options.brief };
               // An answer that arrives but can't be read still ends in a
               // timeout — this lets that timeout say so (see describeTimeout).
               const turnToken = leg.token;
@@ -4094,6 +4158,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           else if (res && res.record) noteCapture(capEngine, { kind: "stored", captureId: res.captureId });
           if (res && res.captureId) {
             loaderOnCapture(tabId, res.record, (msg.payload || {}).end);
+            if (res.brief) { sendResponse({ ok: true, captureId: null, skipped: null }); break; }
             // Notify the popup if it's open. Use a callback so a missing receiver
             // doesn't surface as an unhandled promise rejection.
             try {
@@ -4295,6 +4360,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               await db.delete("profiles", p.id);
             }
           }
+          sweepBriefs().catch(() => {});
           const profiles = (await db.getAll("profiles")).filter((p) => msg.includeDeleted || !p.deletedAt);
           profiles.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
           sendResponse({ ok: true, profiles });
@@ -4378,15 +4444,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "brand-brief-start": {
           const name = String(msg.brand?.name || "").trim();
           if (!name || !String(msg.brand?.url || "").trim()) { sendResponse({ ok: false, error: "Add the brand and its website first." }); break; }
-          const res = await loaderStart([briefPrompt(msg.brand)], { platforms: msg.engines || [], skipAuthCheck: !!msg.skipAuthCheck, brief: true });
-          sendResponse(res && res.ok ? { ok: true, runId: res.runId, prompt: briefPrompt(msg.brand) } : res);
+          const prompt = briefPrompt({ ...msg.brand, rivals: msg.rivals });
+          const res = await loaderStart([prompt], { platforms: msg.engines || [], skipAuthCheck: !!msg.skipAuthCheck, brief: true, onRunId: (runId) => chrome.storage.session.set({ [BRIEF_KEY]: { runId, replies: {}, ids: [] } }) });
+          sendResponse(res && res.ok ? { ok: true, runId: res.runId, prompt } : res);
           break;
         }
         case "brand-brief-status": {
-          const recs = (await db.getAll("derived")).filter((r) => r.runId && r.runId === msg.runId);
+          await briefChain;
+          const st = (await chrome.storage.session.get(BRIEF_KEY))[BRIEF_KEY] || {};
           const running = !!loader.running && loader.runId === msg.runId;
-          const replies = recs.map((r) => ({ engine: r.platform, data: parseBriefReply(r.answerText), chars: r.answerChars || 0, captureId: r.captureId }));
-          sendResponse({ ok: true, running, replies, errors: running ? 0 : (loader.runId === msg.runId ? loader.errors || 0 : 0) });
+          sendResponse({ ok: true, running, replies: st.runId === msg.runId ? Object.values(st.replies || {}) : [], errors: running ? 0 : (loader.runId === msg.runId ? loader.errors || 0 : 0) });
+          break;
+        }
+        // A brief kept from an earlier campaign for the same brand, if fresh.
+        case "brand-brief-kept":
+          sendResponse({ ok: true, kept: keptBrief(await keptBriefs(), msg.brand) });
+          break;
+        case "brand-brief-keep": {
+          const host = briefHost(msg.brand && msg.brand.url);
+          if (!host) { sendResponse({ ok: false }); break; }
+          const kept = await keptBriefs();
+          kept[host] = { at: Number(msg.at) || Date.now(), name: String(msg.brand.name || ""), site: msg.site ? { names: msg.site.names || [] } : null, replies: msg.replies || [], picks: msg.picks || {} };
+          await chrome.storage.local.set({ [BRIEFS_KEPT]: kept });
+          await chrome.storage.session.remove(BRIEF_KEY).catch(() => {});
+          sendResponse({ ok: true });
           break;
         }
         case "geo-brand-exclude": {
@@ -4431,6 +4512,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const prompts = await db.getAll("trackedPrompts");
           for (const p of prompts) if (p.profileId === msg.id) await db.delete("trackedPrompts", p.id);
           await db.delete("profiles", msg.id);
+          await sweepBriefs().catch(() => {});
           sendResponse({ ok: true });
           break;
         }
@@ -5306,6 +5388,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           // the user just clicked Stop, they're already right there.
           await syncGeoRun("stopped");
           await persistLoaderState();
+          if (loader.options && loader.options.brief) await clearBriefRun(loader.runId).catch((e) => logErr("brief:clear", e));
           sendResponse({ ok: true, ...loaderStatus() });
           startNextQueued();
           break;
@@ -5643,7 +5726,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await db.clear("interactions").catch(() => {});
           await db.clear("ai").catch(() => {});
           await db.clear("aiQueue").catch(() => {});
-          await chrome.storage.session.remove([NETLOG_KEY, PROBE_KEY]).catch(() => {});
+          await chrome.storage.session.remove([NETLOG_KEY, PROBE_KEY, BRIEF_KEY]).catch(() => {});
+          await chrome.storage.local.remove(BRIEFS_KEPT).catch(() => {});
           sendResponse({ ok: true });
           break;
         case "stats": {

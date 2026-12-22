@@ -27,14 +27,14 @@ export const rejectKey = (brand, name) => `${glue(brand)}|${glue(name)}`;
 
 function tracked(profile) {
   const out = [];
-  if (profile?.brand?.name) out.push({ name: profile.brand.name, aliases: profile.brand.aliases || [], isOwn: true });
+  if (profile?.brand?.name) out.push({ name: profile.brand.name, aliases: profile.brand.aliases || [], not: profile.brand.not, isOwn: true });
   for (const c of profile?.competitors || []) if (c && c.name) out.push({ name: c.name, aliases: c.aliases || [] });
   return out;
 }
 
 const exactly = (cand, b) => brandNames(b).some((n) => glue(n) === glue(cand));
 
-function related(cand, b, names = brandNames(b)) {
+export function related(cand, b, names = brandNames(b)) {
   const fc = firstWord(cand);
   const gc = glue(cand);
   for (const n of names) {
@@ -59,6 +59,8 @@ export function nameSuggestions(records, profile, { limit = 6, min = 2 } = {}) {
   if (!brands.length) return [];
   const rejected = new Set(profile.namesRejected || []);
   const trackedNames = brands.map((b) => b.name);
+  // Settled already: its product lines, and other companies with a similar name.
+  const settled = new Set([...((profile.brand && profile.brand.lines) || []), ...((profile.brand && profile.brand.not) || [])].map(glue));
   // Every spelling the detector found, and the leading word of product cards.
   const spelled = new Map(); // glue -> as written
   // The first spelling seen, unless it shouts: "The Fig Co" over "THE FIG CO".
@@ -83,7 +85,7 @@ export function nameSuggestions(records, profile, { limit = 6, min = 2 } = {}) {
     const cands = [];
     const names = brandNames(b);
     for (const name of spelled.values()) {
-      if (glue(name).length < 3 || namesBrand(name, b)) continue;
+      if (glue(name).length < 3 || settled.has(glue(name)) || namesBrand(name, b)) continue;
       if (rejected.has(rejectKey(b.name, name))) continue;
       if (brands.some((o) => o !== b && namesBrand(name, o))) continue;
       if (!related(name, b, names)) continue;
