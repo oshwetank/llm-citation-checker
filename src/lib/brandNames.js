@@ -32,8 +32,20 @@ const glue = (s) => normName(s).replace(/\s+/g, "");
 const toks = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/[’‘]/g, "'").split(/[^\p{L}\p{N}\p{M}&+']+/u).map((t) => t.replace(/^'+|'+$/g, "")).filter(Boolean);
 
 /** The names a brand is written as: typed name, aliases, and the derived forms above. */
+const NAMES = new Map();
 export function brandNames(b) {
   const base = typeof b === "string" ? [b] : [b && b.name, ...((b && Array.isArray(b.aliases)) ? b.aliases : [])];
+  // Asked for thousands of times per board; worked out once per name list.
+  const memo = base.join("\u0001");
+  const hit = NAMES.get(memo);
+  if (hit) return hit;
+  const out = namesOf(base);
+  if (NAMES.size > 5000) NAMES.clear();
+  NAMES.set(memo, out);
+  return out;
+}
+
+function namesOf(base) {
   const out = [];
   const seen = new Set();
   const add = (n) => {

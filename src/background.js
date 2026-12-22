@@ -68,6 +68,8 @@ import {
   effectiveTrackedBrands, headToHead, brandSourceDomains, availableEngines,
   hasSignal, turnAnswered, usageLimitOf, countCompletedForRun, countCompletedForLeg, isPrunableCapture, isOwnSearch, OWN_SEARCH_MAX, retentionVictims,
 } from "./lib/geo.js";
+import { nameSuggestions, setBrandName } from "./lib/nameSuggest.js";
+import { briefPrompt, parseBriefReply } from "./lib/brandBrief.js";
 export { hasSignal };
 
 // Loose match for duplicate-prompt detection: trim, lowercase, collapse
@@ -4333,6 +4335,46 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: true, profile: cur, added });
           break;
         }
+        // Another name for a tracked brand (1.4.0, lib/nameSuggest.js): added,
+        // removed, or a suggestion turned down. Allowed on a locked campaign,
+        // logged in its changes; every run is counted again with it.
+        // The same suggestions for the Dashboard, over every finished run's answers.
+        case "geo-name-suggestions": {
+          const profile = await db.get("profiles", msg.profileId);
+          if (!profile) { sendResponse({ ok: false, error: "Campaign not found." }); break; }
+          const runs = (await db.getAll("geoRuns")).filter((r) => r.profileId === msg.profileId);
+          const live = new Set(runs.filter((r) => r.status === "running").map((r) => r.id));
+          const recs = selectTracked(await db.getAll("derived"), { profileId: msg.profileId }).filter((x) => !(x.geo && live.has(x.geo.runId)));
+          sendResponse({ ok: true, suggestions: nameSuggestions(recs, profile) });
+          break;
+        }
+        case "geo-brand-name": {
+          const profile = await db.get("profiles", msg.profileId);
+          if (!profile) { sendResponse({ ok: false, error: "Campaign not found." }); break; }
+          const r = setBrandName(profile, msg.brand, msg.name, { remove: !!msg.remove, reject: !!msg.reject });
+          if (r.error) { sendResponse({ ok: false, error: r.error }); break; }
+          const saved = makeProfile(r.profile);
+          await db.put("profiles", saved);
+          sendResponse({ ok: true, profile: saved, changed: !!r.change || !!msg.reject });
+          break;
+        }
+        // The brand brief (1.4.0, lib/brandBrief.js): one structured question
+        // asked in each engine picked, as an ordinary run of one prompt. The
+        // panel reads the replies with brand-brief-status.
+        case "brand-brief-start": {
+          const name = String(msg.brand?.name || "").trim();
+          if (!name || !String(msg.brand?.url || "").trim()) { sendResponse({ ok: false, error: "Add the brand and its website first." }); break; }
+          const res = await loaderStart([briefPrompt(msg.brand)], { platforms: msg.engines || [], skipAuthCheck: !!msg.skipAuthCheck, brief: true });
+          sendResponse(res && res.ok ? { ok: true, runId: res.runId, prompt: briefPrompt(msg.brand) } : res);
+          break;
+        }
+        case "brand-brief-status": {
+          const recs = (await db.getAll("derived")).filter((r) => r.runId && r.runId === msg.runId);
+          const running = !!loader.running && loader.runId === msg.runId;
+          const replies = recs.map((r) => ({ engine: r.platform, data: parseBriefReply(r.answerText), chars: r.answerChars || 0, captureId: r.captureId }));
+          sendResponse({ ok: true, running, replies, errors: running ? 0 : (loader.runId === msg.runId ? loader.errors || 0 : 0) });
+          break;
+        }
         case "geo-brand-exclude": {
           const profile = await db.get("profiles", msg.profileId);
           if (!profile) { sendResponse({ ok: false, error: "Campaign not found." }); break; }
@@ -4742,6 +4784,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             // Named in the answers and not on the list (0.77.0): offered to
             // add even once the campaign has competitors of its own.
             suggested: autoCompetitorsFrom(recs, profile).map((b) => ({ name: b.name, responses: b.responses })),
+            // Other names for tracked brands, found in these answers (1.4.0).
+            nameSuggestions: nameSuggestions(recs, profile),
             changes: profile.changes || [],
             tags: [...new Set(prompts.flatMap((p) => p.tags || []))],
             answers: recs.length,

@@ -1489,5 +1489,7 @@
  "asking…": "पूछ रहा है…",
  "being asked": "अभी पूछा जा रहा है",
  "no answer": "कोई जवाब नहीं",
- "No tag": "बिना टैग"
+ "No tag": "बिना टैग",
+ "Other names for {brand}": "{brand} के अन्य नाम",
+ "Add another name for {brand}": "{brand} के लिए दूसरा नाम जोड़ें"
 }

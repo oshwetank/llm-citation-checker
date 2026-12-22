@@ -7823,3 +7823,53 @@ h1 .beta-tag, h2 .beta-tag { font-size: 10.5px; height: 18px; position: relative
 .ask-chat .ask-foot .btn.sm { font-size: 12px; padding: 3px 10px; background: transparent; color: var(--fg-secondary); border: 1px solid transparent; }
 .ask-chat .ask-foot .btn.sm:hover, .ask-chat .ask-foot .btn.sm:focus-visible { border-color: var(--border); color: var(--fg-primary); }
 .ask-chat .ask-foot .ho-menu { inset-block-start: auto; inset-block-end: calc(100% + 4px); }
+
+/* ---- 1.4.0: brand brief, other names, name suggestions ---- */
+.cs-brief { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.cs-brief-btn { display: inline-flex; align-items: center; gap: 6px; }
+.cs-names > summary { cursor: pointer; list-style-position: inside; }
+.cs-names-list { display: grid; gap: 10px; margin-top: 8px; }
+.cs-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.cs-name-brand { flex: 0 0 auto; min-width: 7em; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--fg-primary); }
+.cs-name-brand.is-own::after { content: " · you"; font-weight: 400; color: var(--fg-muted); }
+.cs-name-chips { display: contents; margin: 0; padding: 0; list-style: none; }
+.cs-name-chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 2px 0 9px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; max-width: 100%; }
+.cs-name-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-readonly .cs-name-chip { padding-inline-end: 9px; }
+.cs-name-input { flex: 1 1 9em; min-width: 8em; height: 28px; font-size: 13px; }
+
+.bb { width: min(620px, 94vw); }
+.bb-body { display: grid; gap: 12px; max-height: min(70dvh, 640px); overflow: auto; }
+.bb-lede { margin: 0; font-size: 14px; line-height: 1.5; }
+.bb-plan, .bb-steps { margin: 0; padding-inline-start: 1.3em; display: grid; gap: 8px; font-size: 13px; line-height: 1.45; }
+.bb-label { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+.bb-engines { display: flex; flex-wrap: wrap; gap: 6px; }
+.bb-eng { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.bb-eng[aria-pressed="true"] { border-color: var(--accent, currentColor); box-shadow: inset 0 0 0 1px var(--accent, currentColor); font-weight: 600; }
+.bb-eng img, .bb-eng svg { width: 16px; height: 16px; }
+.bb-step.is-busy b::after { content: ""; }
+.bb-step.is-done b { color: var(--fg-primary); }
+.bb-step.is-off { color: var(--fg-muted); }
+.bb-sec h4 { margin: 0 0 2px; font-size: 13px; }
+.bb-sec > p { margin: 0 0 6px; }
+.bb-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.bb-item { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; }
+.bb-item input { margin-top: 3px; flex: 0 0 auto; }
+.bb-item label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; cursor: pointer; font-size: 13px; }
+.bb-name { font-weight: 600; overflow-wrap: anywhere; }
+.bb-cat { margin-top: 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-muted); }
+.bb-src { padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; color: var(--fg-muted); }
+.bb-src.is-site { border-style: dashed; }
+.bb-site { font-size: 11px; overflow-wrap: anywhere; }
+.bb-site.is-ok { color: var(--success, #1a7f37); }
+.bb-site.is-bad { color: var(--danger, #b42318); }
+.bb-warn { font-size: 11px; color: var(--fg-muted); font-style: italic; }
+.bb-lines { margin: 0; font-size: 13px; line-height: 1.5; }
+
+.cb-names { display: grid; gap: 8px; }
+.cb-names-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cb-name-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+.cb-name-sugg:first-child { border-top: 0; padding-top: 0; }
+.cb-name-q { flex: 1 1 16em; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.cb-name-act { display: inline-flex; gap: 6px; margin-inline-start: auto; }
+.cs-names-note { margin: 6px 0 0; font-size: 12px; line-height: 1.45; }

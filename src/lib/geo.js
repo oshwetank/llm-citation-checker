@@ -118,12 +118,18 @@ const aliasesOf = (b) => {
   return a.length ? { aliases: a } : {};
 };
 
+// Its product lines, from the brand brief (1.4.0): shown, never counted as names.
+const linesOf = (b) => {
+  const a = b && Array.isArray(b.lines) ? [...new Set(b.lines.map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 20) : [];
+  return a.length ? { lines: a } : {};
+};
+
 export function makeProfile(base = {}) {
   return {
     id: base.id || (globalThis.crypto?.randomUUID?.() ?? String(Date.now() + Math.random())),
     name: base.name || "Untitled profile",
     // 1.4.0: other names the brand is written as (aliases), kept only when set.
-    brand: { name: base.brand?.name || "", url: base.brand?.url || "", ...aliasesOf(base.brand) },
+    brand: { name: base.brand?.name || "", url: base.brand?.url || "", ...aliasesOf(base.brand), ...linesOf(base.brand) },
     competitors: Array.isArray(base.competitors)
       ? base.competitors.filter((c) => c && c.name).map((c) => ({ name: c.name, url: c.url || "", ...aliasesOf(c) }))
       : [],
@@ -158,6 +164,9 @@ export function makeProfile(base = {}) {
     // unlocking it; this is how the board marks where numbers stop being
     // directly comparable.
     changes: Array.isArray(base.changes) ? base.changes.filter((c) => c && c.kind).slice(-MAX_CHANGES) : [],
+    // Names the board offered for a brand and the user turned down (1.4.0,
+    // lib/nameSuggest.js): "brandkey|namekey", so they aren't offered again.
+    ...(Array.isArray(base.namesRejected) && base.namesRejected.length ? { namesRejected: [...new Set(base.namesRejected.map(String))].slice(-200) } : {}),
   };
 }
 
@@ -189,6 +198,15 @@ export function profileChanges(before, after, at = Date.now()) {
   if (e1 !== e2) out.push({ at, kind: "engines", detail: `${(before.engines || []).join(", ")} → ${(after.engines || []).join(", ")}` });
   const m = (p) => JSON.stringify(p.measure || null);
   if (m(before) !== m(after)) out.push({ at, kind: "measure" });
+  // Other names (1.4.0): they change what is counted, so they are logged too.
+  const nameSet = (b) => new Map(((b && b.aliases) || []).map((a) => [normName(a), a]));
+  const pairs = [[before.brand, after.brand], ...(after.competitors || []).map((c) => [(before.competitors || []).find((x) => normName(x.name) === normName(c.name)), c])];
+  for (const [x, y] of pairs) {
+    if (!x || !y) continue;
+    const n1 = nameSet(x), n2 = nameSet(y);
+    for (const [k, a] of n2) if (!n1.has(k)) out.push({ at, kind: "name-added", name: a, brand: y.name });
+    for (const [k, a] of n1) if (!n2.has(k)) out.push({ at, kind: "name-removed", name: a, brand: y.name });
+  }
   const b1 = before.brand || {}, b2 = after.brand || {};
   if ((b1.name || "") !== (b2.name || "") || (b1.url || "") !== (b2.url || "")) out.push({ at, kind: "brand", detail: `${b1.name || ""} (${b1.url || ""}) → ${b2.name || ""} (${b2.url || ""})` });
   return out;
@@ -219,6 +237,8 @@ export function changeText(c) {
     case "engines": return `Engines changed: ${c.detail}`;
     case "measure": return "Changed what the board measures";
     case "brand": return `Brand changed: ${c.detail}`;
+    case "name-added": return `Counted ${c.name} as ${c.brand}`;
+    case "name-removed": return `Stopped counting ${c.name} as ${c.brand}`;
     case "prompts-added": return `Added ${c.count} prompt${c.count === 1 ? "" : "s"}`;
     case "prompt-removed": return `Removed a prompt: "${c.name}"`;
     case "prompt-edited": return `Edited a prompt: "${c.name}"`;
