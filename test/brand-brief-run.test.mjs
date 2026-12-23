@@ -123,11 +123,11 @@ try {
 
   console.log("\nKept, then deleted");
   const saved = await ask({ type: "geo-profile-save", profile: { name: "Fig", brand } });
-  await ask({ type: "brand-brief-keep", brand, at: Date.now() - 3 * 86400000, site: null, replies: a.st.replies, picks: {} });
+  await ask({ type: "brand-brief-keep", brand, at: Date.now(), site: null, replies: a.st.replies, picks: {} });
   check("the brand's next campaign can start from it", !!(await ask({ type: "brand-brief-kept", brand })).kept);
   check("another brand can't", !(await ask({ type: "brand-brief-kept", brand: { name: "Alder", url: "alder.example" } })).kept);
   await ask({ type: "geo-profile-delete", id: saved.profile.id });
-  check("it goes with the brand's last campaign", !(await ask({ type: "brand-brief-kept", brand })).kept);
+  check("it goes with the brand's last campaign, even on the day it was asked", !(await ask({ type: "brand-brief-kept", brand })).kept);
 } finally {
   await context.close();
 }

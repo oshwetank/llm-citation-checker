@@ -134,7 +134,7 @@ export function openBrandBrief(deps, { brand, competitors = [], rejected = [], e
     const good = replies.filter((x) => x.data);
     const unread = replies.filter((x) => !x.data).map((x) => engineLabel(x.engine));
     done(s2, good.length ? `${good.length} replied${unread.length ? `; ${unread.join(", ")} didn't reply in the shape asked` : ""}.` : "no usable reply.", !!good.length);
-    show({ at: Date.now(), site, replies: good.map((x) => ({ engine: x.engine, data: x.data })), picks: {} });
+    show({ at: Date.now(), site, replies: good.map((x) => ({ engine: x.engine, data: x.data })), picks: {}, silent: [...picked].filter((e) => !good.some((x) => x.engine === e)) });
   };
 
   /* ---- the review ---- */
@@ -155,6 +155,7 @@ export function openBrandBrief(deps, { brand, competitors = [], rejected = [], e
       again.onclick = intro;
       body.append(el("p", { className: "muted small" }, `Found on ${new Date(facts.at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `, again));
     }
+    if ((facts.silent || []).length) body.append(el("p", { className: "muted small", id: "bbSilent" }, `${facts.silent.map(engineLabel).join(" and ")} gave no usable reply. Check that you're signed in there.`));
     if (brief.mistaken.length) body.append(el("p", { className: "muted small" }, `${brief.mistaken.map(engineLabel).join(" and ")} described another company, so that reply isn't used.`));
     if (!brief.names.length && !brief.rivals.length && !brief.lines.length && !brief.lookalikes.length) {
       body.append(el("p", {}, "Nothing usable came back. You can still add names and competitors in the form, and the board suggests names after a run."));

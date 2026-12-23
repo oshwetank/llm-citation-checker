@@ -91,6 +91,18 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-23 · no version (not in a zip) · agent session (the brand brief on live engines)
+- Asked: the owner told the agent to test it itself: the store package, installed in Chrome (Chrome for Testing, fresh profiles, a real window), driven through the screens on live sites with two well-known retail brands. Signed out, as there are no accounts here.
+- **Works live:** Chrome's prompt for one site; the site's own names; Gemini's reply in the shape asked (20 to 30 s, 4 of 4 times); "Check rivals' sites" (7 of 8 read); the brief into the form; one question run, its answer captured, and the brand's 4 mentions counted, 2 of them under the short name the brief had found; nothing of the brief left in the store; a second campaign opens at the review.
+- **Signed out, two engines don't answer:** Grok asks for an account after the question, ChatGPT's temporary chat is a login page. The review didn't say so; now "… gave no usable reply. Check that you're signed in there."
+- **Found by it and fixed**, each with a test:
+  - short names in capitals ("NVT", "Q&K") were left out as ambiguous or "an ordinary word". `isInitials` (`brandNames.js`): as another name they match in capitals only, so they can be trusted; everyday ones (AI, TV, UK) stay out. Initials are compared with the full name the engines give;
+  - an engine's note in brackets ("Alder region (north coast)") was taken as part of a name;
+  - half of an "X & Y" name counted as a brand and was offered as its rival: `halfOf` in `brandVerdict.js` (never written alone, the other half no brand there), and `autoCompetitorsFrom` for older answers;
+  - a brief asked the same day stayed after its last campaign was deleted for good (`pruneBriefs`' day of grace). The old test used a brief three days old.
+- Tests: 155 unit files pass; `brand-brief-ui` and `brand-brief-run` pass. Browser suite: see the PR's CI.
+- Not tested: signed-in engines, so ChatGPT's temporary chat on a real account is still unconfirmed, and look-alikes (two engines must agree; only one answered here). Perplexity refuses this machine (403).
+
 ### 2026-12-23 · no version (not in a zip) · agent session (repository public; notes only)
 - Asked: the owner made the repository public. GitHub had stopped starting Actions jobs because of the account's billing; after the change they run again. All five jobs pass on `c923262` (browser tests 45 min), including the two that had failed on `3b729ff`.
 - This file: says public, and no longer names a real campaign (0.62.2 to 0.69.0 notes).

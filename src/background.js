@@ -805,9 +805,9 @@ async function clearBriefRun(runId) {
 }
 async function keptBriefs() { return (await chrome.storage.local.get(BRIEFS_KEPT))[BRIEFS_KEPT] || {}; }
 /** Kept briefs go when they are old, or with the last campaign of their brand. */
-async function sweepBriefs() {
+async function sweepBriefs(gone = null) {
   const kept = await keptBriefs();
-  const next = pruneBriefs(kept, await db.getAll("profiles"));
+  const next = pruneBriefs(kept, await db.getAll("profiles"), Date.now(), gone);
   if (Object.keys(next).length !== Object.keys(kept).length) await chrome.storage.local.set({ [BRIEFS_KEPT]: next });
 }
 
@@ -4515,8 +4515,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           // real captured data the user may still want.
           const prompts = await db.getAll("trackedPrompts");
           for (const p of prompts) if (p.profileId === msg.id) await db.delete("trackedPrompts", p.id);
+          const gone = await db.get("profiles", msg.id);
           await db.delete("profiles", msg.id);
-          await sweepBriefs().catch(() => {});
+          await sweepBriefs(gone && gone.brand).catch(() => {});
           sendResponse({ ok: true });
           break;
         }

@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { briefPrompt, isBriefPrompt, parseBriefReply, siteFacts, siteNames, mergeBrief, hostOf, isAmbiguous, sameSite, keptBrief, pruneBriefs, KEEP_DAYS } from "../src/lib/brandBrief.js";
 import { nameSuggestions, setBrandName, rejectKey } from "../src/lib/nameSuggest.js";
+import { sortedNames } from "../src/lib/brandVerdict.js";
 import { namesBrand, cardOfBrand } from "../src/lib/brandNames.js";
 import { makeProfile, profileChanges, changeText, brandPresence, trackedBrandsOf, autoCompetitorsFrom } from "../src/lib/geo.js";
 
@@ -132,6 +133,33 @@ for (const c of CASES) {
   check("and the last choices are remembered", !pick.names[0].on);
 }
 
+console.log("\nshort names in capitals (a live reply, 23 Dec 2026)");
+{
+  const b = { name: "northvalley", url: "thenorthvalley.com" };
+  const r = mergeBrief({ brand: { name: "Alder", url: "alder.com" }, competitors: [b], replies: both({ categories: [{ category: "x", competitors: [comp("The North Valley", "thenorthvalley.com", ["TNV", "North Valley"]), comp("KEI Co-op", "kei.com", ["KEI"]), comp("Acme Industries", "acme.com", ["AI", "Ac"])] }] }, {}) });
+  check("a rival's initials are ticked, by the full name the engine gives", r.names.some((n) => n.name === "TNV" && n.on), JSON.stringify(r.names));
+  check("a rival known by its capitals keeps them", r.rivals.find((x) => x.name === "KEI Co-op").aliases.join() === "KEI", JSON.stringify(r.rivals));
+  check("everyday initials are nobody's name", !r.rivals.find((x) => x.name === "Acme Industries").aliases.length);
+  const qk = mergeBrief({ brand: { name: "Quill & Kestrel", url: "quillandkestrel.com" }, site: { names: ["Q&K"] }, replies: both({ otherNames: ["Q&K"] }, {}) });
+  check("initials joined by & are not an ordinary word", qk.names.length === 1 && qk.names[0].on, JSON.stringify(qk.names));
+  const k = { name: "KEI Co-op", aliases: ["KEI", "Q&K"] };
+  check("they count in capitals only; its other names in any case", namesBrand("Buy it at KEI.", k) && namesBrand("K.E.I. sells it", k) && namesBrand("try Q&K", k) && namesBrand("kei co-op", k) && !namesBrand("a kei car, and Kei", k) && !namesBrand("KEIS", k));
+  check("a short name the user typed as the brand is matched as before", namesBrand("the nvt shop", { name: "NVT" }));
+  check("other names keep every script and mark", namesBrand("ÉMILE et fils", { name: "Émile et Fils", aliases: ["EEF"] }) && namesBrand("O’Neil", { name: "O'neil", aliases: ["ONL"] }) && namesBrand("the green lantern", { name: "thegreenlantern", aliases: ["TGL"] }));
+  const say = parseBriefReply('{"brand":"Alder","notToConfuse":["Alder region (north and south)","Alder (tree)"],"categories":[]}');
+  check("an engine's note in brackets isn't part of a name", say.notToConfuse.join("|") === "Alder region|Alder", say.notToConfuse.join("|"));
+}
+
+console.log("\nhalf of a name is no brand");
+{
+  const rec = (answerText, names) => sortedNames({ answerText, sources: [], brandMentions: names.map((brand) => ({ brand, count: 1, firstIndex: answerText.indexOf(brand) })) }).brandMentions.map((m) => m.brand).join();
+  check("one half, never written alone, is the longer name", rec("For uniforms, **Quill & Kestrel** and **Zento** lead.", ["Quill & Kestrel", "Kestrel", "Zento"]) === "Quill & Kestrel,Zento", rec("For uniforms, **Quill & Kestrel** and **Zento** lead.", ["Quill & Kestrel", "Kestrel", "Zento"]));
+  check("written alone too, it stays", rec("**Quill & Kestrel** is not **Kestrel**, a maker of lamps.", ["Quill & Kestrel", "Kestrel"]).includes(",Kestrel"));
+  check("two brands side by side stay two", /Zento,|,Zento/.test(rec("**Zento & Kovo** phones: Zento & Kovo lead.", ["Zento & Kovo", "Zento", "Kovo"])));
+  const prof = makeProfile({ brand: { name: "Quill & Kestrel", url: "qk.com" }, competitors: [] });
+  check("nor is it offered as the brand's rival", autoCompetitorsFrom([{ brandMentions: [{ brand: "Kestrel", count: 2 }, { brand: "Zento", count: 1 }] }], prof).map((x) => x.name).join() === "Zento");
+}
+
 console.log("\nused in the counts");
 {
   const b = { name: "Northgate", url: "", not: ["Northgate Stadium"] };
@@ -152,6 +180,7 @@ console.log("\nkept, reused, deleted");
   check("the brand's next campaign finds it", keptBrief(kept, { name: "alder", url: "https://www.a.com/in" }, now) === kept["a.com"]);
   check("another brand on that site, or an old one, doesn't", !keptBrief(kept, { name: "Ash", url: "a.com" }, now) && !keptBrief(kept, { name: "Cedar", url: "c.com" }, now));
   check("it goes with the brand's last campaign, or with age; a new one gets a day", Object.keys(pruneBriefs(kept, [{ brand: { url: "www.a.com" } }, { brand: { url: "c.com" } }], now)).join() === "a.com,d.com");
+  check("deleted with its campaign, it goes the same day; another campaign keeps it", !pruneBriefs(kept, [], now, { url: "https://d.com/" })["d.com"] && !!pruneBriefs(kept, [{ brand: { url: "d.com" } }], now, { url: "d.com" })["d.com"]);
 }
 
 console.log("\nwired in");

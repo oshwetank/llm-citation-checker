@@ -115,7 +115,7 @@ try {
         return cb({ ok: true, running: false, replies: [
           { engine: "chatgpt", data: { brand: "Seeded Brand Co", otherNames: ["SB", "Odd Guess"], notToConfuse: [window.__own + " Records"], productLines: ["Body Mists"], categories: cat([{ name: "Rival One", url: "rivalone.com", otherNames: ["R-One Labs"] }, { name: "Rival Two", url: "rivaltwo.com" }]) } },
           { engine: "gemini", data: { brand: "Seeded Brand Co", otherNames: [], notToConfuse: [window.__own + " Records"], productLines: [], categories: cat([{ name: "Rival One", url: "rivalone.com", otherNames: ["R-One Labs"] }]) } },
-        ] });
+        ].slice(0, window.__one ? 1 : 2) });
       }
       return real(m, cb);
     };
@@ -151,6 +151,10 @@ try {
   check("a second look starts at the review without asking", again.asked === null && again.items.some(([n, on]) => n === "Rival Two" && !on) && !again.items.some(([n]) => n === "Rival One"), JSON.stringify(again));
   await page.click("#bbAgain");
   check("and can ask again", await page.isVisible("#bbStart"));
+  await page.evaluate(() => { window.__one = true; });
+  await page.click("#bbStart");
+  await page.waitForSelector("#bbUse", { timeout: 15000 });
+  check("an engine that gave nothing is named", /gave no usable reply/.test(await page.evaluate(() => document.querySelector("#bbSilent")?.textContent || "")));
 
   check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {

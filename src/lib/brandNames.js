@@ -73,6 +73,21 @@ const SEP = "[\\s\\-.]?";
 const JOIN = "(?:\\s*(?:&|\\+|and|n|'n'|’n’)\\s*|[\\s\\-]+)";
 const letter = (c) => (c === "'" ? `${APOS}?` : esc(c));
 
+// Three letters or fewer, written in capitals ("NVT", "Q&K"). As another name
+// for a brand it counts only in capitals, so it never catches a word in lower
+// case. Everyday initials are nobody's name.
+const EVERYDAY = new Set(["AI", "IT", "TV", "PC", "OK", "UV", "US", "UK", "EU", "UN", "USA", "UAE", "CEO", "FAQ", "DIY", "GPS", "SUV", "LED", "SPF", "APP", "API", "PDF", "USB", "THE", "AND", "FOR", "NEW", "TOP"]);
+export const isInitials = (n) => {
+  const s = String(n || "").trim();
+  return /^[\p{Lu}\p{N}&.]{2,6}$/u.test(s) && /\p{Lu}/u.test(s) && glue(s).length >= 2 && glue(s).length <= 3 && !EVERYDAY.has(s.replace(/[.&]/g, ""));
+};
+// One letter in either case, for a pattern that has to tell capitals apart elsewhere.
+const eitherCase = (pat) => pat.replace(/\\.|\[[^\]]*\]|\p{L}/gu, (c) => {
+  if (c.length > 1 && (c[0] === "\\" || c[0] === "[")) return c;
+  const u = c.toUpperCase(), l = c.toLowerCase();
+  return u !== l && [...u].length === 1 && [...l].length === 1 ? `[${l}${u}]` : c;
+});
+
 /** The pattern for one name, without its edges. */
 function namePattern(n) {
   const raw = toks(n);
@@ -98,11 +113,16 @@ const CACHE = new Map();
  */
 export function brandRe(b, flags = "i") {
   const names = brandNames(b);
-  const f = flags.includes("u") ? flags : flags + "u";
-  const key = f + "\u0000" + names.join("\u0001");
+  const typed = glue(typeof b === "string" ? b : b && b.name);
+  const caps = new Set(names.filter((n) => isInitials(n) && glue(n) !== typed));
+  let f = flags.includes("u") ? flags : flags + "u";
+  const mixed = caps.size > 0 && f.includes("i"); // these names in capitals, the rest in any case
+  if (mixed) f = f.replace("i", "");
+  const key = f + (mixed ? "\u0002" : "") + "\u0000" + names.join("\u0001");
   let re = CACHE.get(key);
   if (!re) {
-    const pats = [...new Set(names.map(namePattern).filter(Boolean))].sort((a, c) => c.length - a.length);
+    const pat = (n) => (!mixed ? namePattern(n) : caps.has(n) ? n.replace(/\./g, "").split("").map(esc).join("\\.?") : eitherCase(namePattern(n)));
+    const pats = [...new Set(names.map(pat).filter(Boolean))].sort((a, c) => c.length - a.length);
     re = pats.length ? new RegExp(`(?<![\\p{L}\\p{N}\\p{M}_])(?:${pats.join("|")})(?![\\p{L}\\p{N}\\p{M}_])`, f) : /(?!)/u;
     if (CACHE.size > 5000) CACHE.clear();
     CACHE.set(key, re);

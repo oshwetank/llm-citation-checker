@@ -214,6 +214,25 @@ export function brandVerdict(name, { text = "", evidence = null, tracked = [], p
 }
 
 /**
+ * Half of one brand's name read as a brand of its own: "Kestrel" out of "Quill
+ * & Kestrel" (a live run, 23 Dec 2026: it was offered as that brand's rival).
+ * Only when the answer never writes it on its own, and the other half is no
+ * brand there either: in "Zento & Kovo" both are, and both stay.
+ */
+function halfOf(m, brands, text) {
+  const nm = squeeze(m.brand);
+  for (const b of brands) {
+    if (b === m || !/\s&\s/.test(b.brand) || !(b.count > 0)) continue;
+    const sides = b.brand.split(/\s&\s/).map(squeeze);
+    if (sides.length !== 2 || sides[0] === sides[1] || !sides.includes(nm)) continue;
+    const rest = sides[0] === nm ? sides[1] : sides[0];
+    if (brands.some((x) => x !== b && squeeze(x.brand) === rest)) continue;
+    if (!wordRe(m.brand, "iu").test(text.replace(wordRe(b.brand, "giu"), " "))) return b.brand;
+  }
+  return "";
+}
+
+/**
  * An answer's names sorted: brandMentions keeps brands only; shops, sources
  * and what was no name go to otherNames with the reason. Runs once per record
  * (namesChecked), and again when the tracked names change what it would say.
@@ -236,7 +255,11 @@ export function sortNames(rec, tracked = []) {
     if (v.type === "brand") brands.push(m);
     else other.push({ name: m.brand, type: v.type, why: v.why, count: m.count, ...(v.of ? { of: v.of } : {}), mention: m });
   }
-  rec.brandMentions = brands;
+  rec.brandMentions = brands.filter((m) => {
+    const of = m.count > 0 && m.relation !== "own" && m.relation !== "competitor" ? halfOf(m, brands, text) : "";
+    if (of) other.push({ name: m.brand, type: "variant", why: "half of a longer name", count: m.count, of, mention: m });
+    return !of;
+  });
   withTracked(rec, tracked);
   rec.otherNames = other;
   rec.namesChecked = NAMES_VERSION;

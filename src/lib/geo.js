@@ -618,7 +618,9 @@ export function autoCompetitorsFrom(records, profile, limit = 8) {
   for (const [key, name] of configured) { spelling.set(key, name); roots.add(key); }
   // 1.4.0: a tracked brand's other names and its product lines are not rivals.
   const ours = trackedBrandsOf(profile);
-  for (const n of [...ours.flatMap((b) => b.aliases || []), ...((profile && profile.brand && profile.brand.lines) || [])]) {
+  // Nor is half of one ("Kestrel" of "Quill & Kestrel"), in answers read before halves were told apart.
+  const halves = ours.flatMap((b) => (/\s(?:&|and)\s/i.test(b.name) ? b.name.split(/\s(?:&|and)\s/i) : []));
+  for (const n of [...ours.flatMap((b) => b.aliases || []), ...halves, ...((profile && profile.brand && profile.brand.lines) || [])]) {
     const k = normName(n);
     if (k && !spelling.has(k)) { spelling.set(k, n); roots.add(k); }
   }

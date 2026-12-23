@@ -23,7 +23,7 @@
  * Pure functions only: the panel fetches the sites, the worker asks the
  * engines; both hand the text here.
  */
-import { brandNames, isBrandName, namesBrand } from "./brandNames.js";
+import { isInitials, brandNames, isBrandName, namesBrand } from "./brandNames.js";
 import { related, rejectKey } from "./nameSuggest.js";
 import { allCommon } from "./brandVerdict.js";
 
@@ -65,7 +65,8 @@ export function briefPrompt({ name, url, rivals = [] } = {}) {
 }
 
 const clean = (v) => {
-  const s = String(v ?? "").replace(/\s+/g, " ").trim();
+  // An engine's note in brackets ("Alder region (north coast)") is no part of the name.
+  const s = String(v ?? "").replace(/\s+/g, " ").trim().replace(/(\S) ?\([^()]*\)$/, "$1").trim();
   if (!s || s.length > MAX || /https?:|www\./i.test(s) || !/[\p{L}\p{N}]/u.test(s)) return "";
   return s;
 };
@@ -178,7 +179,7 @@ function formOf(n, b) {
   const g = glue(n), label = labelOf(b.url);
   // A piece from the middle or the end ("Orchard" of figorchard.in) is no proof.
   if (label.length >= 4 && (g.includes(label) || (label.startsWith(g) && g.length >= label.length * 0.6))) return true;
-  return g.length >= 4 && brandNames(b).some((x) => normName(x).split(" ").map((w) => w[0]).join("") === g);
+  return (g.length >= 4 || isInitials(n)) && brandNames(b).some((x) => normName(x).split(" ").map((w) => w[0]).join("") === g);
 }
 
 /**
@@ -189,8 +190,8 @@ function formOf(n, b) {
  */
 function doubt(name, b, sources, taken) {
   if (taken) return "also another brand's name";
-  if (isAmbiguous(name)) return "short: matches ordinary words";
-  if (!/\s/.test(name) && allCommon(name)) return "an ordinary word";
+  if (isAmbiguous(name) && !isInitials(name)) return "short: matches ordinary words";
+  if (!/\s/.test(name) && !isInitials(name) && allCommon(name)) return "an ordinary word";
   if (sources.includes("site") || sources.length >= 2 || formOf(name, b)) return "";
   return "only one engine says so";
 }
@@ -274,6 +275,8 @@ export function mergeBrief({ brand = {}, competitors = [], site = null, replies 
 
   const namesFor = (b) => {
     const out = [];
+    // Its initials are those of the full name the engines give ("The Salt Co" for "saltco").
+    const full = { ...b, aliases: [...(b.aliases || []), ...[...(found.get(b) || new Map()).values()].map((e) => e.name).filter((n) => namesBrand(n, b))] };
     const list = [...(found.get(b) || new Map()).entries()]
       // A product line is not another name for the brand, nor is what its names already find.
       .filter(([k, e]) => !lines.has(k) && !alike.has(k) && !namesBrand(e.name, b))
@@ -281,7 +284,7 @@ export function mergeBrief({ brand = {}, competitors = [], site = null, replies 
     for (const [, e] of list) {
       if (out.some((o) => !o.why && namesBrand(e.name, o.name))) continue; // "X" already finds "X SkinJoy"
       const id = rejectKey(b.name, e.name);
-      const why = no.has(id) ? "you turned it down" : doubt(e.name, b, e.sources, owners.get(key(e.name)).size > 1);
+      const why = no.has(id) ? "you turned it down" : doubt(e.name, full, e.sources, owners.get(key(e.name)).size > 1);
       out.push({ key: id, name: e.name, brand: b.name, isOwn: b === own, sources: e.sources, why, on: id in picks && !no.has(id) ? !!picks[id] : !why });
     }
     return out.sort((x, y) => !!x.why - !!y.why); // what it stands behind first
@@ -317,9 +320,11 @@ export function keptBrief(kept, brand, now = Date.now()) {
 /**
  * The kept briefs without those past their time, and those no campaign
  * (trash included) uses any more. A new one gets a day, as its campaign may
- * not be saved yet.
+ * not be saved yet; not one whose campaign was just deleted for good (`gone`,
+ * that brand).
  */
-export function pruneBriefs(kept, profiles, now = Date.now()) {
+export function pruneBriefs(kept, profiles, now = Date.now(), gone = null) {
+  const left = gone ? hostOf(gone.url) : "";
   const used = new Set((profiles || []).map((p) => hostOf(p && p.brand && p.brand.url)).filter(Boolean));
-  return Object.fromEntries(Object.entries(kept || {}).filter(([host, e]) => e && now - e.at < KEEP_DAYS * DAY && (used.has(host) || now - e.at < DAY)));
+  return Object.fromEntries(Object.entries(kept || {}).filter(([host, e]) => e && now - e.at < KEEP_DAYS * DAY && (used.has(host) || (host !== left && now - e.at < DAY))));
 }
