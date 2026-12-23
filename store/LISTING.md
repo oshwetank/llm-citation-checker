@@ -1,16 +1,16 @@
-# Chrome Web Store listing — CitoSkeleton 1.3.0
+# Chrome Web Store listing — CitoSkeleton 1.4.0
 
-Everything the Chrome Web Store developer dashboard asks for, in the order the dashboard asks for it, ready to paste. Checked against `manifest.json`, `_locales/en/messages.json`, `store/PRIVACY.md` and the code on 11 December 2026.
+Everything the Chrome Web Store developer dashboard asks for, in the order the dashboard asks for it, ready to paste. Checked against `manifest.json`, `_locales/en/messages.json`, `store/PRIVACY.md` and the code on 23 December 2026.
 
-- **Upload:** `dist/citoskeleton-1.3.0-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app node scripts/build-store.mjs`. Never a zip of the whole repository.
+- **Upload:** `dist/citoskeleton-1.4.0-chrome.zip`, built with `CITO_API_BASE=https://citoskeleton-api.vercel.app node scripts/build-store.mjs`. Never a zip of the whole repository.
 - **Images:** real screenshots in `store/screenshots/` (1280×800, made-up brands only) and the full-size logo in `store/brand/`. Prompts to make the promo tiles and framed screenshots are in `store/IMAGE-PROMPTS.md`.
-- **Must do before submitting:** put the privacy policy on a public web page (see "Privacy policy URL" below). The GitHub repository is private, so a GitHub link to `store/PRIVACY.md` will not open for reviewers.
+- **Must do before submitting:** bring the public privacy page up to date with `store/PRIVACY.md` (see "Privacy policy URL" below).
 
 ---
 
 ## 1. Package tab
 
-Upload the zip. The dashboard reads the name, version (1.3.0), summary and icons from it.
+Upload the zip. The dashboard reads the name, version (1.4.0), summary and icons from it.
 
 ## 2. Store listing tab
 
@@ -51,6 +51,7 @@ Ask a question on any supported engine as you normally would. Open CitoSkeleton 
 
 TRACK YOUR BRAND WITH CAMPAIGNS
 Set your brand, your competitors, the engines and a list of prompts once. CitoSkeleton asks every prompt on every engine in tabs in your own browser, at a human pace, and builds a dashboard:
+• Brand brief: finds the other names your brand is written as, its product lines and likely competitors, for you to check before the first run
 • Visibility, share of voice and average position, per engine and over time
 • Which sites and pages the engines cite, by platform and by kind of page (reviews, comparisons, best-of lists, forums, video)
 • Head to head with each competitor, and what changed since the last run
@@ -148,7 +149,7 @@ The dashboard shows one box per permission in the manifest. Paste the right-hand
 | `languageModel` | Uses Chrome's built-in on-device AI (Gemini Nano), where the device has it, for the optional Ask features, instead of downloading a model. Nothing is sent to a server. |
 | `favicon` | When the user turns site icons off (Settings → Display), shows site icons on the campaign board from Chrome's own favicon cache instead, with no network request. |
 | Optional `webRequest` | Requested only if the user turns on Debug capture. Records the method, masked path, status and error of ChatGPT's own requests (`chatgpt.com/backend-api/*`) into a local debug log so a capture problem can be diagnosed. Never blocks or changes a request; the log stays on the computer. Off by default. |
-| Optional host access to all sites (`<all_urls>`) | Requested only if the user turns on "Read the cited pages": fetches the text of the pages an AI answer cited, without the user's cookies, to see which brands those pages name. Skips addresses on the user's own computer or network. Off by default. |
+| Optional host access to all sites (`<all_urls>`) | Never requested at install. (1) Brand brief: when the user presses "Build a brand brief", access to that one brand's website is requested, to read its home page for the names the brand uses; if the user then presses "Check rivals' sites", access to those competitors' sites only. (2) "Read the cited pages", off by default: requests access to all sites, to fetch the text of the pages an AI answer cited and see which brands they name; it skips addresses on the user's own computer or network. Both fetch without the user's cookies. |
 | `incognito: "spanning"` | Lets a campaign run signed out in a private window when the user chooses "Run signed out" and allows the extension in incognito. Capture of the user's own Google searches is off in private windows. |
 
 **Host permission justification** (one box covers chatgpt.com, chat.openai.com, gemini.google.com, perplexity.ai, www.perplexity.ai, grok.com, x.com and www.google.com):
@@ -180,7 +181,7 @@ Tick these. Everything except the email address stays on the user's computer; de
 
 ### Privacy policy URL
 
-**Needs doing.** Publish the text of `store/PRIVACY.md` on a public page and paste its address here and in the description. Suggested: https://www.oshwetank.com/tools/citoskeleton/privacy (that page returned 404 on 11 December 2026). The policy's last section says contact details are on the store listing, so the listing must show a working contact (the developer email the dashboard asks you to verify).
+https://www.oshwetank.com/tools/citoskeleton/privacy. **Needs doing for 1.4.0:** the page still carries the 1.2.0 text; it must say what `store/PRIVACY.md` says (site icons, and the brand brief reading websites) before this version is submitted. The policy's last section says contact details are on the store listing, so the listing must show a working contact (the developer email the dashboard asks you to verify).
 
 ## 4. Distribution tab
 
@@ -207,7 +208,7 @@ Paste into the "Test instructions" box:
 
 ## Before you press Submit
 
-1. Build the zip (command at the top) and upload `dist/citoskeleton-1.2.0-chrome.zip`.
-2. Publish the privacy policy page and paste its URL in the Privacy practices tab and in the description.
+1. Build the zip (command at the top) and upload `dist/citoskeleton-1.4.0-chrome.zip`.
+2. Update the public privacy page to the 1.4.0 text, and paste the new `<all_urls>` justification in the Privacy practices tab.
 3. Work through `store/MANUAL-TESTS.md` on a real machine with real accounts.
 4. Make the small promo tile (required) from `store/IMAGE-PROMPTS.md`.

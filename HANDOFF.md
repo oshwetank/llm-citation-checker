@@ -2,9 +2,9 @@
 
 **Read this before changing anything. Update it in the same commit as every change, whoever or whatever makes it** (a person, Claude, Codex, Cursor, Copilot, Gemini or any other tool). `scripts/check-handoff.mjs` fails the CI job "handoff is updated" when a pull request changes files and not this one.
 
-Current version: 1.3.0
+Current version: 1.4.0
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 ## How to update this file
 
@@ -36,8 +36,8 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | | |
 |---|---|
 | Product | Chrome MV3 extension. Records what ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews send the browser, keeps it raw, and works out sources, searches, products, brands. Campaigns ask many prompts on many engines and compare |
-| Version | 1.3.0 (merged into `master` from PR #50 on 22 Dec 2026): the round-3 redesign (run progress as one focus line, prompt-first Dashboard rows, the capture status bar, the popup header, golden-ratio tokens), site icons, the Dashboard summary and the seven polish changes, on top of 1.2.1: Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. New logo from the owner in `icons/` (16, 32, 48, 128). 1.1.9 and earlier: see the change log |
-| Branch | `feat/brand-aliases` (brand names, brand brief, name suggestions; draft PR #51; not in a zip). PR #50 (1.2.1 + 1.3.0) merged into `master` on 22 Dec 2026. Check `git log origin/master` before building |
+| Version | 1.4.0 (zip built 23 Dec 2026, not yet in the store): brand names, brand brief, name suggestions and the data checks of PR #51 (merged into `master` 23 Dec 2026), on top of 1.3.0 (merged into `master` from PR #50 on 22 Dec 2026): the round-3 redesign (run progress as one focus line, prompt-first Dashboard rows, the capture status bar, the popup header, golden-ratio tokens), site icons, the Dashboard summary and the seven polish changes, on top of 1.2.1: Intent layers page, Ask v2 as a chat, launch assets (README, screenshots, tour video, logo proposals), sources checked against each engine's own list (ChatGPT, Gemini, AI Mode), the reader's town and postcode dropped from saved links. New logo from the owner in `icons/` (16, 32, 48, 128). 1.1.9 and earlier: see the change log |
+| Branch | `release/1.4.0` (version, store texts, What's new). PR #51 merged into `master` on 23 Dec 2026. PR #50 (1.2.1 + 1.3.0) merged into `master` on 22 Dec 2026. Check `git log origin/master` before building |
 | PR #42 | Merged into `master` as 1.1.4 (4 Dec 2026) |
 | Tests | 1.3.0 (20 Dec 2026, Linux): all 243 test files in tests.yml pass, after three updated for the four-page popup. 1.2.0 on the owner's PC: 148 of 149 unit (`email-templates`: Windows line endings only) |
 | Browser tests | 84 of 87 pass on 1.2.0 (11 Dec 2026); the three below fail on this machine on master too |
@@ -90,6 +90,15 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-23 · 1.4.0 (zip built) · agent session (release of PR #51's work)
+- Asked: the owner had PR #51 merged once its browser tests passed (they did, all checks green on `d789c8d`), then asked for 1.4.0 and its zip.
+- Version: 1.4.0 in manifest.json, src/lib/build.js, store/PRIVACY.md, store/LISTING.md, README. No change to how the extension works; one line added to What's new (`ABOUT_NEWS`, English only like some before it), because the policy promises changes are noted there.
+- **Privacy policy corrected.** It said no site but the AI engines is ever read; the brand brief reads the brand's home page, and rivals' if asked, each after Chrome's permission. It now says so, with what is asked in the engines and how long findings are kept (90 days). README's privacy lines and the store's `<all_urls>` justification follow. LISTING also lost two stale notes (repository private, a 1.2.0 zip name).
+- Tests: 155 unit files pass, `handoff-check` after this file. Nine browser files on these screens pass here (`about` to `upgrade-capture`); the whole browser suite: the PR's CI.
+- The zip itself, in Chrome: a fresh install made a live brief and a one-question run on Gemini (signed out), reused the brief, and deleted it with its last campaign; 1.4.0 unzipped over 1.3.0 kept the campaign and the stored answer, no page errors.
+- Also corrected, policy and README: "the one thing that leaves your computer" is an email address was too broad (site icons ask Google, briefs and campaigns ask the engines); it now says the one thing that reaches CitoSkeleton's server. Texts only, so the zip is unchanged.
+- Left open: the owner's website has the matching page in a pull request (word for word the same); it must be live before the store submission. A signed-in ChatGPT and Grok brief is still untested; the owner put the laptop test off.
 
 ### 2026-12-23 · no version (not in a zip) · agent session (the brand brief on live engines)
 - Asked: the owner told the agent to test it itself: the store package, installed in Chrome (Chrome for Testing, fresh profiles, a real window), driven through the screens on live sites with two well-known retail brands. Signed out, as there are no accounts here.

@@ -20,6 +20,7 @@ export const ABOUT_STEPS = [
 
 /** What's new — the redesign, newest first. */
 export const ABOUT_NEWS = [
+  { head: "Your brand under every name.", body: "Build a brand brief when you set up a campaign: it finds the other names your brand is written as, its product lines and its competitors, and you choose what to keep. With your permission it reads your brand's website, and your competitors' if you ask; the privacy policy now says so." },
   { head: "Google AI Overviews, named everywhere.", body: "AI Overviews is listed with the other engines across the app. A results page where Google shows no overview is saved as \"no overview\", never as the ads or product carousels on the page." },
   { head: "Ask is in beta.", body: "Ask is still being built, so it carries a Beta mark. Check what matters against your Dashboard and campaigns." },
   { head: "A simpler CitoSkeleton.", body: "A campaign's sections (Overview, Brands, Sources…) are listed down the side of its results, left or right as you pick in Settings; About is four pages, Settings shows three things with the rest folded away and saves as you go, and a short welcome shows what to do first." },
