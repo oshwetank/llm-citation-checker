@@ -80,7 +80,8 @@ export function answerKind(rec) {
   if (noText && !(rec.brandMentions || []).length && !(rec.sources || []).length && !(rec.products || []).length && !(rec.places || []).length) {
     return usageLimitOf(rec) ? { id: "noanswer", label: "No answer · usage limit", limit: true } : { id: "noanswer", label: "No answer" };
   }
-  if (!rec.searched && !(rec.sources || []).length) return { id: "memory", label: "From memory" };
+  // Read off the page only, whether it searched isn't known (1.4.0).
+  if (!rec.searched && !(rec.sources || []).length && !(rec.platformSpecific && rec.platformSpecific.pageCopy)) return { id: "memory", label: "From memory" };
   if ((rec.places || []).length) return { id: "local", label: "Local" };
   if ((rec.products || []).length) return { id: "shopping", label: "Shopping" };
   if ((rec.images || []).length >= 3) return { id: "images", label: "Images" };

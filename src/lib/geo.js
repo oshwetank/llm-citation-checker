@@ -31,8 +31,10 @@
  *                  worse than the honest gap. See SENTIMENT_NOTE.
  */
 import { wordRe } from "./textMatch.js";
+import { brandNames, brandRe, brandKeys, withoutLookalikes, isBrandName } from "./brandNames.js";
 import { couldBeWord, nameHits, namedByData } from "./nameUse.js";
 import { brandsOf } from "./brandVerdict.js";
+import { hasAnswer } from "./answerCheck.js";
 
 export const MAX_PROFILES = 3;
 
@@ -112,13 +114,27 @@ export function domainMatches(sourceDomain, brandDomain) {
 
 /* ---------------- factories ---------------- */
 
+const aliasesOf = (b) => {
+  const a = b && Array.isArray(b.aliases) ? [...new Set(b.aliases.map((x) => String(x || "").trim()).filter(Boolean))] : [];
+  // Other companies and things with a similar name, never counted as it.
+  const no = b && Array.isArray(b.not) ? [...new Set(b.not.map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 12) : [];
+  return { ...(a.length ? { aliases: a } : {}), ...(no.length ? { not: no } : {}) };
+};
+
+// Its product lines, from the brand brief (1.4.0): shown, never counted as names.
+const linesOf = (b) => {
+  const a = b && Array.isArray(b.lines) ? [...new Set(b.lines.map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 20) : [];
+  return a.length ? { lines: a } : {};
+};
+
 export function makeProfile(base = {}) {
   return {
     id: base.id || (globalThis.crypto?.randomUUID?.() ?? String(Date.now() + Math.random())),
     name: base.name || "Untitled profile",
-    brand: { name: base.brand?.name || "", url: base.brand?.url || "" },
+    // 1.4.0: other names the brand is written as (aliases), kept only when set.
+    brand: { name: base.brand?.name || "", url: base.brand?.url || "", ...aliasesOf(base.brand), ...linesOf(base.brand) },
     competitors: Array.isArray(base.competitors)
-      ? base.competitors.filter((c) => c && c.name).map((c) => ({ name: c.name, url: c.url || "" }))
+      ? base.competitors.filter((c) => c && c.name).map((c) => ({ name: c.name, url: c.url || "", ...aliasesOf(c) }))
       : [],
     // Brands the user has said are NOT competitors — publishers, retailers,
     // their own sub-brands, anything the detector legitimately found but that
@@ -151,6 +167,9 @@ export function makeProfile(base = {}) {
     // unlocking it; this is how the board marks where numbers stop being
     // directly comparable.
     changes: Array.isArray(base.changes) ? base.changes.filter((c) => c && c.kind).slice(-MAX_CHANGES) : [],
+    // Names the board offered for a brand and the user turned down (1.4.0,
+    // lib/nameSuggest.js): "brandkey|namekey", so they aren't offered again.
+    ...(Array.isArray(base.namesRejected) && base.namesRejected.length ? { namesRejected: [...new Set(base.namesRejected.map(String))].slice(-200) } : {}),
   };
 }
 
@@ -182,6 +201,15 @@ export function profileChanges(before, after, at = Date.now()) {
   if (e1 !== e2) out.push({ at, kind: "engines", detail: `${(before.engines || []).join(", ")} → ${(after.engines || []).join(", ")}` });
   const m = (p) => JSON.stringify(p.measure || null);
   if (m(before) !== m(after)) out.push({ at, kind: "measure" });
+  // Other names (1.4.0): they change what is counted, so they are logged too.
+  const nameSet = (b) => new Map(((b && b.aliases) || []).map((a) => [normName(a), a]));
+  const pairs = [[before.brand, after.brand], ...(after.competitors || []).map((c) => [(before.competitors || []).find((x) => normName(x.name) === normName(c.name)), c])];
+  for (const [x, y] of pairs) {
+    if (!x || !y) continue;
+    const n1 = nameSet(x), n2 = nameSet(y);
+    for (const [k, a] of n2) if (!n1.has(k)) out.push({ at, kind: "name-added", name: a, brand: y.name });
+    for (const [k, a] of n1) if (!n2.has(k)) out.push({ at, kind: "name-removed", name: a, brand: y.name });
+  }
   const b1 = before.brand || {}, b2 = after.brand || {};
   if ((b1.name || "") !== (b2.name || "") || (b1.url || "") !== (b2.url || "")) out.push({ at, kind: "brand", detail: `${b1.name || ""} (${b1.url || ""}) → ${b2.name || ""} (${b2.url || ""})` });
   return out;
@@ -212,6 +240,8 @@ export function changeText(c) {
     case "engines": return `Engines changed: ${c.detail}`;
     case "measure": return "Changed what the board measures";
     case "brand": return `Brand changed: ${c.detail}`;
+    case "name-added": return `Counted ${c.name} as ${c.brand}`;
+    case "name-removed": return `Stopped counting ${c.name} as ${c.brand}`;
     case "prompts-added": return `Added ${c.count} prompt${c.count === 1 ? "" : "s"}`;
     case "prompt-removed": return `Removed a prompt: "${c.name}"`;
     case "prompt-edited": return `Edited a prompt: "${c.name}"`;
@@ -424,27 +454,38 @@ function prepOf(rec) {
       if (!firstByKey.has(k)) firstByKey.set(k, m);
     }
   }
+  const firstByGlue = new Map();
+  for (const [k, m] of firstByKey) { const g = k.replace(/\s+/g, ""); if (!firstByGlue.has(g)) firstByGlue.set(g, m); }
+  const plainGlued = lowOf(plain) == null ? null : plain.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "");
   const srcDoms = sources.map((s) => ({ d: s.domain ? String(s.domain).replace(/^www\./i, "").toLowerCase() : "", cited: s.outcome === "cited" }));
-  p = { text, mentions, sources, plain, textLow: lowOf(text), plainLow: lowOf(plain), firstByKey, srcDoms };
+  p = { text, mentions, sources, plain, textLow: lowOf(text), plainLow: lowOf(plain), plainGlued, firstByKey, firstByGlue, srcDoms };
   recPrep.set(rec, p);
   return p;
 }
 const brandPrep = new WeakMap();
 function brandOf(b) {
   let p = brandPrep.get(b);
-  if (p && p.name === b.name && p.url === b.url) return p;
-  p = { name: b.name, url: b.url, key: normName(b.name), dom: domainOfUrl(b.url) };
+  if (p && p.name === b.name && p.url === b.url && p.aliases === b.aliases && p.not === b.not) return p;
+  p = { name: b.name, url: b.url, aliases: b.aliases, not: b.not, key: normName(b.name), dom: domainOfUrl(b.url), glued: brandKeys(b), many: true };
   brandPrep.set(b, p);
   return p;
 }
 
 export function brandPresence(rec, trackedBrands) {
-  const { text, plain, textLow, plainLow, firstByKey, srcDoms } = prepOf(rec);
+  const prep = prepOf(rec);
+  const { textLow, plainLow, plainGlued, firstByKey, firstByGlue, srcDoms } = prep;
 
   return trackedBrands.map((b) => {
-    const { key, dom } = brandOf(b);
+    const { key, dom, glued, many } = brandOf(b);
+    // 1.4.0: other companies with a similar name (b.not) are blanked out, and
+    // the detector's own count, which can't tell them apart, isn't used.
+    const strict = !!(b.not && b.not.length);
+    const text = strict ? withoutLookalikes(prep.text, b) : prep.text;
+    const plain = strict ? withoutLookalikes(prep.plain, b) : prep.plain;
     // "" never matched in mentionMatchesBrand (its !key guard).
-    const hit = key ? firstByKey.get(key) : undefined;
+    // 1.4.0: the detector's name may be any of the brand's names, spaces
+    // ignored (a name typed glued, written with spaces).
+    const hit = key ? firstByKey.get(key) || glued.map((g) => firstByGlue.get(g)).find(Boolean) : undefined;
     // Mentions as the answer writes the tracked name (1.0.2), the same
     // evidence Visibility already uses: whole words, a capitalised brand not
     // counted where it's written all lowercase, citation markers left out.
@@ -464,8 +505,15 @@ export function brandPresence(rec, trackedBrands) {
         if (word) textCount = nameHits(plain, nm, namedByData(rec)).length;
         else for (const m of plain.matchAll(wordRe(nm, "gi"))) if (!(upper && m[0] === m[0].toLowerCase())) textCount++;
       }
+      // 1.4.0: its other names, spaces and "&"/"and" either way. Counted
+      // together, so "The Green Lantern Co" isn't counted again as "Green Lantern Co".
+      if (many && !word && (plainGlued == null || glued.some((g) => plainGlued.includes(g)))) {
+        let n = 0;
+        for (const m of plain.matchAll(brandRe(b, "gi"))) if (!(upper && m[0] === m[0].toLowerCase())) n++;
+        textCount = Math.max(textCount, n);
+      }
     }
-    const count = word ? textCount : Math.max(hit ? Number(hit.count) || 0 : 0, textCount);
+    const count = word || strict ? textCount : Math.max(hit ? Number(hit.count) || 0 : 0, textCount);
     // Where the brand first appears in the prose, which sets its rank.
     //
     // Prefer the detector's own index: it already resolved overlaps and
@@ -475,7 +523,7 @@ export function brandPresence(rec, trackedBrands) {
     if (word) {
       const h = nameHits(text, String(b.name), namedByData(rec))[0];
       if (h) idx = h.index;
-    } else if (hit && Number.isFinite(hit.firstIndex) && hit.firstIndex < Number.MAX_SAFE_INTEGER) {
+    } else if (!strict && hit && Number.isFinite(hit.firstIndex) && hit.firstIndex < Number.MAX_SAFE_INTEGER) {
       idx = hit.firstIndex;
     } else if (key) {
       // Fallback for a tracked brand the detector didn't surface. Whole-word on
@@ -496,10 +544,19 @@ export function brandPresence(rec, trackedBrands) {
         idx = m.index;
         break;
       }
+      // 1.4.0: or under another of its names.
+      if (idx < 0 && many) {
+        const re2 = brandRe(b, "gi");
+        while ((m = re2.exec(text))) {
+          if (hasUpper && m[0] === m[0].toLowerCase()) continue;
+          idx = m.index;
+          break;
+        }
+      }
     }
     // Present if the detector found it at all — including a count-0 carousel
     // appearance — or if the name occurs as a whole word in the answer text.
-    const present = word ? idx >= 0 || (!!hit && !(hit.count > 0)) : !!hit || idx >= 0;
+    const present = word || strict ? idx >= 0 || (!!hit && !(hit.count > 0)) : !!hit || idx >= 0;
     // domainMatches, with each side cleaned once.
     const ofBrand = (s) => s.d && (s.d === dom || s.d.endsWith("." + dom));
     const citedSource = dom ? srcDoms.some((s) => s.cited && ofBrand(s)) : false;
@@ -520,8 +577,8 @@ export function brandPresence(rec, trackedBrands) {
 /** brand + competitors as one list, own brand flagged. */
 export function trackedBrandsOf(profile) {
   const out = [];
-  if (profile?.brand?.name) out.push({ name: profile.brand.name, url: profile.brand.url, isOwn: true });
-  for (const c of profile?.competitors || []) if (c.name) out.push({ name: c.name, url: c.url, isOwn: false });
+  if (profile?.brand?.name) out.push({ name: profile.brand.name, url: profile.brand.url, isOwn: true, ...aliasesOf(profile.brand) });
+  for (const c of profile?.competitors || []) if (c.name) out.push({ name: c.name, url: c.url, isOwn: false, ...aliasesOf(c) });
   return out;
 }
 
@@ -559,12 +616,23 @@ export function autoCompetitorsFrom(records, profile, limit = 8) {
   const roots = new Set();    // keys that exist only to absorb SKUs
   if (ownKey) { spelling.set(ownKey, profile.brand.name); roots.add(ownKey); }
   for (const [key, name] of configured) { spelling.set(key, name); roots.add(key); }
+  // 1.4.0: a tracked brand's other names and its product lines are not rivals.
+  const ours = trackedBrandsOf(profile);
+  // Nor is half of one ("Kestrel" of "Quill & Kestrel"), in answers read before halves were told apart.
+  const halves = ours.flatMap((b) => (/\s(?:&|and)\s/i.test(b.name) ? b.name.split(/\s(?:&|and)\s/i) : []));
+  for (const n of [...ours.flatMap((b) => b.aliases || []), ...halves, ...((profile && profile.brand && profile.brand.lines) || [])]) {
+    const k = normName(n);
+    if (k && !spelling.has(k)) { spelling.set(k, n); roots.add(k); }
+  }
   for (const rec of records || []) {
     for (const b of brandsOf(rec, trackedHere)) {
       const name = String(b.brand || "").trim();
       const key = normName(name);
       if (!key) continue;
-      if (!spelling.has(key)) spelling.set(key, name);
+      if (!spelling.has(key)) {
+        spelling.set(key, name);
+        if (ours.some((t) => isBrandName(name, t))) roots.add(key); // the same name, spaced another way
+      }
     }
   }
 
@@ -906,6 +974,9 @@ export function turnAnswered(r) {
   // ChatGPT signed out (0.69.0): handed over whenever its stream goes quiet,
   // so a snapshot still being written doesn't count.
   if (r.platform === "chatgpt" && ps.transport === "conversation-source") return (r.answerChars || 0) > 0 && !STILL_WRITING_RE.test(ps.status || "");
+  // Any other ChatGPT copy (1.4.0): a question with no answer yet was counted
+  // as the answer, the run moved on, and the real one was never captured.
+  if (r.platform === "chatgpt") return (r.answerChars || 0) > 0;
   return true;
 }
 
@@ -965,7 +1036,7 @@ export function countCompletedForLeg(records, runId, platform, legPrompts) {
   if (!want.size) return 0;
   const seen = new Set();
   for (const r of records || []) {
-    if (r.runId !== runId || r.platform !== platform || !hasSignal(r)) continue;
+    if (r.runId !== runId || r.platform !== platform || !hasSignal(r) || !hasAnswer(r)) continue;
     const key = norm(r.userPrompt);
     if (want.has(key)) seen.add(key);
   }

@@ -7518,6 +7518,11 @@ async function renderCampaignDashView(box, profile) {
     },
   });
   if (!r || !r.ok) return;
+  // Other names the answers use (1.4.0), above the dashboard.
+  send({ type: "geo-name-suggestions", profileId: profile.id }).then((ns) => {
+    const nc = ns && ns.ok ? nameSuggestCard(profile, ns.suggestions) : null;
+    if (nc && host.isConnected) box.insertBefore(nc, host);
+  });
   if (r.runs.length) gsMark("results"); // Get started (1.0.0)
   const runDate = (t) => new Date(t).toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short" });
   const runList = r.runs.map((x, i) => ({ id: x.id, no: i + 1, date: runDate(x.startedAt) })).reverse();
@@ -7526,6 +7531,38 @@ async function renderCampaignDashView(box, profile) {
     wb.disabled = false;
     wb.onclick = () => openExportDialog(profile, { engines: r.engines.map((id) => ({ id, label: atEngineLabel(id) })), runs: r.runs.length, answers: r.answers, latestDate: runList[0] ? runList[0].date : "", runList });
   }
+}
+
+/* "Is X the same brand as Y?" (1.4.0, lib/nameSuggest.js): names the
+   answers use for a tracked brand that its names don't find yet. One click
+   counts it, in every run; "No" is remembered. On the board and the Dashboard. */
+function nameSuggestCard(profile, list) {
+  if (!(list || []).length) return null;
+  const card = el("div", { className: "card cb-names", id: "cbNames" });
+  card.append(el("div", { className: "cb-names-head" },
+    el("strong", {}, "Names the answers use for your tracked brands"),
+    el("span", { className: "muted small" }, " Not counted yet. Say yes and every run is counted again with it.")));
+  const ul = el("ul", { className: "cb-names-list" });
+  list.forEach((x) => {
+    const found = [x.answers ? `${x.answers} answer${x.answers === 1 ? "" : "s"}` : "", x.cards ? `${x.cards} product card${x.cards === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+    const yes = el("button", { type: "button", className: "btn sm primary" }, "Yes, count it");
+    const no = el("button", { type: "button", className: "btn sm ghost" }, "No");
+    const act = (opts) => async () => {
+      yes.disabled = no.disabled = true;
+      const res = await send({ type: "geo-brand-name", profileId: profile.id, brand: x.brand, name: x.name, ...opts });
+      if (!res || !res.ok) { yes.disabled = no.disabled = false; showToast((res && res.error) || "Couldn't save that", "error"); return; }
+      showToast(opts.reject ? `${x.name} won't be suggested again` : `${x.name} now counts as ${x.brand}`);
+      loadGeo();
+    };
+    yes.onclick = act({});
+    no.onclick = act({ reject: true });
+    ul.append(el("li", { className: "cb-name-sugg" },
+      el("span", { className: "cb-name-q" }, "Is ", el("b", {}, x.name), " the same brand as ", el("b", {}, x.brand), x.isOwn ? " (yours)" : "", "?"),
+      el("span", { className: "muted small" }, `In ${found}`),
+      el("span", { className: "cb-name-act" }, yes, no)));
+  });
+  card.append(ul);
+  return card;
 }
 
 async function renderCampaignBoard(box, profile) {
@@ -7700,6 +7737,9 @@ async function renderCampaignBoard(box, profile) {
     }
     box.append(banner);
   }
+
+  /* --- other names for tracked brands, found in these answers (1.4.0) --- */
+  { const nc = nameSuggestCard(profile, r.nameSuggestions); if (nc) box.append(nc); }
 
   /* --- what changed since the campaign was locked (0.77.0) --- */
   if ((r.changes || []).length) {
@@ -8467,6 +8507,13 @@ function renderCampaignSetup(profile, dis) {
       cbNeedsReload = true;
     }, 500);
   };
+  // Other names for the brand and its product lines (1.4.0).
+  const nameKey = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  let brandAliases = [...(start.brand?.aliases || [])];
+  let brandLines = [...(start.brand?.lines || [])];
+  // Other companies with a similar name, from the brief; names taken out stay out of it.
+  let brandNot = [...(start.brand?.not || [])];
+  let namesOff = [...(start.namesRejected || [])];
   const changed = () => {
     if (!dis) setupDraft = { id: profile.id, ...collectFormValues(true) };
     refresh();
@@ -8553,6 +8600,40 @@ function renderCampaignSetup(profile, dis) {
     };
     brandBlock.append(change);
   }
+  // The brand brief (1.4.0, ui/brandBrief.js): other names and rivals,
+  // found before the first run and shown for review.
+  if (!dis) {
+    const briefBtn = el("button", { type: "button", className: "btn ghost sm cs-brief-btn", id: "csBrief" }, setupIcon("plus", 14, 2.4), el("span", {}, "Build a brand brief"));
+    briefBtn.onclick = async () => {
+      const v = collectFormValues();
+      if (!v.brand.name || !v.brand.url) { showToast("Add the brand name and its website first.", "error"); return; }
+      const { openBrandBrief } = await import("./brandBrief.js");
+      openBrandBrief({ el, send, showToast, showSignInGate, wireModalDismiss, engineLabel: atEngineLabel, engineIcon: engineIconEl }, {
+        brand: { ...v.brand }, competitors: v.competitors, rejected: namesOff, engines: v.engines,
+        onApply: ({ names, not, lines, rivals }) => {
+          const own = new Set([v.brand.name, ...brandAliases].map(nameKey));
+          names.forEach((n) => {
+            const c = n.isOwn ? null : comps.find((x) => nameKey(x.name) === nameKey(n.brand));
+            if (c && !(c.aliases || []).some((a) => nameKey(a) === nameKey(n.name))) c.aliases = [...(c.aliases || []), n.name];
+            if (n.isOwn && !own.has(nameKey(n.name))) { brandAliases.push(n.name); own.add(nameKey(n.name)); }
+          });
+          brandNot = not;
+          if (lines.length) brandLines = lines;
+          let added = 0;
+          rivals.forEach((r) => {
+            if (own.has(nameKey(r.name)) || comps.some((c) => nameKey(c.name) === nameKey(r.name))) return;
+            comps.push({ name: r.name, url: r.url || "", aliases: [...(r.aliases || [])] });
+            added++;
+          });
+          drawComps();
+          changed();
+          showToast(`Added ${names.length} name${names.length === 1 ? "" : "s"} and ${added} competitor${added === 1 ? "" : "s"}`);
+        },
+      });
+    };
+    brandBlock.append(el("div", { className: "cs-brief" }, briefBtn,
+      el("span", { className: "cs-hint-inline muted small" }, "Finds the other names your brand is written as, and its competitors, before the first run.")));
+  }
   details.append(nameF.wrap, brandBlock);
 
   const engCount = el("span", {});
@@ -8620,7 +8701,7 @@ function renderCampaignSetup(profile, dis) {
   promptsCard.append(renderPromptManager(profile, dis, persistDetails));
 
   /* ---- competitors ---- */
-  let comps = (start.competitors || []).map((c) => ({ name: c.name, url: c.url || "" }));
+  let comps = (start.competitors || []).map((c) => ({ name: c.name, url: c.url || "", aliases: [...(c.aliases || [])] }));
   const compCount = el("span", { className: "cs-count" });
   const compsCard = el("div", { className: "cs-block cs-card-comps", role: "group", "aria-labelledby": "cs-comps-h" });
   const compHead = el("div", { className: "cs-block-head" }, el("div", { className: "cs-label-row" },
@@ -8630,7 +8711,7 @@ function renderCampaignSetup(profile, dis) {
   const compList = el("ul", { className: "cs-comp-list", "aria-label": "Competitors" });
   const compEmpty = el("p", { className: "cs-empty-line" }, dis ? "No competitors added." : "No competitors yet. Your brand is still tracked without them.");
   let compNameF = null;
-  const drawComps = () => {
+  let drawComps = () => {
     compList.textContent = "";
     comps.forEach((c, i) => {
       const chip = el("li", { className: "cs-comp-chip" }, el("span", { className: "cs-comp-name" }, c.name));
@@ -8682,18 +8763,69 @@ function renderCampaignSetup(profile, dis) {
     compsCard.append(el("div", { className: "cs-comp-form" }, compNameF.wrap, compSiteF.wrap, addBtn), compHint);
   }
   compsCard.append(compList, compEmpty);
+
+  /* ---- other names (1.4.0) ---- */
+  // Every name a tracked brand is written as. Typed here, added by the brand
+  // brief, or accepted from the board's suggestions after a run.
+  const namesBox = el("details", { className: "cs-block cs-names", id: "csNames" });
+  const namesSum = el("summary", { className: "cs-label cs-label-lg" });
+  const namesList = el("div", { className: "cs-names-list" });
+  namesBox.append(namesSum, el("p", { className: "cs-names-note muted small" }, "Answers are scanned for every name here. Spaces, \"&\" or \"and\", a leading \"The\" and a trailing \"India\" are handled already; add short forms and other spellings."), namesList);
+  const drawNames = () => {
+    namesList.textContent = "";
+    const rows = [{ label: brandF.input.value.trim() || "Your brand", own: true, get: () => brandAliases, set: (a) => { brandAliases = a; } },
+      ...comps.map((c) => ({ label: c.name, get: () => c.aliases || [], set: (a) => { c.aliases = a; } }))];
+    let total = 0;
+    rows.forEach((r, i) => {
+      const chips = el("ul", { className: "cs-name-chips", "aria-label": fmt("Other names for {brand}", { brand: r.label }) });
+      r.get().forEach((a) => {
+        total++;
+        const chip = el("li", { className: "cs-name-chip" }, el("span", {}, a));
+        if (!dis) {
+          const x = el("button", { type: "button", className: "cs-comp-remove", "aria-label": `Stop counting ${a}`, title: `Stop counting ${a}` }, setupIcon("x", 12, 2.6));
+          x.onclick = () => { r.set(r.get().filter((y) => y !== a)); namesOff = [...new Set([...namesOff, `${nameKey(r.label)}|${nameKey(a)}`])]; drawNames(); changed(); };
+          chip.append(x);
+        }
+        chips.append(chip);
+      });
+      const row = el("div", { className: "cs-name-row" }, el("span", { className: `cs-name-brand${r.own ? " is-own" : ""}` }, r.label), chips);
+      if (!dis) {
+        const inp = el("input", { type: "text", className: "cs-input cs-name-input", id: `cs-name-add-${i}`, placeholder: "Add a name", maxLength: 60, "aria-label": fmt("Add another name for {brand}", { brand: r.label }) });
+        const add = () => {
+          const v = inp.value.replace(/\s+/g, " ").trim();
+          if (!v) return;
+          const taken = [brandF.input.value, ...brandAliases, ...comps.flatMap((c) => [c.name, ...(c.aliases || [])])].some((y) => nameKey(y) === nameKey(v));
+          if (taken) { showToast(`${v} is already counted.`); return; }
+          r.set([...r.get(), v]);
+          namesOff = namesOff.filter((k) => k !== `${nameKey(r.label)}|${nameKey(v)}`);
+          drawNames();
+          changed();
+          namesList.querySelector(`#cs-name-add-${i}`)?.focus();
+        };
+        inp.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); add(); } };
+        row.append(inp);
+      }
+      namesList.append(row);
+    });
+    namesSum.textContent = total ? `Other names (${total})` : "Other names";
+    namesBox.hidden = dis && !total;
+  };
+  const drawComps0 = drawComps;
+  drawComps = () => { drawComps0(); drawNames(); };
   drawComps();
 
   // Competitors sit right after the brand (0.77.0: "the competition adding
   // option is so down that people may miss it"), then engines and measures.
   brandBlock.after(compsCard);
+  compsCard.after(namesBox);
   grid.append(details, promptsCard);
 
   /* ---- reading and checking the form ---- */
   collectFormValues = (raw = false) => ({
     name: raw ? nameF.input.value : (nameF.input.value.trim() || profile.name),
-    brand: { name: brandF.input.value.trim(), url: siteF.input.value.trim() },
-    competitors: comps.map((c) => ({ ...c })),
+    brand: { name: brandF.input.value.trim(), url: siteF.input.value.trim(), ...(brandAliases.length ? { aliases: [...brandAliases] } : {}), ...(brandLines.length ? { lines: [...brandLines] } : {}), ...(brandNot.length ? { not: [...brandNot] } : {}) },
+    namesRejected: [...namesOff],
+    competitors: comps.map((c) => ({ ...c, aliases: [...(c.aliases || [])] })),
     engines: [...engGrid.querySelectorAll('.cs-engine[aria-pressed="true"]')].map((t) => t.dataset.value),
     measure: Object.fromEntries(["citations", "products", "images", "local"].map((k) => [k, msGrid.querySelector(`.cs-measure[data-value="${k}"]`)?.getAttribute("aria-pressed") === "true"])),
   });
@@ -11226,7 +11358,7 @@ $("#diagExportBtn")?.addEventListener("click", async () => {
     if (!r || !r.ok) { showToast((r && r.error) || "Couldn't build the export.", "error"); return; }
     const files = [
       { name: "summary.txt", text: buildCampaignDiagSummaryText(r) },
-      { name: "campaign.json", text: JSON.stringify({ campaign: r.campaign, perRun: r.perRun, env: r.env, generatedAt: r.generatedAt }, null, 2) },
+      { name: "campaign.json", text: JSON.stringify({ campaign: r.campaign, perRun: r.perRun, dataCheck: r.dataCheck, env: r.env, generatedAt: r.generatedAt }, null, 2) },
       { name: "diagnostics.json", text: JSON.stringify(r.errors, null, 2) },
       { name: "turns.json", text: JSON.stringify(r.turns, null, 2) },
       // Named for what it holds: the log's network-capture breadcrumbs, NOT

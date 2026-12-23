@@ -573,7 +573,8 @@
     const keepQ = new URLSearchParams(location.search);
     ["lcfc", "lcfctok", "lcfcsearch", "lcfcq"].forEach((k) => keepQ.delete(k));
     const qOnlyUrl = location.pathname + (keepQ.toString() ? `?${keepQ}` : "");
-    bareUrl = location.pathname;
+    // A temporary chat stays one: its address is what says so.
+    bareUrl = location.pathname + (params.get("temporary-chat") === "true" ? "?temporary-chat=true" : "");
     try { history.replaceState(null, "", qOnlyUrl); } catch (_) {}
 
     // Per-tab, per-token guard. The re-fire protection used to come from

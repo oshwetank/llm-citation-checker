@@ -71,14 +71,14 @@ function card(p, i) {
 }
 
 /** One down-channel payload with the answer cut at `upTo` characters. */
-export function responsePayload(upTo = ANSWER.length, { response = RESPONSE, answer = ANSWER } = {}) {
+export function responsePayload(upTo = ANSWER.length, { response = RESPONSE, answer = ANSWER, products = PRODUCTS } = {}) {
   const pages = SOURCES.map((s) => msg([1, `https://favicon.example/${new URL(s.url).hostname}`], [2, s.url], [3, s.title]));
   const searched = msg([2, "Searched the web"], [3, "Google Search"], ...many(8, pages));
   const candidate = msg(
     [1, "rc_1234567890abcdef"],
     [2, msg([1, answer.slice(0, upTo)])],
     [10, "en"],
-    [13, msg(...many(16, PRODUCTS.map(card)))],
+    [13, msg(...many(16, products.map(card)))],
     [38, msg([2, searched])],
   );
   // The real frames also carry a long topic list (field 25); padding of the
@@ -89,7 +89,7 @@ export function responsePayload(upTo = ANSWER.length, { response = RESPONSE, ans
 }
 
 /** Down-channel text: noops, a "Searching the web" status frame, then the answer growing over `steps` frames. */
-export function channelStream({ steps = 4, firstId = 10, response = RESPONSE, answer = ANSWER } = {}) {
+export function channelStream({ steps = 4, firstId = 10, response = RESPONSE, answer = ANSWER, products = PRODUCTS } = {}) {
   const frames = [];
   let id = firstId;
   frames.push(JSON.stringify([[id++, ["noop"]]]));
@@ -97,7 +97,7 @@ export function channelStream({ steps = 4, firstId = 10, response = RESPONSE, an
   const noise = msg([25, msg([5, msg(...many(1, Array.from({ length: 60 }, (_, k) => `topic-${k}`)))])]);
   const status = msg([2, msg([7, msg([1, msg([2, msg([1, response])], [4, msg([4, msg([2, msg([1, CONVERSATION], [2, response])], [7, msg([2, msg([1, "google"], [2, msg([6, "Searching the web"])])])], noise)])])])])]);
   frames.push(JSON.stringify([[id++, [b64(status)]]]));
-  for (let k = 1; k <= steps; k++) frames.push(JSON.stringify([[id++, [b64(responsePayload(Math.ceil((answer.length * k) / steps), { response, answer }))]]]));
+  for (let k = 1; k <= steps; k++) frames.push(JSON.stringify([[id++, [b64(responsePayload(Math.ceil((answer.length * k) / steps), { response, answer, products }))]]]));
   return frames.map((f) => `${f.length}\n${f}`).join("");
 }
 

@@ -15,6 +15,8 @@
  */
 
 import { averageByCurrency } from "./money.js";
+import { namesBrand } from "./brandNames.js";
+import { hasAnswer } from "./answerCheck.js";
 import { campaignBoard } from "./campaignBoard.js";
 import { campaignFacts, RAW } from "./campaignXlsx.js";
 import { computeMetrics, normName, domainOfUrl } from "./geo.js";
@@ -53,7 +55,6 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 /** "Sat 26 Sep 2026", as the design writes dates (en-GB would say "Sept"). */
 export const dayLabel = (t) => { const d = new Date(t); return `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; };
 const sameName = (a, b) => normName(a || "") === normName(b || "");
-const wordRe = (w) => new RegExp(`(^|[^\\p{L}\\p{N}])${String(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "iu");
 
 /** A raw table's rows as objects keyed by column name. */
 function rowsOf(F, key) {
@@ -74,8 +75,9 @@ function brandNumbers(recs, profile, brands, name) {
 function isBrandStore(store, brand, domain) {
   const s = String(store || "").toLowerCase();
   if (!s || !brand) return false;
-  if (domain && s.includes(domain.split(".")[0])) return true;
-  return wordRe(brand).test(store);
+  if (domain && s.replace(/[^\p{L}\p{N}]/gu, "").includes(domain.split(".")[0].replace(/[^\p{L}\p{N}]/gu, ""))) return true;
+  // 1.4.0: under any of the brand's names (a name typed glued, written with spaces).
+  return namesBrand(store, brand);
 }
 
 /**
@@ -86,7 +88,8 @@ function isBrandStore(store, brand, domain) {
  *             report's engine columns follow it
  */
 export function campaignReport(bundle = {}) {
-  const { profile = {}, prompts = [], runs = [], records = [], brands = [], generatedAt = Date.now() } = bundle;
+  const { profile = {}, prompts = [], runs = [], brands = [], generatedAt = Date.now() } = bundle;
+  const records = (bundle.records || []).filter(hasAnswer); // as the workbook counts them (1.4.0)
   const runsWith = runs.filter((r) => records.some((x) => x.geo && x.geo.runId === r.id)).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
   if (!runsWith.length) return { ok: false, error: "This campaign has no answers to report on yet." };
   const run = runsWith.find((r) => r.id === bundle.runId) || runsWith[runsWith.length - 1];
@@ -339,7 +342,7 @@ export function campaignReport(bundle = {}) {
       if (typeof p.Price === "number") x.prices.push({ amount: p.Price, currency: p.Currency || null });
       if (p["Card sends buyers to"]) x.dest.set(p["Card sends buyers to"], (x.dest.get(p["Card sends buyers to"]) || 0) + 1);
       const stores = O.filter((o) => o["Answer ID"] === p["Answer ID"] && o.Product === p.Product).map((o) => o.Store);
-      if (stores.some((s) => isBrandStore(s, p.Brand, domOf(p.Brand)))) x.brandStore++;
+      if (stores.some((s) => isBrandStore(s, brands.find((b) => sameName(b.name, p.Brand)) || p.Brand, domOf(p.Brand)))) x.brandStore++;
     }
     const byImgHost = new Map();
     for (const im of I) {

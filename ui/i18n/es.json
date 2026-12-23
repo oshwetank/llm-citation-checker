@@ -1489,5 +1489,7 @@
  "asking…": "preguntando…",
  "being asked": "preguntando ahora",
  "no answer": "sin respuesta",
- "No tag": "Sin etiqueta"
+ "No tag": "Sin etiqueta",
+ "Other names for {brand}": "Otros nombres de {brand}",
+ "Add another name for {brand}": "Añadir otro nombre para {brand}"
 }
