@@ -1,6 +1,6 @@
 # CitoSkeleton privacy policy
 
-_Last updated: 20 December 2026 · applies to version 1.3.0_
+_Last updated: 23 December 2026 · applies to version 1.4.0_
 
 CitoSkeleton is a browser extension that shows how AI answer engines (ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews) answer questions: the searches they run, the pages they read and cite, and the brands they name. This policy says what it handles, where that goes, and what you control.
 
@@ -13,8 +13,9 @@ The one thing that leaves your computer is an email address, and only if you cho
 ## What CitoSkeleton handles
 
 - **Answers from AI engines.** When you use ChatGPT, Gemini, Perplexity or Grok, CitoSkeleton reads the answer your browser receives on those sites: the prompt you asked, the answer text, the sources and searches in it, and the brands named.
-- **Google's AI answers.** On Google, CitoSkeleton reads AI Mode answers, and the AI Overview box at the top of a results page. That includes the first results page of your own Google web searches: it keeps your search words and the overview's text, or a note that no overview showed, so you can see what Google's AI said for the searches you make. Like everything else here, this stays on your computer. It is not done in private (incognito) windows, it stops while capture is paused (the Capturing switch at the top of the panel), and it reads none of Google's ordinary results and no other Google page. CitoSkeleton reads nothing on any site other than these AI engines.
+- **Google's AI answers.** On Google, CitoSkeleton reads AI Mode answers, and the AI Overview box at the top of a results page. That includes the first results page of your own Google web searches: it keeps your search words and the overview's text, or a note that no overview showed, so you can see what Google's AI said for the searches you make. Like everything else here, this stays on your computer. It is not done in private (incognito) windows, it stops while capture is paused (the Capturing switch at the top of the panel), and it reads none of Google's ordinary results and no other Google page. Apart from these AI engines, CitoSkeleton reads a website only when you ask it to, through the brand brief or "Read the cited pages", and only after you allow it in Chrome; both are described below.
 - **Your campaigns.** The brand, competitors, prompts and settings you enter.
+- **Brand briefs, only if you build one.** The brand's other names, its product lines and its competitors, found on the brand's website and in the AI engines' replies. The replies themselves are not kept as answers. The findings are kept for up to 90 days so your next campaign for that brand can start from them, and are deleted sooner if you permanently delete the brand's last campaign or clear all data.
 - **Whether you're signed in to an engine.** Before a campaign runs, CitoSkeleton checks that a sign-in cookie exists for each engine, so a run doesn't type prompts into a login page. It never stores or sends the cookie's value.
 - **Your email address, only if you give it** for news about updates and offers: in the welcome guide, or in About → Settings → Email for updates. This is the one item sent to CitoSkeleton's server; see "Your email address" below.
 
@@ -33,6 +34,7 @@ CitoSkeleton makes no network requests of its own, except in these cases:
 The rest happen only when you turn them on:
 
 - **Read the cited pages** (off by default): it fetches the pages an answer cited, without your cookies, to see which brands they name. It skips addresses on your own computer or local network.
+- **Brand brief** (only when you press "Build a brand brief"): it reads the home page of your brand's website, after Chrome asks you to allow that one site, and, if you press "Check rivals' sites", the home pages of the competitors it found, after Chrome asks again. No cookies are sent. It also asks one question about the brand, with its name, website and the competitors you entered, in the AI engines you pick, in tabs in your browser with your own accounts. ChatGPT is asked in a temporary chat, or in an ordinary chat if that gets no reply; in the other engines the question stays in your chat history there. Chrome remembers the sites you allowed until you remove them in the extension's site access settings.
 - **On-device AI** (off until you turn it on): it downloads the model's files once from huggingface.co. The model then runs on your computer; your captures are never sent.
 - **Email for updates** (only if you give an address): the address is sent over HTTPS to CitoSkeleton's server (citoskeleton-api.vercel.app), together with a note that you agreed to be emailed and whether you gave it in the welcome guide or in Settings. If you press Remove in Settings, the extension asks the server to stop emailing you.
 - **A Google Font** (only if you pick one in Settings → Display): your browser asks fonts.googleapis.com for that font, and Google sees that request.

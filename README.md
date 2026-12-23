@@ -2,7 +2,7 @@
 
 **CitoSkeleton is a local-first Chrome extension that records what AI answer engines search, read, cite and name when they answer a prompt, then measures how visible your brand is in those answers over time.**
 
-![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-4f46e5)
+![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-4f46e5)
 ![Chrome Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-1a73e8)
 ![Local-first](https://img.shields.io/badge/data-local--first-0f766e)
 ![No account, no analytics](https://img.shields.io/badge/account-none-64748b)
@@ -79,12 +79,12 @@ Chrome, Edge, Brave, Opera, Vivaldi and Arc load the folder unpacked. Firefox 12
 
 ## Privacy
 
-Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version 1.3.0).
+Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version 1.4.0).
 
 - **Captured data stays on your computer.** Answers, sources, searches, brands and campaigns are kept in your browser's own storage (IndexedDB and extension storage). They are not uploaded. Uninstalling deletes them, and About → Data & tools exports or deletes them at any time.
 - **No account, no tracking, no analytics, nothing sold.**
-- **It reads only the supported AI engines**: ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews. It reads no other site, and no ordinary Google results.
-- **Network requests are limited to what you turn on or do:** reading the one ChatGPT conversation you just asked (to record its answer), the optional "Read the cited pages" setting (off by default, no cookies sent), the optional on-device AI model download from huggingface.co (off until you turn it on; the model then runs locally), an optional Google Font, and the AI sites that campaign runs open in your own tabs.
+- **It reads only the supported AI engines**: ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews. It reads no ordinary Google results, and any other site only when you ask and allow it in Chrome: the brand brief (your brand's home page, and competitors' if you choose) and "Read the cited pages".
+- **Network requests are limited to what you turn on or do:** reading the one ChatGPT conversation you just asked (to record its answer), the brand brief, the optional "Read the cited pages" setting (off by default, no cookies sent), the optional on-device AI model download from huggingface.co (off until you turn it on; the model then runs locally), an optional Google Font, and the AI sites that campaign runs open in your own tabs.
 - **One thing can leave your computer: an email address, only if you choose to give one** for update news. It goes to the developer's update server and can be removed in Settings.
 - **Pausing capture** (the Capturing switch) stops capture; private (incognito) windows are not read for Google's AI answers.
 
@@ -126,12 +126,17 @@ The sections below are the detailed reference: the two modes, what is extracted,
 
 _Formerly listed on the Chrome Web Store as "LLM Citation & Fan-Out Checker."_
 
-> **v1.3.0** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
+> **v1.4.0** — ChatGPT, Gemini, Perplexity, Grok, Google AI Mode and Google AI Overviews. See
 > [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [RESEARCH.md](RESEARCH.md)
 > for the original feasibility research. Taking over development? Start with
 > [HANDOFF.md](HANDOFF.md).
 >
 > **Recent changes:**
+> - **1.4.0** (23 December 2026): **Your brand under every name it is written as.**
+>   - Brand brief: "Build a brand brief" in campaign setup reads the brand's website and asks the engines you pick one question, then lists other names, product lines and competitors with where each came from. You choose what to keep; the brand's next campaign starts from it.
+>   - Counting: a brand's other names count everywhere (answers, product cards, images, stores, exports), past runs included. After a run, names in the answers that look like a tracked brand are offered as one question each.
+>   - Data: a question can no longer be saved as its own answer, repeated Gemini product cards are merged, and exports leave blank what an engine doesn't publish instead of saying 0. Stored answers are read again once after the update.
+>   - Updating the extension no longer reloads an engine tab that is already working.
 > - **1.3.0** (20 December 2026): **A calmer look: run progress you can follow, prompts first, and site icons.**
 >   - Campaign runs: one line of focus. The head says how many answers of how many and when it should finish; a line split by tag shows how far each tag has got; the prompt being asked sits in the middle with each engine's state, the finished ones above and the next ones below; the full list, by tag, is folded away.
 >   - Dashboard: each row is the prompt, then one quiet line (the sites cited, whether it names your brand); the checkbox and remove button appear on hover. A summary above the prompts (numbers with the change from the period before, sites and brands, engines, kinds of answer), each one a filter; Today / 7 days / 30 days / All beside the search.
