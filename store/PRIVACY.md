@@ -8,7 +8,7 @@ CitoSkeleton is a browser extension that shows how AI answer engines (ChatGPT, G
 
 Everything CitoSkeleton captures stays in your browser, on your computer. There is no account, no tracking and no analytics. CitoSkeleton does not sell your data.
 
-The one thing that leaves your computer is an email address, and only if you choose to give one for update news. It goes to CitoSkeleton's server, is used only to email you about CitoSkeleton, and you can stop the emails at any time. Details are in "Your email address" below.
+The one thing that ever reaches CitoSkeleton's server is an email address, and only if you choose to give one for update news. It is used only to email you about CitoSkeleton, and you can stop the emails at any time. Details are in "Your email address" below.
 
 ## What CitoSkeleton handles
 

@@ -97,7 +97,8 @@ Newest first. Format:
 - **Privacy policy corrected.** It said no site but the AI engines is ever read; the brand brief reads the brand's home page, and rivals' if asked, each after Chrome's permission. It now says so, with what is asked in the engines and how long findings are kept (90 days). README's privacy lines and the store's `<all_urls>` justification follow. LISTING also lost two stale notes (repository private, a 1.2.0 zip name).
 - Tests: 155 unit files pass, `handoff-check` after this file. Nine browser files on these screens pass here (`about` to `upgrade-capture`); the whole browser suite: the PR's CI.
 - The zip itself, in Chrome: a fresh install made a live brief and a one-question run on Gemini (signed out), reused the brief, and deleted it with its last campaign; 1.4.0 unzipped over 1.3.0 kept the campaign and the stored answer, no page errors.
-- Left open: the public privacy page on the owner's website still has the 1.2.0 text and must match before the store submission. A signed-in ChatGPT and Grok brief is still untested; the owner put the laptop test off.
+- Also corrected, policy and README: "the one thing that leaves your computer" is an email address was too broad (site icons ask Google, briefs and campaigns ask the engines); it now says the one thing that reaches CitoSkeleton's server. Texts only, so the zip is unchanged.
+- Left open: the owner's website has the matching page in a pull request (word for word the same); it must be live before the store submission. A signed-in ChatGPT and Grok brief is still untested; the owner put the laptop test off.
 
 ### 2026-12-23 · no version (not in a zip) · agent session (the brand brief on live engines)
 - Asked: the owner told the agent to test it itself: the store package, installed in Chrome (Chrome for Testing, fresh profiles, a real window), driven through the screens on live sites with two well-known retail brands. Signed out, as there are no accounts here.

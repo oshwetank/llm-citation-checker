@@ -85,7 +85,7 @@ Facts below come from the [privacy policy](store/PRIVACY.md) (applies to version
 - **No account, no tracking, no analytics, nothing sold.**
 - **It reads only the supported AI engines**: ChatGPT, Gemini, Perplexity, Grok, and Google's AI Mode and AI Overviews. It reads no ordinary Google results, and any other site only when you ask and allow it in Chrome: the brand brief (your brand's home page, and competitors' if you choose) and "Read the cited pages".
 - **Network requests are limited to what you turn on or do:** reading the one ChatGPT conversation you just asked (to record its answer), the brand brief, the optional "Read the cited pages" setting (off by default, no cookies sent), the optional on-device AI model download from huggingface.co (off until you turn it on; the model then runs locally), an optional Google Font, and the AI sites that campaign runs open in your own tabs.
-- **One thing can leave your computer: an email address, only if you choose to give one** for update news. It goes to the developer's update server and can be removed in Settings.
+- **One thing can reach the developer's server: an email address, only if you choose to give one** for update news. It can be removed in Settings.
 - **Pausing capture** (the Capturing switch) stops capture; private (incognito) windows are not read for Google's AI answers.
 
 ## FAQ
