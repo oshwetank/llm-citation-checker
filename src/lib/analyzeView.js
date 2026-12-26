@@ -23,7 +23,7 @@ import { computeBrandMatrix, sameBrand } from "./funnel-omitted.js";
 import { couldBeWord, nameHits, namedByData } from "./nameUse.js";
 import { sortedNames, NAMES_VERSION } from "./brandVerdict.js";
 import { normalizeMentions } from "./mention-list.js";
-import { siteKindOf, isBrandSite, normDomain, KIND_GROUPS } from "./siteKind.js";
+import { siteKindOf, isBrandSite, normDomain, KIND_GROUPS, shownKind } from "./siteKind.js";
 import { extractBrandAspects } from "./aspects.js";
 import { usageLimitOf } from "./geo.js";
 import { vendorInAnswer } from "./brands.js";
@@ -205,6 +205,61 @@ function namedOrder(list) {
  * came from the model's memory — and are the ones most likely to drop out
  * next time.
  */
+/**
+ * What the answer says of one brand, for "Picked for" (1.4.1): each line that
+ * names it, from the name up to where another brand starts. The passage was
+ * 220 characters around its first mention, which ran into the next table
+ * row or the next brand's sentence: in a table of shoes Grok's "Durability"
+ * went to the brand of the row above it, and AI Mode's Peakline was "picked for
+ * Wet Roads Kestrel", the next section's heading (owner's audit,
+ * 27 Dec 2026). A table row keeps its cells, so a row is its own brand's.
+ */
+export function brandSegments(text, name, others = []) {
+  const plain = String(text || "").replace(/\[\[cite:[^\]]*\]\]/g, "");
+  if (!name || !plain) return [];
+  const own = wordRe(name, "iu");
+  const rivals = others.filter((o) => o && !sameBrand(o, name) && !own.test(o)).map((o) => wordRe(o, "giu"));
+  const out = [];
+  const lines = plain.split("\n");
+  lines.forEach((line, li) => {
+    const at = line.search(own);
+    if (at < 0 || /^\s*#/.test(line)) return;
+    // A card under its own heading ("### Best for Rocky Paths⏎
+    // Zento Men's Glide 18", AI Mode): the heading is why it's there.
+    const prev = lines.slice(Math.max(0, li - 2), li).reverse().find((l) => l.trim());
+    if (at === 0 && prev && /^\s*#{1,6}\s+best\b/i.test(prev) && !rivals.some((re) => { re.lastIndex = 0; return re.test(prev); })) out.push(prev.replace(/^\s*#+\s*/, "").replace(/\*\*/g, "").trim());
+    if (/^\s*\|/.test(line)) {
+      // A table row is about the name in its first cell.
+      const first = line.split("|").filter((c) => c.trim())[0] || "";
+      if (own.test(first)) out.push(line.replace(/\|/g, " · ").replace(/\*\*/g, "").trim());
+      return;
+    }
+    let end = line.length;
+    for (const re of rivals) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(line))) { if (m.index > at) { end = Math.min(end, m.index); break; } }
+    }
+    // "…**Quill Terra Agra**, and budget options like…": the clause
+    // after ", and" is the next item, unless it returns to this brand.
+    const clause = /,\s+(?:and|or|but|while|plus)\s+/g;
+    clause.lastIndex = at;
+    const cm = clause.exec(line);
+    if (cm && cm.index < end && !own.test(line.slice(cm.index, end))) end = cm.index;
+    const seg = line.slice(at, end).replace(/\*\*/g, "").replace(/[,;\s]+(?:and|or|while|whereas)?\s*$/i, "").trim();
+    if (seg) out.push(seg);
+  });
+  // Each ends as a sentence, so one isn't read on into the next.
+  return out.slice(0, 6).map((s) => (/[.!?:]$/.test(s) ? s : `${s}.`));
+}
+
+/** brandSegments plus the label of each card of its (ChatGPT's "Best budget pick"). */
+function brandSaid(rec, name, others) {
+  const own = wordRe(name, "iu");
+  const labels = (rec.products || []).filter((p) => p && typeof p.note === "string" && p.note.length <= 80 && own.test(String(p.name || ""))).map((p) => (/[.!?:]$/.test(p.note) ? p.note : `${p.note}.`));
+  return [...labels, ...brandSegments(rec.answerText, name, others)];
+}
+
 export function brandsView(rec, { own, knownBrands, previous } = {}) {
   const list = cleanBrands(rec, knownBrands, trackedOf(own));
   const sources = rec.sources || [];
@@ -277,7 +332,7 @@ export function brandsView(rec, { own, knownBrands, previous } = {}) {
       },
       // What the answer said about it, in a few words ("Battery", "Best for
       // gaming"), from the sentences that name it.
-      took: b.count > 0 ? extractBrandAspects(b.passages || []) : [],
+      took: b.count > 0 ? extractBrandAspects(rec.answerText ? brandSaid(rec, b.brand, list.map((x) => x.brand)) : (b.passages || [])) : [],
       change: change ? change.byBrand.get(b.brand.toLowerCase()) || null : null,
     };
   });
@@ -464,14 +519,15 @@ export function pagesView(rec, { own, knownBrands } = {}) {
       domain,
       title: s.title || "",
       url: s.url || "",
-      kind: siteKindOf(domain, ctx),
+      kind: shownKind(siteKindOf(domain, ctx), ctx.ownBrand),
       ...pageKindOf(domain, s.url || "", s.title || "", ctx),
       brands: [...new Set(names)].map((name) => ({ name, isYou: !!own && sameBrand(own.name, name) })),
     });
   });
-  const kinds = KIND_GROUPS.map((label) => ({ label, n: rows.filter((r) => r.kind === label).length })).filter((k) => k.n);
+  const kinds = KIND_GROUPS.map((g) => shownKind(g, ctx.ownBrand)).map((label) => ({ label, n: rows.filter((r) => r.kind === label).length })).filter((k) => k.n);
   // Cited pages by where they live and by what they are (1.0.8, approved mockup).
-  const platforms = tally(rows, "platform", PLATFORM_GROUPS);
+  const platforms = tally(rows, "platform", PLATFORM_GROUPS).map((g) => ({ ...g, label: shownKind(g.label, ctx.ownBrand) }));
+  rows.forEach((r) => { r.platform = shownKind(r.platform, ctx.ownBrand); });
   const contents = tally(rows, "content", CONTENT_GROUPS);
   const citedDomains = new Set(rows.map((r) => r.domain));
   const readOnly = [...new Set(sources.filter((s) => s.outcome !== "cited")
@@ -520,7 +576,7 @@ export function domainsView(rec, { own, knownBrands } = {}) {
     seen.add(key);
     let d = byDomain.get(domain);
     if (!d) {
-      d = { domain, kind: siteKindOf(domain, ctx), cited: 0, read: 0, pages: [] };
+      d = { domain, kind: shownKind(siteKindOf(domain, ctx), ctx.ownBrand), cited: 0, read: 0, pages: [] };
       byDomain.set(domain, d);
     }
     if (cited) d.cited++; else d.read++;
@@ -554,10 +610,19 @@ export function domainsView(rec, { own, knownBrands } = {}) {
  * 2. A brand the capture itself tagged as yours (Settings → my brand).
  * 3. A campaign whose brand this answer names — the owner tracks it, so
  *    seeing how it did here is the point of opening the answer.
- * 4. Exactly one campaign: its brand, even if the answer never named it
- *    ("not named" is the most useful thing the view can say).
+ * 4. A campaign in the same market: the answer names one of its competitors,
+ *    or asks one of its prompts. "Not named" is then worth saying.
+ *
+ * Not "exactly one campaign, so its brand" (1.4.1). The owner, 27 Dec 2026:
+ * with one campaign for a beauty brand, a question about shoes asked
+ * for another client showed the beauty brand as "not mentioned", its
+ * position, and every shoe brand's site as a rival's. Nothing in that answer
+ * was about the campaign; the tool is for any brand, so it guesses none.
+ *
+ * `prompts`: tracked prompts ({ profileId, text }) the caller has, to know a
+ * campaign's question asked outside a run.
  */
-export function ownBrandFor(rec, profiles = []) {
+export function ownBrandFor(rec, profiles = [], prompts = []) {
   const live = (profiles || []).filter((p) => p && !p.deletedAt && p.brand && p.brand.name);
   if (rec.geo && rec.geo.profileId) {
     const p = live.find((x) => x.id === rec.geo.profileId);
@@ -569,7 +634,14 @@ export function ownBrandFor(rec, profiles = []) {
   const named = (rec.brandMentions || []).filter((b) => b.count > 0).map((b) => b.brand);
   const hit = live.find((p) => named.some((n) => sameBrand(n, p.brand.name)));
   if (hit) return { name: hit.brand.name, url: hit.brand.url || "", source: "campaign", campaign: hit.name };
-  if (live.length === 1) return { name: live[0].brand.name, url: live[0].brand.url || "", source: "campaign", campaign: live[0].name };
+  const rivalsOf = (p) => (p.competitors || []).map((c) => c && (c.name || c)).filter((c) => typeof c === "string" && c.trim());
+  const q = normPrompt(rec.userPrompt);
+  const asked = q ? new Set((prompts || []).filter((x) => x && normPrompt(x.text) === q).map((x) => x.profileId)) : new Set();
+  const market = live
+    .map((p) => ({ p, n: rivalsOf(p).filter((c) => named.some((n) => sameBrand(n, c))).length + (asked.has(p.id) ? 100 : 0) }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)[0];
+  if (market) return { name: market.p.brand.name, url: market.p.brand.url || "", source: "campaign", campaign: market.p.name, competitors: rivalsOf(market.p) };
   return null;
 }
 

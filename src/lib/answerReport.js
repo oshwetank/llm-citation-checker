@@ -16,7 +16,7 @@ import { brandsOf } from "./brandVerdict.js";
 import { answerKind, knownVendors, searchesView, brandsView, ownBrandFor, yourBrandView, changesView, pagesView, adsView } from "./analyzeView.js";
 import { buildExportModel } from "./exportDoc.js";
 import { computeBrandMatrix, sameBrand } from "./funnel-omitted.js";
-import { siteKindOf, normDomain } from "./siteKind.js";
+import { siteKindOf, normDomain, shownKind } from "./siteKind.js";
 import { extractBrandAspects } from "./aspects.js";
 import { dayLabel } from "./campaignReport.js";
 
@@ -40,9 +40,9 @@ function productBrand(p, names) {
  * previous  the previous answer to the same prompt on the same engine, or null
  * profiles  the campaigns, for "your brand" (ownBrandFor)
  */
-export function answerReport(rec, { previous = null, profiles = [], generatedAt = Date.now() } = {}) {
+export function answerReport(rec, { previous = null, profiles = [], prompts = [], generatedAt = Date.now() } = {}) {
   const engine = ENGINE_LABEL[rec.platform] || rec.platform || "Engine";
-  const own = ownBrandFor(rec, profiles);
+  const own = ownBrandFor(rec, profiles, prompts);
   const knownBrands = knownVendors(rec);
   const kind = answerKind(rec);
   const brands = brandsView(rec, { own, knownBrands, previous });
@@ -100,7 +100,9 @@ export function answerReport(rec, { previous = null, profiles = [], generatedAt 
   const passagesOf = (name) => (brandsOf(rec).find((m) => sameBrand(m.brand, name)) || {}).passages || [];
   const brandRows = brands.rows.map((b) => ({
     position: b.position, name: b.name, isYou: b.isYou, count: b.count, shownOnly: b.shownOnly,
-    pickedFor: extractBrandAspects(passagesOf(b.name)).slice(0, 2).join(", "),
+    // What brandsView read from the brand's own lines (1.4.1); the old
+    // window around its first mention only when there's no answer text.
+    pickedFor: (rec.answerText ? b.took || [] : extractBrandAspects(passagesOf(b.name))).slice(0, 2).join(", "),
     backing: { label: b.backing.label, tone: b.backing.tone, verdict: b.backing.verdict },
   })).sort((a, b) => (a.position || 99) - (b.position || 99));
   const weak = brandRows.find((b) => b.position && b.position <= 3 && (b.backing.verdict === "own" || b.backing.verdict === "none" || b.backing.verdict === "nocited"));
@@ -113,7 +115,7 @@ export function answerReport(rec, { previous = null, profiles = [], generatedAt 
   const opened = sources.map((s, i) => {
     const domain = normDomain(s.domain || s.url);
     const onPage = [...new Set((present.get(i) || []).map((n) => names.find((b) => sameBrand(b, n))).filter(Boolean))];
-    return { cited: s.outcome === "cited", title: s.title || domain || s.url || "—", url: s.url || "", domain, kind: siteKindOf(domain, ctx), brands: onPage };
+    return { cited: s.outcome === "cited", title: s.title || domain || s.url || "—", url: s.url || "", domain, kind: shownKind(siteKindOf(domain, ctx), ctx.ownBrand), brands: onPage };
   }).sort((a, b) => (b.cited ? 1 : 0) - (a.cited ? 1 : 0));
   const silentRead = own ? opened.filter((p) => !p.cited && p.brands.some((n) => sameBrand(n, own.name))).map((p) => p.domain) : [];
 
@@ -121,7 +123,8 @@ export function answerReport(rec, { previous = null, profiles = [], generatedAt 
   const words = rec.answerText ? rec.answerText.trim().split(/\s+/).length : 0;
   const technical = [
     ["Captured", dateTime(rec.capturedAt)],
-    ["Engine", `${engine}${rec.model ? ` · ${rec.model}` : ""}`],
+    // A model that only repeats the engine ("gemini", stored before 1.4.1) says nothing.
+    ["Engine", `${engine}${rec.model && rec.model.toLowerCase() !== String(rec.platform || "").toLowerCase() ? ` · ${rec.model}` : ""}`],
     ["Type of answer", kind.label],
     ["Answer length", words ? `${words.toLocaleString(undefined)} words` : "not captured"],
     ["Searched the web", rec.searched || sources.length ? "yes" : "no"],

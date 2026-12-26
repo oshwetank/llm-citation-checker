@@ -42,6 +42,19 @@ export function elementWith(html, attr) {
   return h.slice(m.index, depth ? h.length : tag.lastIndex);
 }
 
+/** The nearest <tag> before `at` that is still open there, or -1. */
+function openBefore(h, tag, at) {
+  let i = at;
+  while ((i = h.lastIndexOf(`<${tag}`, i - 1)) >= 0) {
+    if (!/[\s>]/.test(h.charAt(i + tag.length + 1))) continue;
+    const opens = (h.slice(i, at).match(new RegExp(`<${tag}[\\s>]`, "g")) || []).length;
+    const closes = (h.slice(i, at).match(new RegExp(`</${tag}>`, "g")) || []).length;
+    if (opens > closes) return i;
+    if (at - i > 200000) break;
+  }
+  return -1;
+}
+
 /** Where the source panel's list starts in `html`, or -1. */
 export function panelStart(html) {
   const h = String(html || "");
@@ -57,11 +70,19 @@ export function panelStart(html) {
     const aria = (m[0].match(/\baria-label="([^"]{12,})"/) || [])[1];
     const href = (m[0].match(/\bhref="([^"]+)"/) || [])[1];
     if (!aria || !href || !isExternal(decodeEntities(href))) continue;
+    // A chip at the end of an answer's list item ("Match lugs to your
+    // paths: … wet days. Ridgeway Sports") follows that item's
+    // words; a panel card's link opens its item. Taken for the panel, it
+    // cut the answer at "its last heading" (1.4.1).
+    const li = openBefore(h, "li", m.index);
+    if (li >= 0 && strip(h.slice(li, m.index).replace(/^<li\b[^>]*>/, "")).length > 60) continue;
     const title = decodeEntities(aria).replace(/\s+/g, " ").trim();
     // The card's link is an empty overlay; its title follows as text.
     const near = strip(m[1] + " " + h.slice(m.index + m[0].length, m.index + m[0].length + 4000));
     if (!near.includes(title.slice(0, 40))) continue;
-    const ul = h.lastIndexOf("<ul", m.index);
+    // The list it is in, when it is in one still open there; not a list the
+    // answer closed before it (the tips above the panel, 1.4.1).
+    const ul = openBefore(h, "ul", m.index);
     return ul >= 0 ? ul : m.index;
   }
   return -1;

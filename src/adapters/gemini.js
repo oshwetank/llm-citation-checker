@@ -343,6 +343,38 @@ function collectHotels(payload) {
   return { hotels, searches };
 }
 
+/**
+ * The pictures an answer showed (1.4.1). Each sits in the payload as
+ * [[imageUrl], null, w, h], [[pageUrl], pageTitle, n, null, null, site], …,
+ * ["http://googleusercontent.com/image_agent_tag_<id>", null, alt, …]. The
+ * report said "No images" over an answer that showed two. Only the tags the
+ * answer placed (`tags`) are kept when it placed any, in that order.
+ */
+export function geminiImages(payloads, tags = []) {
+  const found = new Map();
+  walk({ payloads }, (v) => {
+    if (!Array.isArray(v) || v.length < 2) return;
+    const tagArr = v.find((x) => Array.isArray(x) && typeof x[0] === "string" && /image_agent_tag_\d+/.test(x[0]));
+    if (!tagArr) return;
+    const id = (/image_agent_tag_\d+/.exec(tagArr[0]) || [])[0];
+    if (found.has(id)) return;
+    const pic = v[0];
+    const url = Array.isArray(pic) && Array.isArray(pic[0]) && typeof pic[0][0] === "string" ? pic[0][0] : null;
+    if (!isHttpUrl(url)) return;
+    const page = Array.isArray(v[1]) ? v[1] : null;
+    const pageUrl = page && Array.isArray(page[0]) && typeof page[0][0] === "string" && isHttpUrl(page[0][0]) ? page[0][0] : null;
+    found.set(id, {
+      url,
+      title: (typeof tagArr[2] === "string" && tagArr[2]) || (page && typeof page[1] === "string" ? page[1] : null),
+      ...(pageUrl ? { pageUrl, attribution: (page && typeof page[5] === "string" && page[5]) || domainOf(pageUrl) || null } : {}),
+      id,
+    });
+  });
+  const ids = tags.filter(Boolean);
+  const list = ids.length ? ids.map((id) => found.get(id)).filter(Boolean) : [...found.values()];
+  return list.map(({ id, ...im }) => im);
+}
+
 // Where a card sits in the answer, Gemini's text holds a placeholder address
 // (http://googleusercontent.com/hotel_content/<id>; also map_, image_ and
 // youtube_ kinds). It is not text anyone reads, and printed raw it looked
@@ -367,6 +399,17 @@ export function stripCardPlaceholders(text) {
     const title = (/\btitle="([^"]*)"/.exec(attrs) || [])[1] || null;
     const id = (/\bentity_id="([^"]*)"/.exec(attrs) || [])[1] || null;
     cards.push({ kind, title, ...(id ? { id } : {}) });
+    return "";
+  });
+  // A picture in the answer (1.4.1): a line "<Image alt="Kestrel Ridge 7
+  // on rocky terrain" caption="…" src="image_agent_tag_…"/>". Stored as
+  // written, Analyze printed the tag mid-answer and each one counted the
+  // brand in its alt text again (Kestrel ×4 for ×2 in the prose; owner's audit
+  // of 27 Dec 2026). Kept as an image card by its tag; geminiImages finds
+  // the picture the tag stands for.
+  clean = clean.replace(/^[ \t]*<Image\b([^>]*)\/?>[ \t]*\n?/gm, (m, attrs) => {
+    const val = (k) => ((new RegExp(`\\b${k}="([^"]*)"`)).exec(attrs) || [])[1] || null;
+    cards.push({ kind: "image", title: val("caption") || val("alt"), ...(val("alt") ? { alt: val("alt") } : {}), ...(val("src") ? { id: val("src") } : {}) });
     return "";
   });
   // Review carousels and a suggested follow-up (1.0.2): "<Carousel>" holding
@@ -623,12 +666,14 @@ export async function adapt(rawCapture, opts = {}) {
       if (!model && typeof v === "string" && v.length < 30 && /^\d[.\d]*\s+(flash|pro|ultra|nano)/i.test(v)) model = v;
     });
   }
-  model = model ? `Gemini ${model}` : "gemini";
+  // Unknown is null (1.4.1): "gemini" here read "Gemini · gemini" on the report.
+  model = model ? `Gemini ${model}` : null;
 
   // Prefer the structural slot; keep the shape scan as a fallback so a future
   // payload reshuffle degrades to the old behaviour instead of to nothing.
   const pathAnswer = extractAnswerFromFrames(payloads);
   const { text: answer, cards } = stripCardPlaceholders(pathAnswer || heuristicAnswer);
+  const images = geminiImages(payloads, cards.filter((c) => c.kind === "image").map((c) => c.id));
   if (!pathAnswer && heuristicAnswer) {
     diag.notes.push("answer: stable slot missing, fell back to a shape scan (payload may have drifted)");
   }
@@ -670,6 +715,7 @@ export async function adapt(rawCapture, opts = {}) {
     places,
     entities,
     brandMentions,
+    ...(images.length ? { images } : {}),
     answerChars: answer.length,
     answerText: answer, // capped by makeRecord; the UI needs this for rank/aspect analysis
     platformSpecific: {

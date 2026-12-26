@@ -669,6 +669,20 @@ export function structuralCandidates(answerText) {
     for (const n of names) { const s = cleanCandidateText(n); if (s) out.push({ text: s, source: "example", group: null }); }
   }
 
+  // A maker named for its range in prose (1.4.1): "budget options like
+  // certain Trelli Gel-Ridge models" (Grok) left Trelli out, written without
+  // bold or a list. A capitalised name inside a sentence, right before
+  // "models", "range", "line" or "series". When what follows its first word
+  // is a model code ("Gel-Ridge", "X2"), only the maker is taken.
+  const rangeOf = /(?<=[\p{Ll},;]\s+)(\p{Lu}[\p{L}\d&.'’-]*(?:\s+[\p{Lu}\d][\p{L}\d&.'’-]*){0,2})\s+(?:models?|range|line(?:-?up)?|series)\b/gu;
+  let rm;
+  while ((rm = rangeOf.exec(answerText))) {
+    const w = rm[1].split(/\s+/);
+    const modelTail = w.length > 1 && w.slice(1).every((x) => /[-\d]/.test(x) || /^\p{Lu}+$/u.test(x));
+    const s = cleanCandidateText(modelTail ? w[0] : rm[1]);
+    if (s && !isNoise(s)) out.push({ text: s, source: "example", group: null });
+  }
+
   // Paragraph leads (e.g. "POCO F7 delivers...", "Realme P4 Power 5G packs...")
   // A bold opening sentence too (1.0.7): Grok's "**Zoho CRM is the best
   // overall choice…**" named its pick only there and in a heading, and the
@@ -2727,7 +2741,10 @@ export function detectBrands(answerText, plainText, ctx = {}) {
       const r = results[i];
       if (/\s/.test(r.brand) || isTracked(r.brand)) continue;
       const hits = [...flat.matchAll(wordRe(r.brand, "gu"))];
-      if (hits.length && hits.every((m) => /\bcertain\s+(?:\p{Lu}[\p{L}\d-]*\s*(?:,|or|and)\s+){0,3}$/iu.test(flat.slice(Math.max(0, m.index - 60), m.index)))) results.splice(i, 1);
+      // Not the maker of those models: "certain Trelli Gel-Ridge models"
+      // names Trelli (1.4.1, Grok), its model written after it.
+      const makerOf = (m) => /^\s+[\p{Lu}\d][\p{L}\d-]*(?:\s+[\p{Lu}\d][\p{L}\d-]*)?\s+(?:models?|range|line(?:-?up)?|series)\b/u.test(flat.slice(m.index + m[0].length, m.index + m[0].length + 60));
+      if (hits.length && hits.every((m) => !makerOf(m) && /\bcertain\s+(?:\p{Lu}[\p{L}\d-]*\s*(?:,|or|and)\s+){0,3}$/iu.test(flat.slice(Math.max(0, m.index - 60), m.index)))) results.splice(i, 1);
     }
     // A one-word result that is part of another result's name ("Jadeite" of
     // "ASICS Gel-Kayano/Jadeite") is that product, written short.

@@ -165,6 +165,15 @@ function markdownToHtml(raw, placeholders) {
       continue;
     }
 
+    // A rule between sections, "---" (1.4.1): Gemini divides its answers
+    // with one and the report printed the three dashes as text.
+    if (/^(?:-[ \t]*){3,}$|^(?:\*[ \t]*){3,}$|^(?:_[ \t]*){3,}$/.test(trimmed)) {
+      flushPara();
+      blocks.push("<hr>");
+      i++;
+      continue;
+    }
+
     if (/^\|.*\|$/.test(trimmed)) {
       flushPara();
       const rows = [];
@@ -223,12 +232,15 @@ function markdownToHtml(raw, placeholders) {
 
     if (/^\d+\.\s+/.test(trimmed)) {
       flushPara();
+      // The list starts where the answer's numbers do (1.4.1): ChatGPT writes
+      // "2. …", a paragraph, "3. …", and each item read "1." on the report.
+      const start = parseInt(trimmed, 10);
       const items = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
         items.push(`<li>${lines[i].trim().replace(/^\d+\.\s+/, "")}</li>`);
         i++;
       }
-      blocks.push(`<ol>${items.join("")}</ol>`);
+      blocks.push(start > 1 ? `<ol start="${start}">${items.join("")}</ol>` : `<ol>${items.join("")}</ol>`);
       continue;
     }
 

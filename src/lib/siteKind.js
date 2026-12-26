@@ -140,3 +140,13 @@ export function siteKindOf(domain, ctx = {}) {
   if (/review|rating|gadget|tech|news|times|magazine|guide|digit|smartprix|mobile/i.test(siteSlug(d))) return "Review sites";
   return "Other";
 }
+
+/**
+ * A kind as the reader is shown it (1.4.1). With no brand of the reader's in
+ * view, a maker's own site is nobody's rival: the report of a shoe question
+ * called a maker's own site a "Rival brand site" for an owner whose only campaign
+ * was a beauty brand. Counted under the same group either way.
+ */
+export function shownKind(kind, ownBrand) {
+  return kind === "Rival brand sites" && !ownBrand ? "Brand sites" : kind;
+}
