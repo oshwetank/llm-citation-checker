@@ -323,11 +323,27 @@ function renderChatGptAnswer(record) {
     // renumbered "1.", so the space after the number is kept from the
     // list pass with a zero-width joiner.
     const line = (t) => markdownToHtml(convert(String(t).replace(/^(\d+\.)\s+/, "$1\u200d ")), placeholders).replace(/^<p>([\s\S]*)<\/p>$/, "$1").replace(/\u200d /g, " ");
+    // A card ChatGPT sent without its picture takes the picture of the
+    // product it shows (1.4.1: the report's four cards were grey boxes while
+    // their products had pictures). Matched by name, words in order.
+    const words = (s) => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const productPic = (name) => {
+      const w = words(name);
+      if (!w.length) return null;
+      const ps = (record.products || []).filter((p) => p && /^https:\/\//.test(String(p.image || "")));
+      const hit = ps.find((p) => words(p.name).join(" ") === w.join(" "))
+        || ps.find((p) => { const pw = new Set(words(p.name)); return w.every((x) => pw.has(x)); })
+        || ps.find((p) => { const pw = new Set(words(p.name)); return w.length > 1 && w.slice(1).filter((x) => x.length >= 4 && pw.has(x)).length >= Math.min(2, w.length - 1) && pw.has(w[0]); });
+      return hit ? hit.image : null;
+    };
     const html = blocks.map((b) => {
       if (b.type === "md") return markdownToHtml(convert(b.text), placeholders);
       if (b.type === "card") {
-        const pic = b.image && /^https:\/\//.test(b.image.url)
-          ? `<div class="gu-pic"><img src="${esc(b.image.url)}" alt="${escText(b.name || "")}" loading="lazy" referrerpolicy="no-referrer"></div>`
+        const picUrl = b.image && /^https:\/\//.test(b.image.url) ? b.image.url : productPic(b.name);
+        // Eager, not lazy: a lazy picture on a later page isn't loaded when
+        // the report is printed.
+        const pic = picUrl
+          ? `<div class="gu-pic"><img src="${esc(picUrl)}" alt="${escText(b.name || "")}" referrerpolicy="no-referrer"></div>`
           : `<div class="gu-pic gu-pic-none"></div>`;
         // Bullets that follow each other are one list, as on the page.
         const merged = [];

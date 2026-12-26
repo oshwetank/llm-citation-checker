@@ -30,8 +30,10 @@ function merchantsOf(p) {
 }
 function productBrand(p, names) {
   if (p.brand) return p.brand;
-  const name = String(p.name || "").trim();
-  const hit = names.find((b) => new RegExp(`^${String(b).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "iu").test(name));
+  // "Men Kestrel Trail Running Shoes…" (a ChatGPT card, 1.4.1): who it's
+  // for is no maker. A name opening with Men/Women/Kids/Unisex is read after it.
+  const name = String(p.name || "").trim().replace(/^(?:(?:men|women|kids|boys|girls|unisex)(?:['’]s)?\b[\s,]*)+/i, "");
+  const hit = names.find((b) => new RegExp(`^${String(b).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "iu").test(name)) || names.find((b) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${String(b).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "iu").test(name));
   return hit || name.split(/\s+/)[0] || "";
 }
 

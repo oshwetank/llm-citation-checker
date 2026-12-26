@@ -504,6 +504,15 @@ async function start() {
   await Promise.all([document.fonts.load("9pt Geist"), document.fonts.load("600 9pt Geist"), document.fonts.load("9pt 'Geist Mono'")]).catch(() => {});
   await document.fonts.ready;
   let count = render(model, root);
+  // Pictures in the answer (1.4.1): printed before they had loaded, they
+  // were empty boxes in the PDF. Each is waited for, up to 8 s in all; one
+  // that won't load is left out rather than printed as a grey box.
+  const pictures = () => [...root.querySelectorAll("img")];
+  await Promise.race([
+    Promise.all(pictures().map((img) => (img.complete ? null : new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); })))),
+    new Promise((r) => setTimeout(r, 8000)),
+  ]);
+  pictures().forEach((img) => { if (img.complete && !img.naturalWidth) { const box = img.closest(".gu-pic"); if (box) box.classList.add("gu-pic-none"); img.remove(); } });
   // Text can change size after it is first drawn (a font that arrives late): laid out
   // again while a page no longer fits.
   for (let i = 0; i < 4; i++) {

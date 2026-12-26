@@ -22,6 +22,7 @@ import { makeRecord, makeSource } from "../schema.js";
 import { isKnownRetrievalName, enginesNamedIn } from "../lib/retrieval.js";
 import { walk, collectByKey, collectObjects, firstPath, isHttpUrl, domainOf } from "../lib/deep.js";
 import { detectBrands } from "../lib/brands.js";
+import { COMMON_WORDS } from "../lib/commonWords.js";
 import { isGenUi, readGenUi } from "../lib/genui.js";
 import { isConversationSource, readConversationSource, limitOfSource, promptOfSourceRequest } from "../lib/chatgptSource.js";
 import { isConversationJson, turnAsCapture } from "../lib/chatgptConversation.js";
@@ -720,6 +721,19 @@ export function sameProduct(cardName, listingName) {
   return !l.some((w) => VARIANT.has(w) && !cs.has(w));
 }
 
+// A card the answer drew and a listing with another title for the same
+// product (1.4.1): "Kestrel Kiprow Crag Ridge ₹5,999" on the card,
+// "Men Kestrel Trail Running Shoes Crag Ridge ₹5,999" on the listing,
+// and the report showed both. The same price, and a word of the card's that
+// is no ordinary word and not its first (the maker), say they are one.
+const priceNum = (s) => { const m = String(s || "").replace(/,/g, "").match(/\d+(?:\.\d+)?/); return m ? Math.round(parseFloat(m[0])) : null; };
+export function samePricedProduct(card, listing) {
+  const a = priceNum(card && card.price), b = priceNum(listing && listing.price);
+  if (a == null || a !== b) return false;
+  const c = productWords(card.name), l = new Set(productWords(listing.name));
+  return c.slice(1).some((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMMON_WORDS.has(w) && l.has(w));
+}
+
 function mergeGenUiCards(products, cards, imageLists) {
   if (!cards || !cards.length) return products;
   const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -729,7 +743,8 @@ function mergeGenUiCards(products, cards, imageLists) {
   for (const c of cards) {
     const pics = c.image ? (imageLists[img++] || []) : [];
     const hit = products.find((p, i) => !used.has(i) && norm(p.name) === norm(c.name))
-      || products.find((p, i) => !used.has(i) && sameProduct(c.name, p.name));
+      || products.find((p, i) => !used.has(i) && sameProduct(c.name, p.name))
+      || products.find((p, i) => !used.has(i) && samePricedProduct(c, p));
     if (hit) {
       used.add(products.indexOf(hit));
       // One product, shown once: the card's name and place (what was on

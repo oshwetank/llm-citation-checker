@@ -2,7 +2,7 @@
  * engines found wrong in the answers and their cards (27 Dec 2026). Made-up
  * brands and sites throughout. Run: node test/audit-141.test.mjs */
 import { stripCardPlaceholders, geminiImages } from "../src/adapters/gemini.js";
-import { stripChipTitles, pageCopyProducts } from "../src/adapters/chatgpt.js";
+import { stripChipTitles, pageCopyProducts, samePricedProduct } from "../src/adapters/chatgpt.js";
 import { cardFacts, fillCardsFromText, spaceAndMore, countOf, countInAnswer } from "../src/lib/cardText.js";
 import { searchedSites } from "../src/lib/aiModeStream.js";
 import { panelStart } from "../src/lib/aioStream.js";
@@ -107,6 +107,19 @@ check("a card's rating, reviews, label and picture", raw.products[0].rating === 
 check("each picture, not a count", Array.isArray(raw.images) && raw.images[0].from === "Trail Mag");
 check("the answer's cards", raw.cards[0].kind === "image");
 check("a model that only repeats the engine is none", raw.model === null);
+
+console.log("ChatGPT cards: one product shown once, with its picture and maker");
+check("a card and a listing with another title, same price, one model word: one product",
+  samePricedProduct({ name: "Kestrel Kiprow Crag Ridge", price: "₹5,999" }, { name: "Men Kestrel Trail Running Shoes Crag Ridge", price: "₹5,999" }));
+check("…another price: two products", !samePricedProduct({ name: "Kestrel Kiprow Crag Ridge", price: "₹5,999" }, { name: "Men Kestrel Trail Running Shoes Crag Ridge", price: "₹7,999" }));
+check("…only the maker and ordinary words shared: two products", !samePricedProduct({ name: "Kestrel Running Shoes", price: "₹5,999" }, { name: "Kestrel Trail Running Shoes", price: "₹5,999" }));
+const card = { platform: "chatgpt", answerText: "Picks", platformSpecific: { genUiBlocks: [{ type: "card", name: "Kestrel Crag Ridge", parts: [{ kind: "md", text: "Grippy" }] }] },
+  products: [{ name: "Men Kestrel Trail Shoes Crag Ridge", image: "https://img.example/ridge.jpg", price: "₹5,999" }] };
+const cardHtml = buildExportModel(card).bodyHtml;
+check("a card sent without a picture shows its product's picture", cardHtml.includes('src="https://img.example/ridge.jpg"'), cardHtml.slice(0, 300));
+check("…loaded at once, not lazily (a later page is printed too)", !/gu-pic"><img[^>]*loading="lazy"/.test(cardHtml));
+const menRep = answerReport({ platform: "chatgpt", answerText: "Kestrel is fine.", brandMentions: [{ brand: "Kestrel", count: 1, firstIndex: 0 }], products: [{ name: "Men Kestrel Trail Running Shoes Crag Ridge", price: "₹5,999" }] }, {});
+check("a card for men is made by its maker, not by \"Men\"", menRep.products[0].brand === "Kestrel", JSON.stringify(menRep.products[0]));
 
 if (failures) { console.log(`\n${failures} failed`); process.exit(1); }
 console.log("\nALL PASSED");
