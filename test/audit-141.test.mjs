@@ -10,6 +10,7 @@ import { buildExportModel } from "../src/lib/exportDoc.js";
 import { brandSegments, brandsView, pagesView } from "../src/lib/analyzeView.js";
 import { answerReport } from "../src/lib/answerReport.js";
 import { rawSummary } from "../src/lib/rawSummary.js";
+import { brandSiteGuess } from "../src/lib/siteIcons.js";
 let failures = 0;
 const check = (l, c, d = "") => { console.log(`  ${c ? "✓" : "✗"} ${l}${c ? "" : "  " + d}`); if (!c) failures++; };
 
@@ -120,6 +121,21 @@ check("a card sent without a picture shows its product's picture", cardHtml.incl
 check("…loaded at once, not lazily (a later page is printed too)", !/gu-pic"><img[^>]*loading="lazy"/.test(cardHtml));
 const menRep = answerReport({ platform: "chatgpt", answerText: "Kestrel is fine.", brandMentions: [{ brand: "Kestrel", count: 1, firstIndex: 0 }], products: [{ name: "Men Kestrel Trail Running Shoes Crag Ridge", price: "₹5,999" }] }, {});
 check("a card for men is made by its maker, not by \"Men\"", menRep.products[0].brand === "Kestrel", JSON.stringify(menRep.products[0]));
+
+console.log("The answer report as a story: verdict, shares, logos, pictures");
+check("a distinctive name is tried as its .com for its logo", brandSiteGuess("Kestrel") === "kestrel.com" && brandSiteGuess("Zento Velo") === "zentovelo.com", `${brandSiteGuess("Kestrel")} ${brandSiteGuess("Zento Velo")}`);
+check("…a name with an ordinary word is not guessed", brandSiteGuess("Bright Path") === null && brandSiteGuess("Orv") === null);
+const story = answerReport({ platform: "chatgpt", capturedAt: 0, answerText: "**Kestrel Ridge** is the pick. Kestrel again. Kestrel. **Zento Velo** too.",
+  brandMentions: [{ brand: "Kestrel", count: 3, firstIndex: 2 }, { brand: "Zento Velo", count: 1, firstIndex: 50 }],
+  sources: [{ url: "https://www.kestrel.example/ridge", domain: "kestrel.example", outcome: "cited", title: "Ridge" }, { url: "https://trailmag.example/x", domain: "trailmag.example", outcome: "fetched", title: "Review" }],
+  products: [{ name: "Kestrel Ridge", price: "₹5,999", image: "https://img.example/r.jpg" }, { name: "Zento Velo 2", price: "₹6,999" }],
+  images: [{ url: "https://img.example/r.jpg", title: "Ridge", pageUrl: "https://trailmag.example/x" }] }, {});
+check("the verdict says who came first and how many cards they had", /named 2 brands and put Kestrel first, with 1 of 2 product cards/.test(story.verdict.join(" ")), story.verdict.join(" "));
+check("each brand's share of the mentions", story.brands[0].share === 75 && story.brands[1].share === 25, story.brands.map((b) => b.share).join());
+check("a logo from the brand's site in the answer, else its likely .com", story.brands[0].icon.domain === "kestrel.example" && story.brands[1].icon.domain === "zento.com", story.brands.map((b) => b.icon.domain).join());
+check("what it did: pages read and cited", story.did.read === 2 && story.did.cited === 1 && story.did.citedDomains.join() === "kestrel.example");
+check("where its information came from, by type", story.sourceMix.reduce((n, x) => n + x.read, 0) === 2);
+check("the pictures it showed, and a card's picture", story.pictures[0].url === "https://img.example/r.jpg" && story.products[0].image === "https://img.example/r.jpg");
 
 if (failures) { console.log(`\n${failures} failed`); process.exit(1); }
 console.log("\nALL PASSED");

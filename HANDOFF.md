@@ -91,6 +91,16 @@ Newest first. Format:
 - Left open: …
 ```
 
+### 2026-12-27 · no version (not in a zip) · agent session (the answer PDF as a story, with pictures and logos)
+- Asked: the owner chose "Build PDF first" from the mockup (story-led PDF, then Word, workbook, Google Sheets, the deck prompt).
+- **Built** (`src/lib/answerReport.js`, `ui/report.js`, `ui/report.css`):
+  - the pages follow the question: an "In short" line (facts only: brands named, who came first, their cards, what backs them, your brand's place), the numbers, then "Who it put forward" (each brand's share of mentions as a bar, its logo, its backing) beside "What it did before answering" (searches, pages read, cited, and a bar of the kinds of site it read); then the answer as shown, the pictures it showed, why these brands (with the cited sites behind each), since you last asked, where buyers go (each card with its picture), and the details last;
+  - new report fields: `verdict`, `did`, `sourceMix`, `pictures`; on brands `share`, `backers`, `icon`; on products `image`.
+- **Logos** (the owner: "a lot of brands' logos are not coming in"): a brand got an icon only when the answer showed its own site; of nine shoe brands in one answer, one did. `brandSiteGuess` (siteIcons.js) now tries a distinctive one- or two-word name as name.com; a name with an ordinary word, or under 4 letters, is not guessed. Google's icon service answers an unknown site with its 16 px globe, which leaves the letter badge. Used by the report, Analyze and the Dashboard (`ui/siteIcon.js`).
+- `pdf-report-ui`'s privacy check now allows images (the pictures and logos) and nothing else; a new check says the logos come from the same icon service Analyze uses.
+- Tested: all unit files pass (99 plus `audit-141` and `brands-trail-141`); `audit-141`'s 8 new checks fail on the old code (no `brandSiteGuess`, no `verdict`); browser tests `pdf-report-ui`, `pdf-report`, `answer-extras-ui`, `analyze-tab`, `analyze-popup`, `genui-answer-ui`, `brand-detail`, `site-icons`, `site-icons-ui`, `campaign-board-ui`, `dashboard`, `chatgpt-ads`, `feedback-bundle`, `gemini-hotels` pass. The owner's seven captures were replayed and printed to PDF here and looked over. Not tested: the full browser suite; the owner's PC; a guessed .com that belongs to another company (it would show that company's icon).
+- Left open: Word, the new workbook, Open in Google Sheets, CSV, the deck prompt.
+
 ### 2026-12-27 · no version (not in a zip) · agent session (the owner's PDF of a ChatGPT shopping answer)
 - Asked: the owner sent the answer PDF from the 1.4.1 test zip and called the PDF flat (no pictures, not the answer as shown, no story), asked for better Excel, Word and Google Sheets exports, a deck made by the user's own AI from a prompt, and logos. A mockup of the redesign went to the owner first (rule 8); nothing of it is built.
 - **Fixed now**, each with a check in `audit-141`:

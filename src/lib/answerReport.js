@@ -19,6 +19,7 @@ import { computeBrandMatrix, sameBrand } from "./funnel-omitted.js";
 import { siteKindOf, normDomain, shownKind } from "./siteKind.js";
 import { extractBrandAspects } from "./aspects.js";
 import { dayLabel } from "./campaignReport.js";
+import { brandIconSite, badgeFor } from "./siteIcons.js";
 
 const ENGINE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", grok: "Grok", aimode: "AI Mode", aio: "AI Overviews" };
 const ORD = (n) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
@@ -90,6 +91,7 @@ export function answerReport(rec, { previous = null, profiles = [], prompts = []
       n: i + 1, name: p.name || "—", brand, isYou: !!own && sameBrand(brand, own.name),
       price: p.price || "", rating: p.rating != null ? Number(p.rating) : null, reviews: p.reviews != null ? p.reviews : null,
       sendsTo: stores[0] || "", imageFrom: host(p.image), stores: p.merchant || "",
+      image: /^https:\/\//.test(String(p.image || "")) ? p.image : "",
     };
   });
   const topDest = (() => {
@@ -106,7 +108,14 @@ export function answerReport(rec, { previous = null, profiles = [], prompts = []
     // window around its first mention only when there's no answer text.
     pickedFor: (rec.answerText ? b.took || [] : extractBrandAspects(passagesOf(b.name))).slice(0, 2).join(", "),
     backing: { label: b.backing.label, tone: b.backing.tone, verdict: b.backing.verdict },
+    // The story-led report (1.4.1): its share of all brand mentions, the
+    // sites that back it, and what draws its logo.
+    share: 0,
+    backers: (b.backing.backers || []).map((x) => ({ domain: x.domain, own: !!x.own })),
+    icon: { domain: brandIconSite(b.name, rec), ...badgeFor(b.name) },
   })).sort((a, b) => (a.position || 99) - (b.position || 99));
+  const mentionTotal = brandRows.reduce((n, b) => n + (b.count || 0), 0);
+  brandRows.forEach((b) => { b.share = mentionTotal ? Math.round((b.count || 0) * 100 / mentionTotal) : 0; });
   const weak = brandRows.find((b) => b.position && b.position <= 3 && (b.backing.verdict === "own" || b.backing.verdict === "none" || b.backing.verdict === "nocited"));
   const brandNote = weak ? `${weak.name} was mentioned ${weak.position === 1 ? "first" : ORD(weak.position)} with ${weak.backing.verdict === "own" ? "only its own site" : "no cited page"} behind it.` : "";
 
@@ -120,6 +129,35 @@ export function answerReport(rec, { previous = null, profiles = [], prompts = []
     return { cited: s.outcome === "cited", title: s.title || domain || s.url || "—", url: s.url || "", domain, kind: shownKind(siteKindOf(domain, ctx), ctx.ownBrand), brands: onPage };
   }).sort((a, b) => (b.cited ? 1 : 0) - (a.cited ? 1 : 0));
   const silentRead = own ? opened.filter((p) => !p.cited && p.brands.some((n) => sameBrand(n, own.name))).map((p) => p.domain) : [];
+
+  // Where its information came from: every page it opened, by type.
+  const mix = new Map();
+  opened.forEach((p) => { const e = mix.get(p.kind) || { kind: p.kind, read: 0, cited: 0 }; e.read++; if (p.cited) e.cited++; mix.set(p.kind, e); });
+  const sourceMix = [...mix.values()].sort((a, b) => b.cited - a.cited || b.read - a.read);
+
+  // The report's first line: what the answer did, in facts only (no advice,
+  // 0.59.0). Built from the counts above, so it can't say what they don't.
+  const verdict = [];
+  const first = named[0];
+  if (!named.length) verdict.push(`${engine} named no brand.`);
+  else {
+    const cardsOfFirst = first ? productRows.filter((r) => sameBrand(r.brand, first.name)).length : 0;
+    const picks = productRows.length > 1 && cardsOfFirst ? `, with ${cardsOfFirst} of ${productRows.length} product cards` : "";
+    verdict.push(`${engine} named ${plural(named.length, "brand")} and put ${first.name} first${picks}.`);
+    const fr = brandRows.find((b) => sameBrand(b.name, first.name));
+    if (fr && fr.backers.length) {
+      const ind = fr.backers.filter((x) => !x.own).length;
+      verdict.push(ind ? `${plural(ind, "independent site")} it cited ${ind === 1 ? "backs" : "back"} ${first.name}.` : `Only ${first.name}'s own site backs it among the pages cited.`);
+    } else if (cited.length) verdict.push(`No page it cited names ${first.name}.`);
+    else if (sources.length) verdict.push(`It read ${plural(sources.length, "page")} and linked none of them.`);
+  }
+  if (own) verdict.push(ownRow && ownRow.position ? `${own.name} was mentioned ${ownRow.position === 1 ? "first" : ORD(ownRow.position)}.` : `${own.name} was not mentioned.`);
+  const did = {
+    searches: searches.rows.map((r) => r.text).slice(0, 4), moreSearches: Math.max(0, searches.rows.length - 4), unpublished: !!searches.unpublished,
+    read: sources.length, cited: cited.length,
+    citedDomains: [...new Set(opened.filter((p) => p.cited).map((p) => p.domain))].slice(0, 6),
+    fromMemory: !(rec.searched || sources.length),
+  };
 
   const doc = buildExportModel(rec);
   const words = rec.answerText ? rec.answerText.trim().split(/\s+/).length : 0;
@@ -140,7 +178,10 @@ export function answerReport(rec, { previous = null, profiles = [], prompts = []
     ok: true,
     engine, prompt: rec.userPrompt || "(no prompt captured)", capturedAt: rec.capturedAt, generatedAt,
     own: own ? { name: own.name } : null,
-    chips, kpis,
+    chips, kpis, verdict, did, sourceMix,
+    // The pictures the engine showed (1.4.1): drawn under the answer when the
+    // answer's own text doesn't carry them.
+    pictures: images.filter((im) => im && /^https:\/\//.test(String(im.url || im.thumbnail || ""))).slice(0, 8).map((im) => ({ url: im.url || im.thumbnail, title: im.title || im.alt || "", from: host(im.pageUrl || im.sourceUrl || "") || im.attribution || "" })),
     you: you ? { name: you.name, tiles: you.tiles.map((t) => ({ label: t.label, value: t.value, tone: t.tone })) } : null,
     products: productRows, productNote: topDest,
     brands: brandRows, brandNote, brandNames: names,

@@ -4,7 +4,7 @@
  * icon (its globe comes back 16px wide), when the image fails, or when icons
  * are off in Settings → Display.
  */
-import { iconSrc, iconsOn, brandSiteFor, badgeFor, NO_ICON_WIDTH } from "../src/lib/siteIcons.js";
+import { iconSrc, iconsOn, brandSiteFor, brandIconSite, brandSiteGuess, badgeFor, NO_ICON_WIDTH } from "../src/lib/siteIcons.js";
 
 function make(label, domain, px) {
   const b = badgeFor(label || domain);
@@ -33,12 +33,12 @@ function make(label, domain, px) {
 /** The icon of a site, by its domain. */
 export function siteIcon(domain, px = 16) { return make(domain, domain, px); }
 
-/** The icon of a brand: its own site's when the answer shows it, else its letter. */
-export function brandIcon(name, rec, px = 16) { return make(name, brandSiteFor(name, rec), px); }
+/** The icon of a brand: its own site's when the answer shows it, else its likely site's (1.4.1), else its letter. */
+export function brandIcon(name, rec, px = 16) { return make(name, brandIconSite(name, rec), px); }
 
 /** A brand's icon from the first of several answers that shows its site (the Dashboard). */
 export function brandIconFrom(name, recs, px = 16) {
   let domain = null;
   for (const rec of recs || []) { domain = rec && brandSiteFor(name, rec); if (domain) break; }
-  return make(name, domain, px);
+  return make(name, domain || brandSiteGuess(name), px);
 }

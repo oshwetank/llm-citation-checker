@@ -23,6 +23,7 @@ autoRelabel();
 import { formatMoney } from "../src/lib/money.js";
 import { answerReport } from "../src/lib/answerReport.js";
 import { dayLabel } from "../src/lib/campaignReport.js";
+import { iconsOn, iconSrc, NO_ICON_WIDTH } from "../src/lib/siteIcons.js";
 
 /* ---------- markup ---------- */
 class Raw { constructor(s) { this.s = s; } }
@@ -131,6 +132,7 @@ function stackedBars(rows, { width = 340, labelW = 64 } = {}) {
   return raw(`<svg viewBox="0 0 ${width} ${rows.length * 21 + 4}" width="100%" role="img">${s}</svg>`);
 }
 const legend = (items) => html`<div class="legend">${items.map(([c, t]) => html`<span><span class="sw" style="background:${raw(c)}"></span>${t}</span>`)}</div>`;
+const plural = (n, w, ws = `${w}s`) => `${n} ${n === 1 ? w : ws}`;
 const clip = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
 
 /* ---------- blocks ---------- */
@@ -277,25 +279,42 @@ function methodPage(m, p) {
 }
 
 /* ---------- the answer report's pages ---------- */
+/*
+ * The answer report as a story (1.4.1). Reported by the owner: the PDF was
+ * "very flat", tables in the order the code had them, no pictures, no flow.
+ * It now follows the question: 1 the question and what came of it, 2 what
+ * the engine did before answering, 3 what it said (as shown, pictures and
+ * cards), 4 who it put forward and why, 5 where buyers go, then the details.
+ */
+function brandMark(b) {
+  const ic = b.icon || {};
+  const src = ic.domain && iconsOn(globalThis.localStorage) ? iconSrc(ic.domain, 32) : null;
+  return html`<span class="si" style="--si-bg:${ic.bg || "#64748b"}" aria-hidden="true">${ic.letter || "?"}${src ? html`<img src="${src}" alt="" referrerpolicy="no-referrer">` : ""}</span>`;
+}
+const toneOf = (t) => (t === "good" ? "good" : t === "bad" ? "bad" : "warn");
+
 function answerPage1(m) {
-  const own = m.own && m.own.name;
-  const blocks = [
-    blk(html`<div class="kpis" style="grid-template-columns:repeat(${raw(String(m.kpis.length))},1fr)">${m.kpis.map((t) => html`<div class="kpi"><span class="l">${t.label}</span><span class="v">${t.value}</span><span class="d flat">${t.sub}</span></div>`)}</div>`),
-  ];
+  const blocks = [];
+  // 1 · The question, and what came of it.
+  blocks.push(blk(html`<div class="card tint verdict"><span class="eyebrow">In short</span><p>${m.verdict.join(" ")}</p></div>`));
+  blocks.push(blk(html`<div class="kpis" style="grid-template-columns:repeat(${raw(String(m.kpis.length))},1fr)">${m.kpis.map((t) => html`<div class="kpi"><span class="l">${t.label}</span><span class="v">${t.value}</span><span class="d flat">${t.sub}</span></div>`)}</div>`));
   if (m.you) blocks.push(blk(html`<div class="card tint"><h3>${m.you.name} in this answer</h3><div class="strip">${m.you.tiles.map((t) => html`<span class="chip${t.tone === "bad" ? " off" : ""}">${t.label} · ${t.value}</span>`)}</div></div>`));
-  if (m.products.length) {
-    blocks.push(blk(card("Product cards and where to buy", table(["#", "Product", ["Price", "n"], "Rating", "Card sends buyers to", "Image from", "Stores listed"], m.products.map((p) => html`<tr${raw(p.isYou ? ' class="you"' : "")}><td><b>${String(p.n)}</b></td><td><b>${p.name}</b>${p.brand ? html`<br><span class="small muted">${p.brand}</span>` : ""}</td><td class="n">${p.price || "—"}</td><td class="nw">${p.rating != null ? `★ ${p.rating}${p.reviews != null ? ` (${p.reviews})` : ""}` : "—"}</td><td>${p.sendsTo || "—"}</td><td>${p.imageFrom || "—"}</td><td class="small">${p.stores || "—"}</td></tr>`), { split: true }),
-      note(`The store list is what ${m.engine} shows when someone opens the card.${m.productNote ? ` ${m.productNote}` : ""}`)), { split: true }));
-  }
-  const tone = (t) => (t === "good" ? "good" : t === "bad" ? "bad" : "warn");
-  const backs = card("What backs each brand", m.brands.length
-    ? table(["#", "Brand", ["Mentions", "n"], "Picked for", "Backing"], m.brands.map((b) => html`<tr${raw(b.isYou ? ' class="you"' : "")}><td><b>${b.position ? String(b.position) : "–"}</b></td><td>${b.name}${b.shownOnly ? html` <span class="small muted">card only</span>` : ""}</td><td class="n">${b.count ? `×${b.count}` : "—"}</td><td>${b.pickedFor || "—"}</td><td><span class="pill ${tone(b.backing.tone)}">${b.backing.label}</span></td></tr>`), { split: true })
-    : note("The answer mentioned no brand."), m.brandNote ? note(m.brandNote) : "");
-  const icon = { added: ["good", "+"], up: ["good", "↑"], down: ["bad", "↓"], dropped: ["bad", "−"], same: ["neutral", "="], site: ["neutral", "↻"] };
-  const since = m.changes
-    ? html`<div class="card tint"><h3>Since you last asked (${m.changes.at})</h3><ul class="find">${m.changes.items.map((c) => html`<li><b class="k"><span class="pill ${(icon[c.kind] || icon.same)[0]}">${(icon[c.kind] || icon.same)[1]}</span></b><span>${c.text}</span></li>`)}</ul></div>`
-    : card("Since you last asked", note(`This is the first time this prompt was captured on ${m.engine}, so there is nothing to compare with yet.`));
-  blocks.push(blk(html`<div class="grid32">${backs}${since}</div>`));
+  // Who it put forward | what it did before answering.
+  const top = Math.max(1, ...m.brands.map((b) => b.share || 0));
+  const who = card("Who it put forward", m.brands.length
+    ? html`<div class="shares">${m.brands.slice(0, 10).map((b) => html`<div class="share${b.isYou ? " you" : ""}"><span class="nm">${brandMark(b)}${b.name}</span><span class="track"><i style="width:${raw(String(Math.max(2, Math.round((b.share || 0) * 100 / top))))}%"></i></span><span class="n">${b.count ? `×${b.count}` : "card"}</span><span class="pill ${toneOf(b.backing.tone)}">${b.backing.label}</span></div>`)}</div>${m.brands.length > 10 ? note(`and ${m.brands.length - 10} more, in "Why these brands".`) : ""}`
+    : note("The answer mentioned no brand."), note("Bar = share of all brand mentions in the answer, in the order they first appear."));
+  const d = m.did;
+  const mixTotal = m.sourceMix.reduce((n, x) => n + x.read, 0);
+  const did = card("What it did before answering", d.fromMemory
+    ? note("It answered from memory, without searching the web.")
+    : html`<ol class="steps">
+        <li><b>Searched</b> ${d.unpublished ? html`<span class="muted">${m.engine} doesn’t show what it searched for.</span>` : d.searches.length ? html`${d.searches.map((q) => html`<span class="q">${clip(q, 90)}</span>`)}${d.moreSearches ? html`<span class="muted"> and ${String(d.moreSearches)} more</span>` : ""}` : html`<span class="muted">no search shown</span>`}</li>
+        <li><b>Read</b> ${plural(d.read, "page")}</li>
+        <li><b>Cited</b> ${String(d.cited)}${d.citedDomains.length ? html`: ${d.citedDomains.join(", ")}` : ""}</li>
+      </ol>
+      ${mixTotal ? html`<div class="mix">${m.sourceMix.map((x) => html`<i style="flex:${raw(String(x.read))};background:${raw(KIND_COLORS[x.kind] || "#94a3b8")}" title="${x.kind}"></i>`)}</div><div class="legend small">${m.sourceMix.map((x) => html`<span><i style="background:${raw(KIND_COLORS[x.kind] || "#94a3b8")}"></i>${x.kind} ${String(x.read)}${x.cited ? html` <b>(${String(x.cited)} cited)</b>` : ""}</span>`)}</div>` : ""}`);
+  blocks.push(blk(html`<div class="grid2" style="align-items:start">${who}${did}</div>`));
   const long = String(m.prompt).length > 140;
   return {
     titles: html`<div class="titles" style="gap:1.6mm"><span class="eyebrow">Answer report · ${m.engine} · ${m.captured}</span><h1 style="font-size:${raw(long ? "14pt" : "22pt")};line-height:1.2">${m.prompt}</h1><div class="strip">${m.chips.map((c) => html`<span class="chip${c.kind === "type" ? " type" : c.off ? " off" : ""}">${c.text}</span>`)}</div></div>`,
@@ -304,26 +323,40 @@ function answerPage1(m) {
 }
 
 function answerPage2(m) {
-  const words = String(m.answerText || "").split(/\s+/).length;
-  const answerCard = m.answer.hasText
-    ? html`<div class="card"><h3>The answer, as ${m.engine} showed it</h3><div class="answer" data-splitbox>${raw(m.answer.html)}</div>${note(`Brand names highlighted; grey chips are ${m.engine}’s own source links.${m.answer.truncated ? " The answer was long; the capture keeps its first 30,000 characters." : ""}`)}</div>`
-    : card(`The answer, as ${m.engine} showed it`, note("The answer text wasn’t captured for this answer; the rest of the report comes from its searches, pages and cards."));
+  const blocks = [];
+  // 3 · What it said.
+  blocks.push(blk(m.answer.hasText
+    ? html`<div class="card"><span class="eyebrow">What it said</span><h3>The answer, as ${m.engine} showed it</h3><div class="answer" data-splitbox>${raw(m.answer.html)}</div>${note(`Brand names highlighted; grey chips are ${m.engine}’s own source links.${m.answer.truncated ? " The answer was long; the capture keeps its first 30,000 characters." : ""}`)}</div>`
+    : card(`The answer, as ${m.engine} showed it`, note("The answer text wasn’t captured for this answer; the rest of the report comes from its searches, pages and cards.")), { split: true }));
+  if ((m.pictures || []).length && !/<img\b/.test(m.answer.html || "")) {
+    blocks.push(blk(html`<div class="card"><h3>Pictures it showed</h3><div class="pics">${m.pictures.map((x) => html`<figure><img class="pic" src="${x.url}" alt="" referrerpolicy="no-referrer"><figcaption>${clip(x.title || x.from || "", 60)}${x.from && x.title ? html`<br><span class="muted">${x.from}</span>` : ""}</figcaption></figure>`)}</div></div>`));
+  }
+  // The engine's ad sat with the answer, so it follows the answer here.
+  if ((m.ads || []).length) blocks.push(blk(adsCard(m)));
+  // 4 · Why these brands.
+  const backedBy = (b) => (b.backers.length ? b.backers.map((x) => x.domain + (x.own ? " (own)" : "")).join(", ") : "—");
+  const why = html`<div class="card"><span class="eyebrow">Why these brands</span><h3>What backs each brand</h3>${m.brands.length
+    ? table(["#", "Brand", ["Mentions", "n"], "Picked for", "Backed by (cited pages)", "Backing"], m.brands.map((b) => html`<tr${raw(b.isYou ? ' class="you"' : "")}><td><b>${b.position ? String(b.position) : "–"}</b></td><td class="nw">${brandMark(b)}${b.name}${b.shownOnly ? html` <span class="small muted">card only</span>` : ""}</td><td class="n">${b.count ? `×${b.count}` : "—"}</td><td>${b.pickedFor || "—"}</td><td class="small wrap">${backedBy(b)}</td><td><span class="pill ${toneOf(b.backing.tone)}">${b.backing.label}</span></td></tr>`), { split: true })
+    : note("The answer mentioned no brand.")}${m.brandNote ? note(m.brandNote) : ""}</div>`;
+  blocks.push(blk(why, { split: true }));
+  const icon = { added: ["good", "+"], up: ["good", "↑"], down: ["bad", "↓"], dropped: ["bad", "−"], same: ["neutral", "="], site: ["neutral", "↻"] };
+  blocks.push(blk(m.changes
+    ? html`<div class="card tint"><h3>Since you last asked (${m.changes.at})</h3><ul class="find">${m.changes.items.map((c) => html`<li><b class="k"><span class="pill ${(icon[c.kind] || icon.same)[0]}">${(icon[c.kind] || icon.same)[1]}</span></b><span>${c.text}</span></li>`)}</ul></div>`
+    : card("Since you last asked", note(`This is the first time this prompt was captured on ${m.engine}, so there is nothing to compare with yet.`))));
+  // 5 · Where buyers go.
+  if (m.products.length) {
+    blocks.push(blk(html`<div class="card"><span class="eyebrow">Where buyers go</span><h3>Product cards and where to buy</h3>${table(["", "Product", ["Price", "n"], "Rating", "Card sends buyers to", "Stores listed"], m.products.map((p) => html`<tr${raw(p.isYou ? ' class="you"' : "")}><td class="pic">${p.image ? html`<img class="thumb" src="${p.image}" alt="" referrerpolicy="no-referrer">` : html`<span class="thumb none">${String(p.n)}</span>`}</td><td><b>${p.name}</b>${p.brand ? html`<br><span class="small muted">${p.brand}</span>` : ""}</td><td class="n">${p.price || "—"}</td><td class="nw">${p.rating != null ? `★ ${p.rating}${p.reviews != null ? ` (${p.reviews})` : ""}` : "—"}</td><td>${p.sendsTo || "—"}</td><td class="small">${p.stores || "—"}</td></tr>`), { split: true })}${note(`The store list is what ${m.engine} shows when someone opens the card.${m.productNote ? ` ${m.productNote}` : ""}`)}</div>`, { split: true }));
+  }
+  // 6 · The details.
   const tech = card("Technical details", html`<table class="tight"><tbody>${m.technical.map(([k, v]) => html`<tr><td class="small muted nw">${k}</td><td class="wrap">${v}</td></tr>`)}</tbody></table>`);
   const searches = card("Searches it ran", m.searches.rows.length
     ? table(["Type", "Search", "Looks for"], m.searches.rows.map((r) => html`<tr><td><span class="pill neutral">${r.lane}</span></td><td class="wrap">${r.text}${r.detail ? html`<br><span class="small muted">${r.detail}</span>` : ""}</td><td class="small muted">${r.tag}</td></tr>`), { split: true })
     : note(m.searches.unpublished ? `${m.engine} searched the web but doesn’t show what it searched for.` : "It answered without searching."));
-  const opened = card("Every page it opened", m.opened.length
+  blocks.push(blk(html`<div class="grid2" style="align-items:start">${tech}${searches}</div>`));
+  blocks.push(blk(card("Every page it opened", m.opened.length
     ? table(["", "Page", "Domain · type", "Brands on the page"], m.opened.map((p) => html`<tr><td class="nw"><span class="pill ${p.cited ? "good" : "neutral"}">${p.cited ? "Cited" : "Read only"}</span></td><td class="wrap">${clip(p.title, 110)}${p.url ? html`<br><span class="small muted url">${clip(p.url, 120)}</span>` : ""}</td><td class="small muted">${p.domain} · ${p.kind}</td><td class="small">${p.brands.join(", ") || "—"}</td></tr>`), { split: true })
-    : note("It opened no pages."), note(`Read only = ${m.engine} opened the page while searching but did not link it.${m.silentRead.length && m.own ? ` ${clip(m.silentRead.join(", "), 120)} ${m.silentRead.length === 1 ? "mentions" : "mention"} ${m.own.name} yet ${m.silentRead.length === 1 ? "was" : "were"} not cited.` : ""}`));
-  // The engine's ad sat with the answer, so it follows the answer here.
-  const ads = (m.ads || []).length ? [blk(adsCard(m))] : [];
-  const short = !m.answer.hasText || words < 320;
-  return {
-    titles: null,
-    blocks: short
-      ? [blk(html`<div class="grid32" style="align-items:start">${answerCard}<div style="display:flex;flex-direction:column;gap:4mm">${tech}${searches}</div></div>`), ...ads, blk(opened, { split: true })]
-      : [blk(answerCard, { split: true }), ...ads, blk(html`<div class="grid2" style="align-items:start">${tech}${searches}</div>`), blk(opened, { split: true })],
-  };
+    : note("It opened no pages."), note(`Read only = ${m.engine} opened the page while searching but did not link it.${m.silentRead.length && m.own ? ` ${clip(m.silentRead.join(", "), 120)} ${m.silentRead.length === 1 ? "mentions" : "mention"} ${m.own.name} yet ${m.silentRead.length === 1 ? "was" : "were"} not cited.` : ""}`)), { split: true }));
+  return { titles: null, blocks };
 }
 
 function adsCard(m) {
@@ -415,6 +448,7 @@ function paginate(page, header, foot, contTitle) {
         copy.querySelector(SPLIT_BOX).textContent = "";
         // The block's notes stay with its first part.
         copy.querySelectorAll(".note").forEach((x) => x.remove());
+        copy.querySelectorAll(".card > .eyebrow").forEach((x) => x.remove());
         const h = copy.querySelector("h3");
         if (h && !h.querySelector(".cont")) h.insertAdjacentHTML("beforeend", ' <span class="cont">(continued)</span>');
         insertTop(copy);
@@ -512,7 +546,12 @@ async function start() {
     Promise.all(pictures().map((img) => (img.complete ? null : new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); })))),
     new Promise((r) => setTimeout(r, 8000)),
   ]);
-  pictures().forEach((img) => { if (img.complete && !img.naturalWidth) { const box = img.closest(".gu-pic"); if (box) box.classList.add("gu-pic-none"); img.remove(); } });
+  pictures().forEach((img) => {
+    // A logo Google has no icon for comes back as its 16px globe: the letter stays.
+    if (img.closest(".si")) { if (!img.complete || img.naturalWidth <= NO_ICON_WIDTH) img.remove(); return; }
+    if (img.classList.contains("pic") && (!img.complete || !img.naturalWidth)) { const fig = img.closest("figure"); if (fig) fig.remove(); return; }
+    if (img.complete && !img.naturalWidth) { const box = img.closest(".gu-pic"); if (box) box.classList.add("gu-pic-none"); if (img.classList.contains("thumb")) img.replaceWith(Object.assign(document.createElement("span"), { className: "thumb none" })); else img.remove(); }
+  });
   // Text can change size after it is first drawn (a font that arrives late): laid out
   // again while a page no longer fits.
   for (let i = 0; i < 4; i++) {

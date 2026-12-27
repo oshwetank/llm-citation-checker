@@ -16,6 +16,7 @@
  * gets a letter badge: no site is guessed from the name.
  */
 import { normDomain, isBrandSite, siteSlug } from "./siteKind.js";
+import { COMMON_WORDS } from "./commonWords.js";
 
 export const ICONS_KEY = "cito-site-icons";
 
@@ -64,4 +65,27 @@ export function badgeFor(text) {
   let h = 0;
   for (const ch of raw.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return { letter, bg: BADGE[h % BADGE.length] };
+}
+
+/*
+ * The brand's likely site from its name alone (1.4.1, the owner: "a lot of
+ * brands' logos are not coming in"). Only a capture that shows the brand's
+ * site gave it an icon, and few do: of nine shoe brands in one answer, one.
+ * A distinctive name is now tried as name.com (its words run together):
+ * Google's icon service answers an unknown address with its globe, which
+ * leaves the letter badge. A name with an ordinary word in it ("New
+ * Balance", "Bright Path") or a short one is not guessed, because the .com
+ * of an ordinary word is usually someone else's.
+ */
+export function brandSiteGuess(name) {
+  const words = String(name || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 2) return null;
+  if (words.some((w) => !/^[a-z0-9]+$/.test(w) || COMMON_WORDS.has(w))) return null;
+  const compact = words.join("");
+  return compact.length >= 4 && /[a-z]/.test(compact) ? `${compact}.com` : null;
+}
+
+/** The brand's site for its icon: shown in the answer, else guessed from its name. */
+export function brandIconSite(name, rec) {
+  return brandSiteFor(name, rec) || brandSiteGuess(name);
 }
