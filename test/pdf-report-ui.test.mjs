@@ -12,7 +12,8 @@
  * reached, so the Prompts page's table is longer than a page and the
  * report has to carry it over. Checks every page fits its A4 box, the
  * pages are numbered, Chrome's own PDF has one page per report page, the
- * fonts are the bundled ones and nothing is fetched from the network.
+ * fonts are the bundled ones and nothing but the answer's pictures and the
+ * brands' logos (1.4.1) is fetched from the network.
  * test/pdf-report.test.mjs checks the numbers.
  */
 import { readFileSync, rmSync } from "node:fs";
@@ -170,7 +171,7 @@ try {
     if (/^(chrome-extension|data|blob):/.test(r.url())) return;
     let from = "";
     try { from = r.frame().page().url(); } catch (_) {}
-    if (/\/ui\/report\.html/.test(from)) external.push(r.url());
+    if (/\/ui\/report\.html/.test(from)) external.push({ url: r.url(), type: r.resourceType() });
   });
   const page = await context.newPage();
   const pageErrors = [];
@@ -247,7 +248,13 @@ try {
   await ans.close();
 
   console.log("\nprivacy");
-  check("nothing was fetched from the network", external.length === 0, external.slice(0, 3).join(" | "));
+  // Since 1.4.1 the answer report shows the pictures the engine showed and
+  // the brands' logos, as Analyze does, so it loads those images. Nothing
+  // else: no font, script or data request leaves the extension.
+  const notImages = external.filter((x) => x.type !== "image");
+  check("nothing but the answer's pictures and logos is fetched from the network", notImages.length === 0, notImages.slice(0, 3).map((x) => `${x.type} ${x.url}`).join(" | "));
+  const logos = external.filter((x) => /gstatic\.com\/faviconV2/.test(x.url));
+  check("logos come from the site-icon service Analyze uses", logos.length > 0 && logos.every((x) => /^https:\/\/t3\.gstatic\.com\/faviconV2\?/.test(x.url)), `${logos.length} logo requests`);
   check("no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
   await page.close();
 } catch (err) {

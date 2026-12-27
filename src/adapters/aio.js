@@ -8,6 +8,7 @@
  * with no overview is a record too: "no overview shown" is the finding.
  */
 import { makeRecord, makeSource } from "../schema.js";
+import { fillCardsFromText, spaceAndMore, countInAnswer } from "../lib/cardText.js";
 import { detectBrands, vendorFromProductName } from "../lib/brands.js";
 import { readAio } from "../lib/aioStream.js";
 import { stripCiteMarkers } from "../lib/deep.js";
@@ -70,10 +71,10 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
     const had = byName.get(name);
     byName.set(name, had ? { ...had, price: had.price || p.price, rating: had.rating ?? p.rating, image: had.image || p.image } : { ...p, name });
   }
-  const products = [...byName.values()].map((p) => ({ name: p.name, price: p.price, rating: p.rating, brand: vendorFromProductName(p.name) || null, ...(p.image ? { images: [p.image] } : {}) }));
+  const products = fillCardsFromText([...byName.values()].map((p) => ({ name: p.name, price: p.price, rating: p.rating, brand: vendorFromProductName(p.name) || null, ...(p.image ? { images: [p.image] } : {}) })), r.answerText || "");
   // The stored text keeps [[cite:URL]] after each cited sentence; everything
   // that reads the words (brands, counts, length) reads it without them.
-  const marked = r.answerText || "";
+  const marked = spaceAndMore(r.answerText || "");
   const text = stripCiteMarkers(marked);
   const cardText = products.map((p) => p.name).join("\n");
   const places = (r.places || []).map((p) => ({ name: p.name, address: p.address || null }));
@@ -81,7 +82,7 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
   // 4.4") names the shop it's listed at: not a brand of the answer.
   const forBrands = cardTrailersOff(text);
   const brandRes = text ? detectBrands(forBrands, `${forBrands}\n${cardText}`, { sources, tracked: options.tracked, prompt: r.prompt, products, places }) : { brands: [], entities: [] };
-  const brandMentions = withoutShops((brandRes && brandRes.brands) || [], text, products, options.tracked);
+  const brandMentions = countInAnswer(withoutShops((brandRes && brandRes.brands) || [], text, products, options.tracked), forBrands);
   const low = text.toLowerCase();
   // "Gel-Kayano 33" beside the card "ASICS Gel-Kayano 33": a model, not a maker.
   const model = (b) => products.some((p) => p.brand !== b && String(p.name).toLowerCase().includes(` ${b.toLowerCase()} `.trimEnd()));

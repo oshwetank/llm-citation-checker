@@ -5518,7 +5518,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const rec = await db.get("derived", msg.captureId);
           if (!rec) { sendResponse({ ok: false, error: "That answer is no longer stored." }); break; }
           const previous = findPrevious(rec, await db.getAll("derived"));
-          sendResponse({ ok: true, record: rec, previous: previous || null, profiles: await db.getAll("profiles") });
+          // Tracked prompts too (1.4.1): a campaign's question asked outside a run is that campaign's (ownBrandFor).
+          const prompts = (await db.getAll("trackedPrompts").catch(() => [])).map((p) => ({ profileId: p.profileId, text: p.text }));
+          sendResponse({ ok: true, record: rec, previous: previous || null, profiles: await db.getAll("profiles"), prompts });
           break;
         }
 

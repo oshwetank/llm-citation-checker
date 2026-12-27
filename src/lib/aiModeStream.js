@@ -367,6 +367,28 @@ export function placesIn(html) {
 }
 
 /** Everything in one answer payload. */
+/**
+ * The sites AI Mode shows while it searches (1.4.1): its "Searching" line
+ * carries one favicon per site (faviconV2?url=https://trailmag.example…). A turn
+ * with no source panel said "0 pages", though it had read six sites.
+ * Only the "Searching" step's icons, so a source card's own favicon isn't
+ * counted twice; each site once, as its home address.
+ */
+export function searchedSites(html) {
+  const out = [];
+  const h = String(html || "").replace(/&quot;/g, '"').replace(/\\u003d/g, "=").replace(/\\u0026/g, "&");
+  const re = /\["Searching",null,\[((?:\["[^"]*"\],?)+)\]/g;
+  let m;
+  while ((m = re.exec(h))) {
+    for (const f of m[1].matchAll(/faviconV2\?url=(https?:\/\/[^&"]+)/g)) {
+      let site;
+      try { site = new URL(f[1]).origin; } catch (_) { continue; }
+      if (!out.includes(site) && !/\.(?:google|gstatic|googleusercontent)\.com$/i.test(new URL(site).hostname)) out.push(site);
+    }
+  }
+  return out;
+}
+
 export function readAiMode(raw, url = "") {
   const html = String(raw || "");
   const { islands: list, errors } = islands(html);
@@ -388,5 +410,5 @@ export function readAiMode(raw, url = "") {
   const fbAt = region.search(/<[^>]+data-snt[^>]*>/);
   if (fbAt > 0) region = region.slice(0, fbAt);
   const answerLinks = linksFromHtml(region);
-  return { prompt, answerLinks, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, places, islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
+  return { prompt, answerLinks, answerText: restoreMarks(tidy(text, isl.products), chipped.urls), refine, ...isl, merchants, places, searchedSites: searchedSites(html), islandCount: list.length, islandErrors: errors, islandTags: tags, gotoLinks: (html.match(/\/goto\?url=/g) || []).length, followUp: /\/async\/folif\b/.test(url) };
 }

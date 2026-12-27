@@ -175,7 +175,19 @@ console.log("\nYour brand: who it is, and four numbers");
   ];
   check("a campaign capture uses that campaign's brand", ownBrandFor({ ...current, geo: { profileId: "p2" } }, profiles).name === "Ozo");
   check("an ad-hoc answer that names a tracked brand uses it", ownBrandFor(current, profiles).name === "Zento");
-  check("one campaign only: its brand, even when not mentioned", ownBrandFor({ brandMentions: [] }, [profiles[1]]).name === "Ozo");
+  // 1.4.1, the owner: one campaign for a beauty brand, a question about
+  // running shoes for another client, and Analyze said the beauty brand was
+  // "not mentioned". An answer outside every campaign has no brand of yours.
+  const shoes = { userPrompt: "best walking shoes for beginners", brandMentions: [{ brand: "Kestrel", count: 3 }, { brand: "Stridewell", count: 2 }] };
+  const beauty = { id: "p3", name: "Skincare", brand: { name: "Lumora", url: "lumora.example" }, competitors: [{ name: "Velvessa" }, { name: "Orchidine" }] };
+  check("one campaign, an answer about something else: no brand of yours", ownBrandFor(shoes, [beauty]) === null, JSON.stringify(ownBrandFor(shoes, [beauty])));
+  check("one campaign, nothing named at all: no guess", ownBrandFor({ brandMentions: [] }, [profiles[1]]) === null);
+  check("an answer naming one of a campaign's rivals is that campaign's market",
+    (ownBrandFor({ userPrompt: "best night cream", brandMentions: [{ brand: "Velvessa", count: 2 }] }, [beauty]) || {}).name === "Lumora");
+  check("a campaign's own question asked outside a run is that campaign's",
+    (ownBrandFor({ userPrompt: "Best night cream for dry skin?", brandMentions: [] }, [beauty], [{ profileId: "p3", text: "best night cream for dry skin" }]) || {}).name === "Lumora");
+  check("a question another campaign tracks doesn't count for this one",
+    ownBrandFor({ userPrompt: "best night cream for dry skin", brandMentions: [] }, [beauty], [{ profileId: "p9", text: "best night cream for dry skin" }]) === null);
   check("several campaigns, none named: no guess", ownBrandFor({ brandMentions: [] }, profiles) === null);
   check("a deleted campaign is ignored", ownBrandFor({ brandMentions: [] }, [{ ...profiles[1], deletedAt: 1 }]) === null);
 

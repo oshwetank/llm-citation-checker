@@ -22,6 +22,7 @@ import { makeRecord, makeSource } from "../schema.js";
 import { isKnownRetrievalName, enginesNamedIn } from "../lib/retrieval.js";
 import { walk, collectByKey, collectObjects, firstPath, isHttpUrl, domainOf } from "../lib/deep.js";
 import { detectBrands } from "../lib/brands.js";
+import { COMMON_WORDS } from "../lib/commonWords.js";
 import { isGenUi, readGenUi } from "../lib/genui.js";
 import { isConversationSource, readConversationSource, limitOfSource, promptOfSourceRequest } from "../lib/chatgptSource.js";
 import { isConversationJson, turnAsCapture } from "../lib/chatgptConversation.js";
@@ -720,6 +721,19 @@ export function sameProduct(cardName, listingName) {
   return !l.some((w) => VARIANT.has(w) && !cs.has(w));
 }
 
+// A card the answer drew and a listing with another title for the same
+// product (1.4.1): "Kestrel Kiprow Crag Ridge ₹5,999" on the card,
+// "Men Kestrel Trail Running Shoes Crag Ridge ₹5,999" on the listing,
+// and the report showed both. The same price, and a word of the card's that
+// is no ordinary word and not its first (the maker), say they are one.
+const priceNum = (s) => { const m = String(s || "").replace(/,/g, "").match(/\d+(?:\.\d+)?/); return m ? Math.round(parseFloat(m[0])) : null; };
+export function samePricedProduct(card, listing) {
+  const a = priceNum(card && card.price), b = priceNum(listing && listing.price);
+  if (a == null || a !== b) return false;
+  const c = productWords(card.name), l = new Set(productWords(listing.name));
+  return c.slice(1).some((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMMON_WORDS.has(w) && l.has(w));
+}
+
 function mergeGenUiCards(products, cards, imageLists) {
   if (!cards || !cards.length) return products;
   const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -729,7 +743,8 @@ function mergeGenUiCards(products, cards, imageLists) {
   for (const c of cards) {
     const pics = c.image ? (imageLists[img++] || []) : [];
     const hit = products.find((p, i) => !used.has(i) && norm(p.name) === norm(c.name))
-      || products.find((p, i) => !used.has(i) && sameProduct(c.name, p.name));
+      || products.find((p, i) => !used.has(i) && sameProduct(c.name, p.name))
+      || products.find((p, i) => !used.has(i) && samePricedProduct(c, p));
     if (hit) {
       used.add(products.indexOf(hit));
       // One product, shown once: the card's name and place (what was on
@@ -830,6 +845,45 @@ export function tidyPageCopy(text) {
     .replace(/^#{1,6} (.*)$/gm, (m, x) => (/\p{L}/u.test(x.replace(/\*/g, "").replace(/\b(?:Rs|INR|USD|EUR|GBP)\b/gi, "")) ? m : x.replace(/\*\*/g, "")));
 }
 
+/**
+ * A page copy's source chips (1.4.1). Read off the page, a chip's title runs
+ * into the text: "…as your training grows.Trelli Store", or stands
+ * on its own line ("Shop at Ridgeway"). Each counted its brand again (Trelli
+ * ×4) and read as answer text. The titles are the references the copy
+ * carries, so only those are taken out, at a line's end.
+ */
+export function stripChipTitles(text, titles = []) {
+  let out = String(text || "");
+  const list = [...new Set(titles.filter((x) => typeof x === "string" && x.trim().length >= 3 && x.length <= 80).map((x) => x.trim()))]
+    .sort((a, b) => b.length - a.length);
+  for (const title of list) {
+    const e = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`^[ \\t]*${e}[ \\t]*(?:\\+\\d+)?[ \\t]*$\\n?`, "gmu"), "")
+      .replace(new RegExp(`(?<=[.!?)\\]\\p{Ll}])${e}(?:\\s*\\+\\d+)?[ \\t]*$`, "gmu"), "");
+  }
+  return out.replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * A page copy's product list as cards (1.4.1). ChatGPT showed five shoes, each
+ * "N. **Name**", a label ("Best budget pick"), "**₹3,499**" and "Seller ·
+ * 4.8/5 (100 reviews)"; the copy has no card data, so the report said "No
+ * product cards". Only an item with a price is a card.
+ */
+export function pageCopyProducts(text) {
+  const out = [];
+  const re = /^[ \t]*\d{1,2}[.)][ \t]+\*\*([^*\n]{2,120})\*\*[ \t]*\n((?:[ \t]*\n|[^\n]*\n){0,4}?)[ \t]*\*\*((?:[₹$€£¥]|Rs\.?|INR)\s?[\d,]+(?:\.\d+)?)\*\*[ \t]*(?:\n(?:[ \t]*\n)?[ \t]*([^\n·]{2,60}?)[ \t]*·[ \t]*(\d(?:\.\d)?)\/5(?:[ \t]*\(([\d,]+)[ \t]*reviews?\))?)?/gmu;
+  let m;
+  while ((m = re.exec(text))) {
+    const name = m[1].trim();
+    if (out.some((p) => p.name === name)) continue;
+    const label = m[2].split("\n").map((x) => x.trim()).filter(Boolean)[0] || null;
+    out.push({ id: name, name, price: m[3].replace(/\s+/g, ""), merchant: m[4] ? m[4].replace(/\s*\+\s*others$/i, "").trim() : null,
+      rating: m[5] ? Number(m[5]) : null, reviews: m[6] ? Number(m[6].replace(/,/g, "")) : null, image: null, note: label, renderAs: "card" });
+  }
+  return out;
+}
+
 async function adaptSource(rawCapture, opts, diag) {
   // ChatGPT's message-limit card is not an answer (0.78.1): no answer text,
   // and the limit on the record, so a campaign turn pauses for it and asks
@@ -844,7 +898,7 @@ async function adaptSource(rawCapture, opts, diag) {
   // the structure brand detection reads (lib/brands.js), so names in a
   // signed-out list were missed.
   let answerText = r ? r.answer.split(/\r?\n/).map((l) => (l.trim() ? cleanPassage(l) : "")).join("\n").replace(/\n{3,}/g, "\n\n").trim() : "";
-  if (pageCopy) answerText = tidyPageCopy(answerText);
+  if (pageCopy) answerText = stripChipTitles(tidyPageCopy(answerText), ((r && r.sources) || []).map((x) => x.title));
   const sources = (r ? r.sources : []).map((x) => makeSource({
     url: x.url, domain: domainOf(x.url), title: x.title || domainOf(x.url), snippet: x.snippet || null,
     outcome: x.cited ? "cited" : "fetched", type: x.cited ? "citation" : "search_result", platformSpecific: {},
@@ -855,7 +909,8 @@ async function adaptSource(rawCapture, opts, diag) {
   if (!userPrompt) { try { userPrompt = new URL(rawCapture.pageUrl).searchParams.get("q") || null; } catch (_) { /* no address */ } }
   const images = (r && r.images) || [], places = (r && r.places) || [];
   // Each card's picture, from the image titled with its name (lib/productImages.js).
-  const products = pictureProducts((r && r.products) || [], images);
+  const listed = pageCopy && !((r && r.products) || []).length ? pageCopyProducts(answerText) : [];
+  const products = pictureProducts(((r && r.products) || []).length ? r.products : listed, images);
   const { brands: brandMentions, entities: baseEntities } = await detectBrandsForCapture(answerText, products, opts.tracked, sources, places, userPrompt, { keepLines: pageCopy });
   const entities = extractEntities(baseEntities, products, brandMentions, sources, places);
   if (pageCopy) diag.notes.push("read off the page: the network stream wasn't seen, so searches and pages read aren't known");

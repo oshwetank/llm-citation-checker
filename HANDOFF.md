@@ -4,7 +4,7 @@
 
 Current version: 1.4.0
 
-Last updated: 23 December 2026
+Last updated: 27 December 2026
 
 ## How to update this file
 
@@ -60,7 +60,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Network capture in the page | `src/content-main.js` |
 | Campaign turns in the tab, relays, AI Overview box, own Google searches (`watchOwnSearch`) | `src/content-iso.js` |
 | Storage, campaign runs, message handlers | `src/background.js`, `src/lib/db.js` (IndexedDB `lcfc`, version 8) |
-| One engine's raw data to a record | `src/adapters/*.js`, `src/schema.js` |
+| One engine's raw data to a record | `src/adapters/*.js`, `src/schema.js`; a Google card's price, stores and rating from the answer's own lines: `src/lib/cardText.js` (1.4.1) |
 | Google's formats | `src/lib/aiModeStream.js`, `aioStream.js`; Gemini: `geminiChannel.js` |
 | Is the data sound? | `src/lib/answerCheck.js` (true of every answer), `src/lib/runCheck.js` (a run against itself and the last one) |
 | Is this name a brand? | `src/lib/brandVerdict.js` (`sortNames`, `withTracked`), `nameUse.js` (a brand that is also a word), `commonWords.js`, `brands.js` |
@@ -69,7 +69,7 @@ git config core.hooksPath .githooks    # once per clone: runs the check before e
 | Campaign numbers | `src/lib/geo.js`, `campaignDash.js`, `campaignBoard.js` |
 | Advanced filter (And/Or rules on the dashboard) | `src/lib/campaignDash.js` (`ADV_COLS`, `advMatch`, `advPass`, `R.adv`), its markup in `ui/campaignDashTemplate.js`, styles at the end of `ui/campaignDash.css` |
 | Campaign screen | `ui/campaignDash.js`, `campaignDashTemplate.js`, `campaignDash.css`; the 1.1.9 look (bar, details panel, chips, band, carousels) in `ui/campaign119.css`; the details panel is `openCampaignDetails` in `ui/panel.js` |
-| Analyze, Dashboard, setup, dialogs | `ui/panel.js`, `ui/panel.css`, `src/lib/analyzeView.js` |
+| Analyze, Dashboard, setup, dialogs | `ui/panel.js`, `ui/panel.css`, `src/lib/analyzeView.js` (`ownBrandFor`: which campaign's brand an answer is about; `brandSegments`: "Picked for"); Expert's Raw tab: `src/lib/rawSummary.js` |
 | Layout and type scale for every screen size | `ui/layout.css`, loaded last. Its tile grids come from `scripts/gen-tile-css.mjs`: change both together |
 | Tooltips and definitions | `ui/tooltip.js`, `tooltip.css`, `defs.js` |
 | Sharing a campaign (`.cito`) | `src/lib/campaignBundle.js` |
@@ -90,6 +90,45 @@ Newest first. Format:
 - Tested: exactly what ran, with numbers. Not tested: …
 - Left open: …
 ```
+
+### 2026-12-27 · no version (not in a zip) · agent session (the answer PDF as a story, with pictures and logos)
+- Asked: the owner chose "Build PDF first" from the mockup (story-led PDF, then Word, workbook, Google Sheets, the deck prompt).
+- **Built** (`src/lib/answerReport.js`, `ui/report.js`, `ui/report.css`):
+  - the pages follow the question: an "In short" line (facts only: brands named, who came first, their cards, what backs them, your brand's place), the numbers, then "Who it put forward" (each brand's share of mentions as a bar, its logo, its backing) beside "What it did before answering" (searches, pages read, cited, and a bar of the kinds of site it read); then the answer as shown, the pictures it showed, why these brands (with the cited sites behind each), since you last asked, where buyers go (each card with its picture), and the details last;
+  - new report fields: `verdict`, `did`, `sourceMix`, `pictures`; on brands `share`, `backers`, `icon`; on products `image`.
+- **Logos** (the owner: "a lot of brands' logos are not coming in"): a brand got an icon only when the answer showed its own site; of nine shoe brands in one answer, one did. `brandSiteGuess` (siteIcons.js) now tries a distinctive one- or two-word name as name.com; a name with an ordinary word, or under 4 letters, is not guessed. Google's icon service answers an unknown site with its 16 px globe, which leaves the letter badge. Used by the report, Analyze and the Dashboard (`ui/siteIcon.js`).
+- `pdf-report-ui`'s privacy check now allows images (the pictures and logos) and nothing else; a new check says the logos come from the same icon service Analyze uses.
+- Tested: all unit files pass (99 plus `audit-141` and `brands-trail-141`); `audit-141`'s 8 new checks fail on the old code (no `brandSiteGuess`, no `verdict`); browser tests `pdf-report-ui`, `pdf-report`, `answer-extras-ui`, `analyze-tab`, `analyze-popup`, `genui-answer-ui`, `brand-detail`, `site-icons`, `site-icons-ui`, `campaign-board-ui`, `dashboard`, `chatgpt-ads`, `feedback-bundle`, `gemini-hotels` pass. The owner's seven captures were replayed and printed to PDF here and looked over. Not tested: the full browser suite; the owner's PC; a guessed .com that belongs to another company (it would show that company's icon).
+- Left open: Word, the new workbook, Open in Google Sheets, CSV, the deck prompt.
+
+### 2026-12-27 · no version (not in a zip) · agent session (the owner's PDF of a ChatGPT shopping answer)
+- Asked: the owner sent the answer PDF from the 1.4.1 test zip and called the PDF flat (no pictures, not the answer as shown, no story), asked for better Excel, Word and Google Sheets exports, a deck made by the user's own AI from a prompt, and logos. A mockup of the redesign went to the owner first (rule 8); nothing of it is built.
+- **Fixed now**, each with a check in `audit-141`:
+  - pictures in the answer were empty boxes: a card ChatGPT sends without its picture takes its product's picture (`productPic`, exportDoc.js); pictures load at once, not lazily, and the report waits up to 8 s for them before it prints, leaving out one that won't load (`ui/report.js`);
+  - one product shown twice: a card and a listing titled differently ("… Crag Ridge" and "Men … Crag Ridge") are one product when the price is the same and they share a word that is no ordinary word and not the maker (`samePricedProduct`, chatgpt.js);
+  - "Men" as a product's maker: Men/Women/Kids/Unisex at the start of a name is skipped, and a known brand anywhere in the name is taken (`productBrand`, answerReport.js).
+- Tested: 99 unit files pass; `pdf-report-ui`, `genui-answer-ui`, `chatgpt-genui`, `analyze-tab` pass. Not tested: the owner's capture itself (its raw file ends at ChatGPT's first search, so it can't be replayed whole); the wait for pictures has no automated check.
+- Left open: the redesign in the mockup (story-led PDF, Word, a new workbook, Open in Google Sheets, "Make a deck with your AI", logos), waiting for the owner's choice of order.
+
+### 2026-12-27 · no version (not in a zip) · agent session (the owner's audit of one question on five engines)
+- Asked: the owner captured one buying question on ChatGPT, Gemini, AI Mode, AI Overviews and Grok, sent the five raw files and answer-report PDFs, and asked for a full audit and fixes: a campaign for an unrelated brand showed up on these answers, a well-known two-word brand was missed, there are no logos, and is Expert's data structured properly. The real captures were replayed in Node and in the extension (Chromium, `raw-conversation`); nothing from them is committed. Tests use made-up names.
+- **Campaign brand on unrelated answers.** `ownBrandFor` (analyzeView.js) took the only campaign's brand for any answer ("exactly one campaign: its brand"), so a beauty campaign's brand read "not mentioned" with a position tile on a shoe answer, and every shoe brand's site was a "rival". Now a campaign's brand applies only to its own runs, an answer that names it, one that names one of its competitors, or one that asks one of its tracked prompts (`prompts` passed in by the panel, `answer-report-data` and `ui/report.js`). The old test that encoded the bug is replaced.
+- **"Rival brand sites" with no brand of yours** is now "Brand sites" (`shownKind`, siteKind.js; pagesView, domainsView, answerReport, the panel's lists and colours). `analyze-108`'s platform check updated for that.
+- **Brands** (brandVerdict.js, brands.js; `NAMES_VERSION` 2 so stored answers are sorted again):
+  - a name of ordinary words is proven by the model written after it in a bold, table or list slot (`modelled`: "**X Y Corvo v9**"); a year, a plain number or an ordinary word after it is no model;
+  - "certain Trelli Gel-Ridge models" names its maker: a prose cue (`rangeOf`) and an exception in the older "certain Aerolite or Novaride" rule;
+  - models folded under their maker (`foldModels`): two names sharing a first word that isn't ordinary, or one whose first word the engine's own searches, page titles or card makers write alone. Own and tracked names are never folded. The models are kept as `names`.
+- **Gemini:** `<Image alt=… src="image_agent_tag_…"/>` lines left the text (they were printed and counted the brand again) and are kept as image cards; `geminiImages` reads the pictures they stand for from the payload (image, page, site). Unknown model is `null`, not "gemini" ("Gemini · gemini"); the report drops a model that only repeats the engine.
+- **The answer as shown** (exportDoc.js): "---" is a rule; a numbered list split by paragraphs keeps its numbers (`<ol start>`).
+- **ChatGPT page copy:** source-chip titles glued to a line's end or alone on a line are removed (`stripChipTitles`, only the titles the copy carries); the numbered product list becomes cards with price, seller, rating, reviews and label (`pageCopyProducts`).
+- **AI Mode and AI Overviews counts:** the detector reads the answer plus every card's name, so each card added a mention of its maker (AI Mode Kestrel ×4 for 3 in the text). Counts now come from the answer without card shop lines (`countInAnswer`, cardText.js); a lower-case word isn't counted for a brand that writes itself in capitals.
+- **AI Mode and AI Overviews cards** get price, stores, rating and reviews from the answer's own card lines when the card lacks them (`src/lib/cardText.js`), including "Men's" titles, an old price on the price line and a second currency; "Marketplace& more" is spaced. **AI Mode:** the sites in its "Searching" line are kept as read, not cited (`searchedSites`). **AI Overviews:** a chip at the end of a list item in the answer was taken for the source panel and cut the answer at its last heading; `panelStart` now skips links after an item's words and only counts lists still open (`openBefore`).
+- **"Picked for"** reads each brand's own lines (`brandSegments`): a table row is its first cell's brand, a sentence stops where the next brand or the next clause starts, a card under a "### Best for …" heading takes that heading, and ChatGPT card labels count. It read 220 characters around the first mention, which crossed into the next row or brand.
+- **Expert's Raw tab** (`rawSummary`, moved to `src/lib/rawSummary.js`): adds the brands with counts and folded models, the names set aside and why, page titles, card rating/reviews/label/picture, each image, the answer's cards and the extraction notes.
+- Files: src/lib/{analyzeView,answerReport,brandVerdict,brands,exportDoc,aiModeStream,aioStream,siteKind}.js, new src/lib/{cardText,rawSummary}.js, src/adapters/{gemini,chatgpt,aimode,aio}.js, src/background.js, ui/{panel,report}.js; tests `analyze-view`, `analyze-108`, new `brands-trail-141` and `audit-141` (both in tests.yml).
+- Tested: the 99 unit files in tests.yml pass (Linux). `brands-trail-141` fails 6 checks on the old code; `audit-141` can't load on it (its functions are new); `analyze-view`'s new campaign checks fail 3 on the old code. 15 browser files on these screens pass (analyze-tab, analyze-popup, pdf-report-ui, brand-detail, mention-list, analyze-layout, cited-pages, answer-extras-ui, genui-answer-ui, campaign-popup, chatgpt-page-copy, aimode-capture, aio-own-search-ui, gemini-channel-ui, source-chip-text). Whole browser suite (tests.yml, 94 files, `upgrade-capture` skipped): 93 of 94 pass locally, `upgrade-capture` skipped here (CI runs it).
+- Not tested: on the owner's PC or a store zip; live engines (the five raw files only). The five answers after the fixes: Grok finds Bright Path and Trelli, Orvo ×2 (two models); Gemini Kestrel ×2 (was ×4), 2 pictures; ChatGPT 5 cards, Trelli ×3 (was ×4); AI Mode 4 cards with price and stores, 6 sites read, Kestrel 3, Zento 3, Orvo 4, Peakline 3 (each as in the text); AI Overviews 7 cards with rating and stores, the answer to its end, Trelli 4, Kestrel 3.
+- Left open (see Open problems): logos, a model named like a brand, Gemini's searches.
 
 ### 2026-12-23 · 1.4.0 (zip built) · agent session (release of PR #51's work)
 - Asked: the owner had PR #51 merged once its browser tests passed (they did, all checks green on `d789c8d`), then asked for 1.4.0 and its zip.
@@ -561,6 +600,11 @@ Newest first. Format:
 8. Engines' hourly limits and "quick check" pages: never bypassed.
 9. **Resend's own open and click tracking** for `mail.citoskeleton.com` was not checked. The privacy policy says the emails carry no tracking pixels of our own; if Resend's tracking is on, the policy needs a line or the tracking turned off.
 10. **Gmail's one-click Unsubscribe button** isn't shown yet for our mail (normal for a new sender; both List-Unsubscribe headers are sent). Check again after a few sends.
+
+11. **Logos in Analyze and the answer report.** None there: the 57 marks in `src/lib/logos.js` (mostly electronics) show only on the campaign board, and none of the five shoe makers but two have one. Proposal, not built (needs a mockup first): the brand's own site icon from Chrome's favicon cache when the answer cites its site, else the letter badge, beside each brand in Analyze and the PDF (27 Dec 2026).
+12. **A model listed as a brand of its own** when nothing in the capture names its maker alone: "Flint" (after "Orvo Pulse or"), "Quill Terra Agra". Folding needs a second model or the maker written alone; a sibling answer of the same question (another engine) could supply it (27 Dec 2026).
+13. **Gemini signed out showed no searches** for a question it answered from the web (1 page). Whether Gemini sends them signed in is not checked here (27 Dec 2026).
+14. **Component makers** named in passing (a sole maker, a membrane maker) aren't listed as brands; deliberately left, as they are parts, not picks.
 
 Older problems and their evidence: "Open problems, in priority order" below, written at 0.45. Check whether each still applies.
 

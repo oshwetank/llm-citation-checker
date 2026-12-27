@@ -10,6 +10,7 @@ import { applyDefs } from "./defs.js";
 import { initTooltips } from "./tooltip.js";
 import { campaignParts, answerParts } from "../src/lib/contextPack.js";
 import { buildExportModel, renderStandaloneHtml } from "../src/lib/exportDoc.js";
+import { rawSummary } from "../src/lib/rawSummary.js";
 import {
   ENGINES, availableEngines, MAX_PROFILES, SENTIMENT_NOTE, TRASH_RETENTION_DAYS,
   partitionRecords, allTags, runDue, runVolume, makeProfile, changeText,
@@ -37,7 +38,7 @@ import { historyRows, historyView, highlightRuns, dayDiff, shortDate, PERIODS, K
 import { loadLang, chosenLang, tr, fmt, dateLocale, translatePage, uiLang, LANGS, LANG_KEY } from "./i18n.js";
 import { checklist, examplePrompts } from "../src/lib/onboarding.js";
 import { extractBrandAspects } from "../src/lib/aspects.js";
-import { siteKindOf, normDomain } from "../src/lib/siteKind.js";
+import { siteKindOf, normDomain, shownKind } from "../src/lib/siteKind.js";
 import { readRecordsLocal } from "../src/lib/recordLight.js";
 import { pageKindOf } from "../src/lib/pageKind.js";
 /* Loaded on first use, not at popup open (speed fixes, 19 Dec 2026): the
@@ -1469,14 +1470,14 @@ let apTab = "overview";    // the popup's tab (0.60.0)
 
 const AP_FAN_MAX = 5;
 const AP_KIND_VAR = {
-  "Your site": "--kind-you", "Rival brand sites": "--kind-rival", "Review sites": "--kind-review",
+  "Your site": "--kind-you", "Rival brand sites": "--kind-rival", "Brand sites": "--kind-rival", "Review sites": "--kind-review",
   "Retailers": "--kind-retail", "Forums & social": "--kind-forum", "Public & reference": "--kind-public", "Other": "--kind-other",
 };
 // Cited pages by platform and by content (1.0.8, approved mockup
 // https://claude.ai/artifact/RMAc5iiaugbWxPU5SJPEgi, item 3): two bars where
 // "Cited pages by kind" was one, read from each page's address and title.
 const AP_PLATFORM_COLOR = {
-  "Your site": "var(--kind-you)", "Rival brand sites": "var(--kind-rival)", "Shops & marketplaces": "var(--kind-retail)",
+  "Your site": "var(--kind-you)", "Rival brand sites": "var(--kind-rival)", "Brand sites": "var(--kind-rival)", "Shops & marketplaces": "var(--kind-retail)",
   "Review & comparison sites": "var(--kind-review)", "News & magazines": "#0369a1", "Company blogs": "#a16207",
   "Forums & Q&A": "var(--kind-forum)", "Video": "#c2410c", "Social": "#be185d", "Reference": "var(--kind-public)",
   "Government & education": "#4d7c0f", "Other": "var(--kind-other)",
@@ -1576,7 +1577,7 @@ function apPill(text, tone, title) {
 function renderAnalyzePopup(rec, root) {
   if (rec && !abIsDemo(rec)) gsMark("analyzed"); // Get started (1.0.0)
   const knownBrands = knownVendors(rec);
-  const own = ownBrandFor(rec, GEO_PROFILES);
+  const own = ownBrandFor(rec, GEO_PROFILES, GEO_PROMPTS);
   const previous = findPrevious(rec, ALL_RECORDS);
   const kind = answerKind(rec);
   const engineLabel = ENGINES.find((e) => e.id === rec.platform)?.label || rec.platform || "Unknown engine";
@@ -1990,7 +1991,7 @@ function apRenderTab(wrap, rec, { kind, own, knownBrands, brands, pages, cv, ans
       const d = normDomainLabel(x.domain || x.url);
       const xp = x.platformSpecific || {};
       const named = (present.get(i) || []).filter((n) => names.some((b) => b.toLowerCase() === String(n).toLowerCase()));
-      const meta = [atKindOne(siteKindOf(d, { ownBrand: own ? own.name : "", brands: names })), positions.get(x.url) ? `#${positions.get(x.url)}` : "", xp.pubDate ? atShortDay(xp.pubDate < 1e12 ? xp.pubDate * 1000 : xp.pubDate) : "", named.length ? `names ${named.join(", ")}` : ""].filter(Boolean).join(" · ");
+      const meta = [atKindOne(shownKind(siteKindOf(d, { ownBrand: own ? own.name : "", brands: names }), own ? own.name : "")), positions.get(x.url) ? `#${positions.get(x.url)}` : "", xp.pubDate ? atShortDay(xp.pubDate < 1e12 ? xp.pubDate * 1000 : xp.pubDate) : "", named.length ? `names ${named.join(", ")}` : ""].filter(Boolean).join(" · ");
       body.append(el("div", { className: "ap-li ap-page-row" }, atFav(d),
         el("span", { className: "ap-li-main" }, el("a", { href: x.url || "#", target: "_blank", rel: "noreferrer", title: x.url }, d), el("span", { className: "ap-muted" }, meta)),
         apPill(x.outcome === "cited" ? "cited" : "read only", x.outcome === "cited" ? "good" : "warn")));
@@ -2296,7 +2297,7 @@ function atEngineLabel(id) { return ENGINES.find((e) => e.id === id)?.label || i
 function renderAnalyzeTab(rec, root) {
   if (rec && !abIsDemo(rec)) gsMark("analyzed"); // Get started (1.0.0)
   const knownBrands = knownVendors(rec);
-  const own = ownBrandFor(rec, GEO_PROFILES);
+  const own = ownBrandFor(rec, GEO_PROFILES, GEO_PROMPTS);
   const previous = findPrevious(rec, ALL_RECORDS);
   const kind = answerKind(rec);
   const engineLabel = atEngineLabel(rec.platform);
@@ -2602,7 +2603,7 @@ function atHeaderTools(rec) {
   sw.onclick = () => setDetail(document.documentElement.getAttribute("data-detail") === "expert" ? "simple" : "expert");
   // This answer, a task and a question, to another AI: through the app
   // bar's share icon (0.80.0), not a button of its own.
-  setShare("analyze", { getParts: async () => answerParts(await hydrate(rec.captureId) || rec, { ownBrand: (ownBrandFor(rec, GEO_PROFILES) || {}).name || null }), file: "citoskeleton-answer.md" });
+  setShare("analyze", { getParts: async () => answerParts(await hydrate(rec.captureId) || rec, { ownBrand: (ownBrandFor(rec, GEO_PROFILES, GEO_PROMPTS) || {}).name || null }), file: "citoskeleton-answer.md" });
   const nodes = [sw];
   const idx = RECORDS.findIndex((r) => r.captureId === rec.captureId);
   if (idx >= 0 && RECORDS.length > 1) {
@@ -3411,7 +3412,7 @@ function atDetailsSection(rec, { searches, pages, kind, engineLabel, answerPanel
       list.append(el("div", { className: "at-allpage" },
         apPill(s.outcome === "cited" ? (n ? `Cited · ${n}` : "Cited") : "Read only", s.outcome === "cited" ? "good" : "neutral"),
         el("a", { className: "at-allpage-title", href: s.url || "#", target: "_blank", rel: "noreferrer" }, s.title || d || s.url),
-        el("span", { className: "ap-muted" }, `${d} · ${siteKindOf(d, ctxKinds).toLowerCase()}`),
+        el("span", { className: "ap-muted" }, `${d} · ${shownKind(siteKindOf(d, ctxKinds), ctxKinds.ownBrand).toLowerCase()}`),
         s.url ? el("span", { className: "src-url", title: s.url }, displayUrl(s.url)) : null));
     });
     panel.append(list);
@@ -3614,30 +3615,7 @@ function atRawLabeller(sec, list, rec, engineLabel) {
   wrap.append(btn, note);
   return wrap;
 }
-// The fields a capture holds, for the Expert "Raw" tab: ids, the engine's own
-// labels and refs as it sent them. Not the answer text or the stream itself.
-function rawSummary(rec) {
-  const ps = rec.platformSpecific || {};
-  const q = (k) => ((rec.fanout && rec.fanout[k]) || []).map((x) => (typeof x === "string" ? x : x && x.query)).filter(Boolean);
-  return {
-    platform: rec.platform, model: rec.model || null, turnUseCase: rec.turnUseCase || ps.useCase || null,
-    searched: !!rec.searched, capturedAt: new Date(rec.capturedAt).toISOString(),
-    searches: { web: q("search"), shopping: q("shopping"), image: q("image") },
-    referenceTypes: rec.referenceTypes || null,
-    sources: (rec.sources || []).map((s) => ({
-      url: s.url, outcome: s.outcome, type: s.type || null,
-      refs: (s.platformSpecific && s.platformSpecific.markerIds) || undefined,
-      refType: (s.platformSpecific && s.platformSpecific.refType) || undefined,
-      pipeline: (s.platformSpecific && s.platformSpecific.pipeline) || undefined,
-      pubDate: (s.platformSpecific && s.platformSpecific.pubDate) || undefined,
-    })),
-    products: (rec.products || []).map((p) => ({ name: p.name, price: p.price || null, merchant: p.merchant || null, supplier: p.supplier || null, cite: p.cite || null })),
-    places: (rec.places || []).map((p) => ({ name: p.name, supplier: p.supplier || null, rating: p.rating ?? null })),
-    images: (rec.images || []).length,
-    ads: (rec.ads || []).map((a) => ({ advertiser: a.advertiser || null, format: a.format || null, unit: a.unit || null, placement: a.placement || null, targetDomain: a.targetDomain || null })),
-    conversationId: rec.conversationId || null, captureId: rec.captureId,
-  };
-}
+// The fields a capture holds, for the Expert "Raw" tab: src/lib/rawSummary.js (1.4.1).
 const searched = (rec) => !!(rec.searched || (rec.sources || []).length);
 const plural = (n, w, ws = `${w}s`) => `${n} ${n === 1 ? w : ws}`;
 
@@ -3995,9 +3973,9 @@ function atMerchants(p) {
 }
 // One site's kind, for a chip: "Retailers" → "Retailer".
 // One page’s platform, in a few words (1.0.8).
-const AT_PLATFORM_ONE = { "Your site": "your site", "Rival brand sites": "rival brand site", "Shops & marketplaces": "shop or marketplace", "Review & comparison sites": "review & comparison site", "News & magazines": "news or magazine", "Company blogs": "company blog", "Forums & Q&A": "forum or Q&A", "Video": "video", "Social": "social", "Reference": "reference", "Government & education": "government or education", "Other": "other" };
+const AT_PLATFORM_ONE = { "Your site": "your site", "Rival brand sites": "rival brand site", "Brand sites": "brand site", "Shops & marketplaces": "shop or marketplace", "Review & comparison sites": "review & comparison site", "News & magazines": "news or magazine", "Company blogs": "company blog", "Forums & Q&A": "forum or Q&A", "Video": "video", "Social": "social", "Reference": "reference", "Government & education": "government or education", "Other": "other" };
 function atPlatformOne(p) { return AT_PLATFORM_ONE[p] || String(p).toLowerCase(); }
-function atKindOne(k) { return k === "Forums & social" ? "Forum or social" : k === "Rival brand sites" ? "Rival brand site" : k === "Public & reference" ? "Public or reference site" : k === "Served by the engine" ? k : String(k).replace(/s$/, ""); }
+function atKindOne(k) { return k === "Forums & social" ? "Forum or social" : k === "Rival brand sites" ? "Rival brand site" : k === "Brand sites" ? "Brand site" : k === "Public & reference" ? "Public or reference site" : k === "Served by the engine" ? k : String(k).replace(/s$/, ""); }
 // Images the engine serves from its own servers say nothing about the site.
 function atProxied(u) { return /(^|\.)(images\.openai\.com|gstatic\.com|googleusercontent\.com|bing\.net|perplexity\.ai|x\.ai|grok\.com)$/i.test(atHost(u)); }
 function atHost(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (_) { return ""; } }
@@ -4013,7 +3991,7 @@ function atImagesSection(rec, own, ctxKinds) {
     const host = atHost(im.sourceUrl || im.link || "") || atHost(im.url);
     const proxied = atProxied(im.url);
     const from = im.attribution || (proxied && !im.sourceUrl ? "the engine’s copy" : host);
-    const k = proxied && !im.sourceUrl ? "Served by the engine" : siteKindOf(host, ctxKinds);
+    const k = proxied && !im.sourceUrl ? "Served by the engine" : shownKind(siteKindOf(host, ctxKinds), ctxKinds.ownBrand);
     kinds.set(k, (kinds.get(k) || 0) + 1);
     const brand = ctxKinds.brands.find((b) => new RegExp(`\\b${escapeRegExp(b)}\\b`, "i").test(`${im.title || ""} ${im.attribution || ""}`));
     const mine = own && brand && brand.toLowerCase() === own.name.toLowerCase();
@@ -4242,7 +4220,7 @@ function atCmpBrands(main, cv, { head, gridRow, n }) {
   main.append(bsec);
 }
 
-const AT_KIND_COLOR = { "Your site": "var(--you)", "Review sites": "var(--kind-review)", "Retailers": "var(--kind-retail)", "Rival brand sites": "var(--kind-rival)", "Forums & social": "var(--kind-forum)", "Public & reference": "var(--kind-public)", "Other": "var(--kind-other)" };
+const AT_KIND_COLOR = { "Your site": "var(--you)", "Review sites": "var(--kind-review)", "Retailers": "var(--kind-retail)", "Rival brand sites": "var(--kind-rival)", "Brand sites": "var(--kind-rival)", "Forums & social": "var(--kind-forum)", "Public & reference": "var(--kind-public)", "Other": "var(--kind-other)" };
 function atCmpSources(main, cv, { head, gridRow, n }) {
   const k = atSection("at-cmp-kinds", "Types of domain each engine cited", "");
   k.dataset.rail = "Types of domain";
@@ -12247,7 +12225,7 @@ function renderCompare() {
   // searches were after, the ads, and what changed from the first run to the
   // latest. The count matrices that this page had before follow, under
   // "Every count, run by run".
-  const own = ownBrandFor(caps[caps.length - 1], GEO_PROFILES);
+  const own = ownBrandFor(caps[caps.length - 1], GEO_PROFILES, GEO_PROMPTS);
   const ot = overTimeView(caps, { own });
   renderOverTime(out, ot, { label: timeline.label, own, fmtAt, engineName });
 

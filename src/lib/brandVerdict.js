@@ -119,6 +119,32 @@ export function proseProof(text, name) {
   return strong;
 }
 
+/**
+ * A maker written with its model, where answers put a product's name: "**New
+ * Path Corvo v9**", "| Urban Rider X2 |". The name opens a bold span, a
+ * table cell or a list item, and what follows it is a model: a word nobody
+ * writes in lower case ("Corvo") or a letters-and-digits code ("v9", "X2").
+ * A year, a size or a plain number isn't a model ("Best Value 2026", "Air
+ * Purifier 3000"). Proof for a name of ordinary words (1.4.1: Grok's table of
+ * shoes named Bright Path Corvo v9 beside three other makers, and New
+ * Balance was dropped as "ordinary words, no proof").
+ */
+function modelled(text, name) {
+  if (!/^\p{Lu}/u.test(name) || !wordsOf(name).every((w, i, a) => a.length > 1)) return false;
+  const words = String(name).split(/\s+/);
+  if (words.some((w) => /^\p{Ll}/u.test(w) && !/^(?:&|of|de|and)$/i.test(w))) return false;
+  return said(text, name).some((m) => {
+    const start = text.lastIndexOf("\n", m.index - 1) + 1;
+    const lead = text.slice(start, m.index);
+    const slot = /(?:\*\*|__)$/.test(lead) || /\|\s*(?:\*\*|__)?$/.test(lead) || /^\s*(?:[-*•+]|\d+[.)])\s+(?:\*\*|__)?$/.test(lead);
+    if (!slot) return false;
+    const next = (text.slice(m.index + m[0].length, m.index + m[0].length + 40).match(/^[ \t]+([\p{L}\p{N}][\p{L}\p{N}+-]*)/u) || [])[1] || "";
+    if (!next || /^(?:19|20)\d\d$/.test(next) || /^\d+$/.test(next)) return false;
+    if (/^(?=[\p{L}-]*\d)(?=\d*\p{L})[\p{L}\d-]{2,8}$/u.test(next)) return true; // v9, X2, GT-2000
+    return /^\p{Lu}\p{Ll}+$/u.test(next) && !isCommon(next.toLowerCase());
+  });
+}
+
 /** "such as Wellness Forever", "brands like Little Joys": put forward as a name. */
 function cued(text, name) {
   return said(text, name).some((m) => /\b(?:such as|like|brands?|compan(?:y|ies)|from|by|than|vs\.?|versus)\s+(?:[*_"“‘]*[\p{Lu}][\p{L}’'&. -]*(?:,\s*|\s+(?:and|or)\s+))*[*_"“‘]*$/u.test(text.slice(Math.max(0, m.index - 90), m.index)));
@@ -183,7 +209,7 @@ export function brandVerdict(name, { text = "", evidence = null, tracked = [], p
   if (card && !single) proven = "card";
   else if (spot) proven = "place";
   else if (site && !single) proven = "site";
-  else if (common) proven = ws.length >= 2 ? (cued(text, nm) && !ws.every((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "u").test(text)) ? "prose" : "") : "";
+  else if (common) proven = ws.length >= 2 ? (cued(text, nm) && !ws.every((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "u").test(text)) ? "prose" : modelled(text, nm) ? "model" : "") : "";
   else if (ws.filter(isCommon).length * 2 > ws.length && ws.length >= 2) proven = prose >= 2 ? "prose" : "";
   else proven = camel || prose >= 1 || (ws.length === 1 && uses.length >= 2 && !lowerToo) ? "prose" : "";
   // Asked for brands: a heading or cell can name one, when the word isn't English.
@@ -233,11 +259,51 @@ function halfOf(m, brands, text) {
 }
 
 /**
+ * Models listed as brands, folded under their maker (1.4.1). Grok named
+ * "Orvo Pulse" and "Orvo Crag" and they were two brands, while
+ * its own search was "… Kestrel Orvo Zento Vanta". A first word is a maker
+ * when two names start with it, or when the engine's own data writes it alone
+ * (its searches, a cited page's title, a card's maker). Never an ordinary
+ * word: "Bright Path" and "Bright Star" share nothing.
+ */
+function foldModels(brands, rec, evidence) {
+  const first = (s) => String(s || "").trim().split(/\s+/)[0] || "";
+  const ok = (w) => w.length >= 3 && /^\p{Lu}/u.test(w) && !isCommon(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
+  const multi = brands.filter((m) => m.count > 0 && /\s/.test(String(m.brand).trim()) && !m.relation && !m.tracked);
+  if (!multi.length) return brands;
+  const by = new Map();
+  for (const m of multi) { const w = first(m.brand); if (ok(w)) by.set(w.toLowerCase(), (by.get(w.toLowerCase()) || 0) + 1); }
+  const said = [...((rec.fanout && rec.fanout.search) || []).map((q) => q && q.query), evidence.titles || ""].join("\n");
+  const alone = (w) => wordRe(w, "iu").test(said) || evidence.makers.includes(squeeze(w));
+  const roots = new Set([...by].filter(([w, n]) => n >= 2 || alone(w)).map(([w]) => w));
+  if (!roots.size) return brands;
+  const out = [];
+  const rootRow = new Map();
+  for (const m of brands) {
+    const w = first(m.brand).toLowerCase();
+    const single = squeeze(m.brand) === squeeze(w);
+    if (!(m.count > 0) || m.relation || m.tracked || !roots.has(w)) { out.push(m); if (single && roots.has(w)) rootRow.set(w, m); continue; }
+    if (single) { out.push(m); rootRow.set(w, m); continue; }
+    let row = rootRow.get(w);
+    if (!row) {
+      row = { ...m, brand: first(m.brand), count: 0, names: [], passages: [] };
+      rootRow.set(w, row);
+      out.push(row);
+    }
+    row.count += m.count;
+    row.firstIndex = Math.min(row.firstIndex ?? Infinity, m.firstIndex ?? Infinity);
+    row.names = [...(row.names || []), ...((m.names && m.names.length) ? m.names : [{ name: m.brand, count: m.count }])];
+    row.passages = [...new Set([...(row.passages || []), ...(m.passages || [])])].slice(0, 4);
+  }
+  return out.sort((a, b) => (a.firstIndex ?? 1e15) - (b.firstIndex ?? 1e15));
+}
+
+/**
  * An answer's names sorted: brandMentions keeps brands only; shops, sources
  * and what was no name go to otherNames with the reason. Runs once per record
  * (namesChecked), and again when the tracked names change what it would say.
  */
-export const NAMES_VERSION = 1;
+export const NAMES_VERSION = 2; // 2 (1.4.1): models folded under their maker, a maker proven by its model
 export function sortNames(rec, tracked = []) {
   if (!rec || !Array.isArray(rec.brandMentions)) return rec;
   const all = [...rec.brandMentions, ...(rec.otherNames || []).filter((o) => o && o.mention).map((o) => o.mention)];
@@ -255,11 +321,11 @@ export function sortNames(rec, tracked = []) {
     if (v.type === "brand") brands.push(m);
     else other.push({ name: m.brand, type: v.type, why: v.why, count: m.count, ...(v.of ? { of: v.of } : {}), mention: m });
   }
-  rec.brandMentions = brands.filter((m) => {
+  rec.brandMentions = foldModels(brands.filter((m) => {
     const of = m.count > 0 && m.relation !== "own" && m.relation !== "competitor" ? halfOf(m, brands, text) : "";
     if (of) other.push({ name: m.brand, type: "variant", why: "half of a longer name", count: m.count, of, mention: m });
     return !of;
-  });
+  }), rec, evidence);
   withTracked(rec, tracked);
   rec.otherNames = other;
   rec.namesChecked = NAMES_VERSION;

@@ -55,7 +55,8 @@ const rec = {
 };
 const pv = pagesView(rec, { knownBrands: [] });
 check("3 cited pages, not 6", pv.rows.length === 3 && pv.sourceCount === 3, `${pv.rows.length} of ${pv.sourceCount}`);
-check("split by platform", pv.platforms.map((x) => `${x.label} ${x.n}`).join(", ") === "Rival brand sites 1, Company blogs 1, Video 1", pv.platforms.map((x) => `${x.label} ${x.n}`).join(", "));
+// No brand of yours here, so wix.com is a brand's site, not a rival's (1.4.1).
+check("split by platform", pv.platforms.map((x) => `${x.label} ${x.n}`).join(", ") === "Brand sites 1, Company blogs 1, Video 1", pv.platforms.map((x) => `${x.label} ${x.n}`).join(", "));
 check("and by content", pv.contents.map((x) => `${x.label} ${x.n}`).join(", ") === "Best-of list 2, Product page 1", pv.contents.map((x) => `${x.label} ${x.n}`).join(", "));
 
 console.log("\na maker of two words");

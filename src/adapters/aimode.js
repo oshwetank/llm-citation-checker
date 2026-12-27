@@ -9,6 +9,7 @@
  * names often carry a brand the text never repeats.
  */
 import { makeRecord, makeSource } from "../schema.js";
+import { fillCardsFromText, spaceAndMore, countInAnswer } from "../lib/cardText.js";
 import { detectBrands, vendorFromProductName } from "../lib/brands.js";
 import { readAiMode } from "../lib/aiModeStream.js";
 import { addAnswerLinks } from "../lib/answerLinks.js";
@@ -28,9 +29,14 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
   }));
   // A pill whose card wasn't in the source panel still counts.
   for (const u of pills) if (!r.sources.some((s) => s.url === u)) sources.push(makeSource({ url: u, domain: domainOf(u), outcome: "cited", type: "citation", platformSpecific: { inline: true } }));
+  // Sites it searched, shown as icons while it worked (1.4.1): read, not cited.
+  for (const site of r.searchedSites || []) {
+    const d = domainOf(site);
+    if (d && !sources.some((s) => s.domain === d)) sources.push(makeSource({ url: site, domain: d, title: d, outcome: "fetched", type: "search_result", platformSpecific: { searching: true } }));
+  }
   // Sites the answer links in its own words (1.2.0, lib/answerLinks.js).
   addAnswerLinks({ sources, answerText: "" }, r.answerLinks || []);
-  const products = r.products.map((p) => ({ name: p.name, price: p.price, rating: p.rating, brand: vendorFromProductName(p.name) || null, ...(p.image ? { images: [p.image] } : {}) }));
+  const products = fillCardsFromText(r.products.map((p) => ({ name: p.name, price: p.price, rating: p.rating, brand: vendorFromProductName(p.name) || null, ...(p.image ? { images: [p.image] } : {}) })), r.answerText || "");
   // Links but no AI answer (Google chose not to write one): the few words
   // left are link text, not an answer.
   // A source's link chip, read as a line of its own (" SHK Global
@@ -45,7 +51,7 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
     if (s.platformSpecific && s.platformSpecific.site) siteKeys.add(squeeze(s.platformSpecific.site));
   }
   siteKeys.delete("");
-  const answer = String(r.answerText || "").split("\n")
+  const answer = spaceAndMore(String(r.answerText || "")).split("\n")
     .filter((line) => !(/^ /.test(line) && line.trim().split(/\s+/).length <= 6 && siteKeys.has(squeeze(line))))
     .join("\n");
   // Google's own limit, in the answer's place (3 Dec 2026): "Unlock more AI Mode
@@ -62,7 +68,7 @@ export async function adapt({ captureId, raw, capturedAt, pageUrl, url }, option
   const cardText = products.map((p) => p.name).join("\n");
   const forBrands = cardTrailersOff(text);
   const brandRes = detectBrands(forBrands, `${forBrands}\n${cardText}`, { sources, tracked: options.tracked, prompt: r.prompt });
-  const brandMentions = withoutShops((brandRes && brandRes.brands) || [], text, products, options.tracked);
+  const brandMentions = countInAnswer(withoutShops((brandRes && brandRes.brands) || [], text, products, options.tracked), forBrands);
   // A product card's maker is named in the answer even when no sentence
   // says it in bold ("Hoka Arahi 8" on a card): counted where it appears.
   const low = text.toLowerCase();
